@@ -144,7 +144,7 @@ class Delivery:
             raise ValueError('Unsupported Apple DNS domain for prepared launch')
         return domain
 
-    def guest_command(self, args, command, domain):
+    def guest_command(self, args, command, domain, masks=()):
         config = self.config.get('config', {})
         entrypoint = config.get('Entrypoint') or []
         if '--entrypoint' in args:
@@ -158,7 +158,12 @@ class Delivery:
         # short root initialization, even if the workdir is a writable share.
         script = Path(__file__).with_name('apple_guest_network.py').read_text()
         args.extend(['--entrypoint', '/usr/local/bin/python3'])
-        return ['-ISc', script, domain, *argv]
+        # Only the launcher's own read-only .ai-ignore masks may supersede
+        # guest-generated files. The guest verifies each actual mount first.
+        targets = [path for path in ('/etc', '/etc/hosts', '/etc/resolv.conf') if Path(path) in masks]
+        if '/etc' in targets:
+            targets = ['/etc']
+        return ['-ISc', script, domain, ','.join(targets), *argv]
 
     def template(self, cache):
         key = digest(self.layer['digest'])[7:]

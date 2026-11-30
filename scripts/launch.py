@@ -617,6 +617,7 @@ class Launcher:
             self.ssh(args)
             if self.o.mount:
                 self.mount(args, self.o.mount)
+            masks = {}
             if self.o.ai:
                 ssh_home = Path('/home') / self.o.user / '.ssh'
                 masks = self.ai_mask_targets(ssh_home)
@@ -637,7 +638,7 @@ class Launcher:
             else:
                 command = self.command()
             if prepared:
-                command = prepared.delivery.guest_command(args, command, prepared.domain)
+                command = prepared.delivery.guest_command(args, command, prepared.domain, masks)
             self.runtime.run(args, image, command)
 
     def native_workbench(self, native_only):

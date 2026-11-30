@@ -25,6 +25,28 @@ def network_files(domain):
     return {'hosts': hosts, 'resolv.conf': resolver}
 
 
+def masked_network_files(targets):
+    names = {'/etc': {'hosts', 'resolv.conf'}, '/etc/hosts': {'hosts'}, '/etc/resolv.conf': {'resolv.conf'}}
+    if not targets:
+        return set()
+    expected = set(targets.split(','))
+    if not expected <= names.keys():
+        raise RuntimeError('Unexpected network mask target')
+    accepted = set()
+    with open('/proc/self/mountinfo', encoding='utf-8') as mounts:
+        for line in mounts:
+            mount, filesystem = line.split(' - ', 1)
+            fields = mount.split()
+            path = fields[4]
+            if path in expected:
+                if filesystem.split()[0] != 'virtiofs' or 'ro' not in fields[5].split(','):
+                    raise RuntimeError('Network mask is not a read-only Apple file share')
+                accepted.add(path)
+    if accepted != expected:
+        raise RuntimeError('An expected network mask is missing')
+    return set().union(*(names[path] for path in accepted))
+
+
 def configure(files):
     root_device = os.stat('/').st_dev
     directory = os.open('/etc', os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY)
@@ -45,5 +67,9 @@ def configure(files):
 
 
 if __name__ == '__main__':
-    configure(network_files(sys.argv[1]))
-    os.execvp(sys.argv[2], sys.argv[2:])
+    files = network_files(sys.argv[1])
+    for name in masked_network_files(sys.argv[2]):
+        del files[name]
+    if files:
+        configure(files)
+    os.execvp(sys.argv[3], sys.argv[3:])
