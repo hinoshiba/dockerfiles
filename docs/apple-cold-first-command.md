@@ -21,6 +21,12 @@ Apple silicon Mac で、未起動の Apple container サービスに新しいデ
 
 同じ Mac でアプリの配布帯域に合計 200 Mbps の上限を設け、workbench を 1 組測定すると、54.59 → 41.28 秒（24.4% 短縮）でした。通常のレイヤー転送中の合計は 200.01 Mbps、準備済みアーカイブの転送中は 195.26 Mbps でした。メタデータの取得や要求間の待ち時間を含むアプリの最初から最後の GET まででは、それぞれ 200.00 Mbps と 191.51 Mbps でした。配布元はループバックで、この試験には公衆回線の遅延や CDN の変動を含みません。[帯域制限付き 1 組の記録](benchmarks/apple-first-command/prepared-200mbps.json)
 
+## Docker Hub からの匿名取得
+
+同じ Mac の新しい Apple ストア・ユーザーホームから、公開 Docker Hub の arm64 オブジェクトを毎回匿名 HTTPS で取得しました。比較中にタグの内容が変わらないよう各イメージを開始前に index digest に固定し、各回の application blob は Docker Hub とその CDN から専用リレー経由で取得しました。カーネルと vminit はローカル HTTP から毎回取得しています。タグを digest に解決する最初の照会と Apple CLI 自体のインストールは計時外です。
+
+補助アーカイブを含む公開前に、当時の `hinoshiba/workbench:latest`（index `408d767c5bfe`、arm64 `3dbf57c19f2e`）も 1 回確認しました。通常の OCI 取得と展開は 38.18 秒、Cargo と rustfmt の利用までは 41.78 秒でした。アプリの HTTP 応答本文は 868.55 MB、最初から最後の GET まで 20.79 秒（334.20 Mbps）です。[公開前の 1 回の記録](benchmarks/apple-first-command/public-before-workbench.json)
+
 ## プラグインの先読みを評価した予備比較
 
 Apple M1 Pro で、通常の OCI レイヤーを毎回新しいストアへ取得し、Codex を先に使ってから同じ VM で Claude も検証しました。各条件 3 回の中央値です。全 9 回で Codex 0.172.0、Claude 2.1.332 とフル設定のプラグインを確認しました。MB は 100 万バイトです。[各試行の時刻・digest・HTTP 応答](benchmarks/apple-first-command/codex-latest.json)
