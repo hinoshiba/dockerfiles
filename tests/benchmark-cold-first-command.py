@@ -371,9 +371,10 @@ def trial(case, images, kernel, server, kernel_desc, opts):
         registry_state = app / 'state.json'
         init_present = registry_state.exists() and init_ref in json.loads(registry_state.read_bytes())
         if opts.official_bootstrap:
-            if not init_present or not (app / 'kernels/default.kernel-arm64').is_file():
-                raise RuntimeError('Official system start did not install both its upstream vminit and default kernel')
-            # One Apple CLI invocation fetches both. Separate times are unavailable.
+            if not (app / 'kernels/default.kernel-arm64').is_file():
+                raise RuntimeError('Official system start did not install its upstream default kernel')
+            # Native container creation fetches vminit if the best-effort system
+            # start left it absent. Let the real Make/VM path do that work.
             init_finished = None
         else:
             # Startup's loopback init pull is best-effort when HTTP autodetection fails.
@@ -401,7 +402,7 @@ def trial(case, images, kernel, server, kernel_desc, opts):
             if init_snapshot.stat().st_size <= 0:
                 raise RuntimeError('Official vminit is missing its unpacked snapshot')
             substrate = dict(kernel=kernel_descriptor(installed_kernel), kernelFilename=installed_kernel.name,
-                             vminitImage=init, bootstrapHTTPBodyBytes=None,
+                             vminitImage=init, vminitPresentAfterSystemStart=init_present, bootstrapHTTPBodyBytes=None,
                              systemBootstrapSeconds=round(kernel_finished - started, 6))
         else:
             if hash_file(installed_kernel) != kernel_desc['digest']:
@@ -538,6 +539,8 @@ def main():
     stock_refs = {ref for label, _, ref in opts.case if label not in opts.prepared}
     if any('artifact' not in images[ref] for ref in prepared_refs):
         p.error('every --prepared case needs an artifact inventory')
+    if opts.official_bootstrap and 'ghcr.io' in run(['container', 'registry', 'ls', '--quiet']).splitlines():
+        p.error('Anonymous official bootstrap requires a login with no Apple registry credentials for ghcr.io')
     with reserve_login(), source_registry(images, paths, kernel, prepared_refs - stock_refs, public,
                                           opts.vminit, opts.publisher_mbps) as (server, kernel_desc):
         report = dict(httpReceiptColumns=['method', 'sha256', 'responseBodyBytes', 'startSeconds', 'endSeconds'],

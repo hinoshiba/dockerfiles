@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -86,6 +87,36 @@ class GuestReceiptTests(unittest.TestCase):
 
 
 class PreparedDeliveryTests(unittest.TestCase):
+    def test_official_bootstrap_exposes_no_kernel_or_init_relay(self):
+        with benchmark.source_registry({}, {}, None, set(), {}, benchmark.INIT, 0) as (server, kernel):
+            self.assertIsNone(kernel)
+            self.assertEqual(server.routes, {})
+
+    def test_official_init_must_exist_intact_even_without_a_loopback_get(self):
+        with tempfile.TemporaryDirectory() as temp:
+            app = Path(temp)
+            blobs = app / 'content/blobs/sha256'
+            blobs.mkdir(parents=True)
+
+            def image(name):
+                result = {'layers': []}
+                for key in ('index', 'manifest', 'config'):
+                    body = (name + key).encode()
+                    sha = hashlib.sha256(body).hexdigest()
+                    (blobs / sha).write_bytes(body)
+                    result[key] = {'digest': 'sha256:' + sha, 'size': len(body)}
+                return result
+
+            init, tool = image('init'), image('tool')
+            snapshot = app / 'snapshots' / tool['manifest']['digest'][7:] / 'snapshot'
+            snapshot.parent.mkdir(parents=True)
+            snapshot.touch()
+            gets = [('GET', d['digest'], d['size'], 2, 3) for d in benchmark.oci.objects(tool)]
+            benchmark.check_delivery(app, None, tool, init, False, gets, 1, official_bootstrap=True)
+            (blobs / init['manifest']['digest'][7:]).write_bytes(b'wrong')
+            with self.assertRaisesRegex(RuntimeError, 'size mismatch'):
+                benchmark.check_delivery(app, None, tool, init, False, gets, 1, official_bootstrap=True)
+
     def test_prepared_measurement_rejects_an_ordinary_layer_download(self):
         def item(value):
             return {'digest': value, 'size': 1}
