@@ -34,13 +34,13 @@ jobs:
       - name: Prepare the composite release plan
         if: matrix.IMGNAME == 'workbench'
         run: python3 scripts/release_images.py --images '["workbench","claude-codex"]' > "$RUNNER_TEMP/image-release.json"
-      - name: Check the release targets without publishing
+      - name: Resolve both release targets without publishing
         if: matrix.IMGNAME == 'workbench'
         uses: docker/bake-action@v6
         with:
           source: .
           files: ${{ runner.temp }}/image-release.json
-          call: check
+          call: targets
       - name: Get Docker GID
         id: docker_gid
         run: |
