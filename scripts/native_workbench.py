@@ -166,9 +166,11 @@ class Session:
         except (IndexError, subprocess.CalledProcessError) as error:
             raise ValueError(f'native image is not installed: {source}') from error
         digest = image['configuration']['descriptor']['digest']
-        variant = next((v for v in image['variants'] if v['platform']['os'] == 'linux'
-                        and v['platform']['architecture'] == 'arm64'), None)
-        if not variant or not re.fullmatch('sha256:[a-f0-9]{64}', digest):
+        variants = [v for v in image['variants'] if v['platform']['os'] == 'linux'
+                    and v['platform']['architecture'] == 'arm64']
+        if self.automatic and len(variants) > 1:
+            raise ValueError(f'Ambiguous local linux/arm64 variants for automatic routing: {source}')
+        if not variants or not re.fullmatch('sha256:[a-f0-9]{64}', digest):
             raise ValueError(f'native image requires a local linux/arm64 variant: {source}')
         pinned = f'localhost/df-native-{self.session_id.encode().hex()}-{self.sources.index(source)}@{digest}'
         self.cli('image', 'tag', source, pinned)
@@ -176,7 +178,7 @@ class Session:
         actual = json.loads(self.cli('image', 'inspect', pinned).stdout)[0]['configuration']['descriptor']['digest']
         if actual != digest:
             raise ValueError(f'native image reference changed while pinning: {source}')
-        self.pinned[source] = pinned, digest, variant.get('digest', '')
+        self.pinned[source] = pinned, digest, variants[0].get('digest', '')
         return self.pinned[source]
 
     @contextlib.contextmanager

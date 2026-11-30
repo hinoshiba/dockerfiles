@@ -92,6 +92,17 @@ class NativeSessionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'native_memory'):
             Session('true', ['tool:1'], memory='4G')
 
+    def test_automatic_route_declines_an_ambiguous_arm64_index_before_pinning(self):
+        digest = 'sha256:' + 'd' * 64
+        variants = [dict(platform=dict(os='linux', architecture='arm64', variant=v),
+                         digest='sha256:' + suffix * 64) for v, suffix in [('v8', 'a'), ('v9', 'b')]]
+        image = [{'configuration': {'descriptor': {'digest': digest}}, 'variants': variants}]
+        session = Session('true', ['tool:1'], automatic=True)
+        with mock.patch.object(session, 'cli', return_value=subprocess.CompletedProcess([], 0, json.dumps(image))) as cli:
+            with self.assertRaisesRegex(ValueError, 'Ambiguous'):
+                session.pin('tool:1')
+            cli.assert_called_once_with('image', 'inspect', 'tool:1')
+
     def test_private_image_reference_accepts_all_tempdir_characters(self):
         digest = 'sha256:' + 'a' * 64
         metadata = [{'configuration': {'descriptor': {'digest': digest}},
