@@ -1,4 +1,5 @@
 """Install the identical upstream Kata kernel for a newly initialized Apple store."""
+import contextlib
 import fcntl
 import hashlib
 from http.client import HTTPException
@@ -6,8 +7,10 @@ import json
 import os
 from pathlib import Path
 import pwd
+import re
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 
@@ -89,7 +92,8 @@ def finish(runtime, root, pending, archive):
         raise RuntimeError('The new Apple store contains an unselected kernel. Select it with container system kernel set.')
     result = runtime.call(['system', 'property', 'list', '--format', 'json'], capture=True, check=False)
     try:
-        config = json.loads(result.stdout)['kernel'] if result.returncode == 0 else None
+        settings = json.loads(result.stdout) if result.returncode == 0 else {}
+        config = settings['kernel']
     except (KeyError, TypeError, ValueError):
         config = None
     compact = isinstance(config, dict) and config.get('url') == RELEASE and config.get('binaryPath') == MEMBER
@@ -113,6 +117,42 @@ def finish(runtime, root, pending, archive):
     runtime.call(['system', 'kernel', 'set', '--tar', str(archive), '--binary', MEMBER])
     verify_kernel(default)
     print(f'[runtime] Verified the official Kata kernel component ({LAYER_SIZE} bytes).', file=sys.stderr)
+    vminit = settings.get('vminit')
+    reference = vminit.get('image') if isinstance(vminit, dict) else None
+    if isinstance(reference, str) and re.fullmatch(r'ghcr\.io/apple/containerization/vminit:[0-9]+(?:\.[0-9]+){2}', reference):
+        return reference
+
+
+@contextlib.contextmanager
+def prefetch_init(runtime, root, reference):
+    if active_root(runtime) != root:
+        raise RuntimeError('The active Apple service uses a different application root')
+    image = runtime.call(['image', 'inspect', reference], capture=True, check=False)
+    if image.returncode == 0 or f'image not found: {reference}' not in image.stderr:
+        yield
+        return
+    # The native pull uses the same registry, configuration and snapshot store as container run.
+    process = subprocess.Popen([runtime.binary, 'image', 'pull', '--platform', 'linux/arm64', reference],
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+    try:
+        yield
+        try:
+            status = process.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            print('[runtime] Native VM init pull is still pending. Container run will retry.', file=sys.stderr)
+            return
+        if status:
+            print('[runtime] Native VM init pull failed. Container run will retry.', file=sys.stderr)
+        else:
+            print('[runtime] Native VM init is ready for the prepared Apple guest.', file=sys.stderr)
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
 
 
 def prepare(runtime, available, app_root):
@@ -149,7 +189,9 @@ def prepare(runtime, available, app_root):
         archive = directory / 'component.tar.zst'
         archive.unlink(missing_ok=True)
         try:
-            finish(runtime, root, pending, archive)
+            reference = finish(runtime, root, pending, archive)
+            if reference:
+                runtime.new_apple_init = (root.resolve(), reference)
             pending.unlink()
         finally:
             archive.unlink(missing_ok=True)
