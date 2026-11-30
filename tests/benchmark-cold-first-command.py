@@ -699,10 +699,10 @@ def main():
                 if opts.direct_product:
                     source = public[case[2]]
                     expected = images[case[2]]
-                    if source.inventory()['index']['digest'] != expected['index']['digest']:
+                    if source.current_index()[0] != expected['index']['digest']:
                         raise RuntimeError('Public tag moved before the direct product trial')
                     result = direct_trial(case, expected, opts)
-                    if source.inventory()['index']['digest'] != expected['index']['digest']:
+                    if source.current_index()[0] != expected['index']['digest']:
                         raise RuntimeError('Public tag moved during the direct product trial')
                 else:
                     result = trial(case, images, kernel, server, kernel_desc, opts)

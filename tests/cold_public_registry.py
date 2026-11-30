@@ -23,14 +23,18 @@ class PublicImage:
         self.client.opener = build_opener(ProxyHandler({}), transport.SecureRedirect())
         self.reference = reference
 
-    def inventory(self):
-        # Resolve the user-selected mutable tag once outside the timed region.
-        # Each trial requests this same immutable index and all needed bytes anew.
+    def current_index(self):
+        # The direct path only needs this one digest to detect a tag change. The
+        # referenced manifest, artifact and config are immutable across samples.
         with self.client.open('manifests/' + self.client.tag) as response:
             data = response.read(8 * 2**20 + 1)
             digest = 'sha256:' + hashlib.sha256(data).hexdigest()
             if len(data) > 8 * 2**20 or response.headers.get('Docker-Content-Digest') != digest:
                 raise ValueError('Invalid public index size or digest header')
+        return digest, data
+
+    def inventory(self):
+        digest, data = self.current_index()
         index = json.loads(data)
         desc = dict(digest=digest, size=len(data), mediaType=index['mediaType'])
         if 'manifests' not in index:

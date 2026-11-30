@@ -138,6 +138,27 @@ class PreparedDeliveryTests(unittest.TestCase):
 
 
 class PublicSourceTests(unittest.TestCase):
+    def test_tag_stability_check_verifies_only_the_index_response(self):
+        import io
+        from unittest.mock import Mock
+        from cold_public_registry import PublicImage
+
+        source = PublicImage.__new__(PublicImage)
+        source.client = Mock(tag='weekly')
+        body = b'{}'
+        sha = 'sha256:' + hashlib.sha256(body).hexdigest()
+        for header in (sha, 'sha256:' + '0' * 64):
+            response = io.BytesIO(body)
+            response.headers = {'Docker-Content-Digest': header}
+            source.client.open.return_value = response
+            if header == sha:
+                self.assertEqual(source.current_index(), (sha, body))
+            else:
+                with self.assertRaisesRegex(ValueError, 'digest header'):
+                    source.current_index()
+        source.client.open.assert_called_with('manifests/weekly')
+        source.client.json.assert_not_called()
+
     def test_relay_streams_digest_from_the_source_on_each_get(self):
         import io
         from unittest.mock import Mock
