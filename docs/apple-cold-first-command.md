@@ -27,6 +27,14 @@ Apple silicon Mac で、未起動の Apple container サービスに新しいデ
 
 補助アーカイブを含む公開前に、当時の `hinoshiba/workbench:latest`（index `408d767c5bfe`、arm64 `3dbf57c19f2e`）も 1 回確認しました。通常の OCI 取得と展開は 38.18 秒、Cargo と rustfmt の利用までは 41.78 秒でした。アプリの HTTP 応答本文は 868.55 MB、最初から最後の GET まで 20.79 秒（334.20 Mbps）です。[公開前の 1 回の記録](benchmarks/apple-first-command/public-before-workbench.json)
 
+### 同じ公開リリースでの比較
+
+Docker Hub の `202648` と `latest` で確認した補助アーカイブ付きインデックスは workbench `ba4f54d67388…`、AI `3f946471a097…` です。通常 OCI の amd64・arm64 と各 provenance の subject が保持されていることを照合しました。公開アーカイブの記載サイズは workbench 892,456,265 B、AI 984,180,657 B です。[公開インデックスと配布ヘッダーの照合](benchmarks/apple-first-command/public-release-index.json)
+
+直接取得では、通常の `make test` を 1 回呼び出して Cargo と rustfmt が使えるまでの中央値が 73.81 秒から 32.03 秒になりました（56.6% 短縮）。通常の各回は 76.43、73.81、59.26 秒、準備済み EXT4 と検証済みの単独カーネルは 52.90、31.81、32.03 秒です。サービス・カーネルの準備時間は中央値 16.02 → 2.81 秒です。アプリの取得や Kata・GHCR を含む通信バイト数の総計は、この直接経路では観測していません。[最初の 5 回](benchmarks/apple-first-command/public-direct-workbench-initial.json)・[最後の準備済み条件](benchmarks/apple-first-command/public-direct-workbench-repeat.json)
+
+直接取得の 6 回目は、作業中の launcher ソースのハッシュが途中で変わり、時間を採用しませんでした。先の 5 回に記録された全ハッシュに一致する `ee9cabf` を独立した checkout に用意し、最後の条件だけを再実行しました。先の 5 回と再実行の記録は元のファイルのまま掲載しています。この 6 回および公開前の直接取得で記録された `vminitPresentAfterSystemStart` は、当時の計測器が Swift の JSON でエスケープされた文字を正しく読み取れず、取得時点の判定には使用できません。コマンド完了後の vminit の OCI digest と展開済みスナップショットは全回で検証済みです。計測器は現在 JSON を解析します。
+
 ### Apple CLI が上流から基盤を用意する場合
 
 `--official-bootstrap` は新しい HOME・設定・ストアから公式の `container system start --enable-kernel-install` を実行します。初期化用イメージやカーネルをローカルに用意する必要はありません。Apple が推奨する Kata リリースを CLI が取得して標準カーネルを配置します。サービス起動後に vminit がない場合は、通常の VM 作成処理が GHCR から取得・展開します。公式経路で配置されたカーネル・vminit の SHA-256、OCI の各オブジェクトと EXT4 の存在を検証します。独自リレーを通らない上流基盤の実通信バイト数は `null` と記録します。Docker Hub のアプリは匿名リレーを通し、実ゲストのコマンドは前節と同じ方法で測ります。GHCR に対して Apple CLI のログイン登録がないことをホスト名の一覧で確認しています。[Apple の初期化](https://github.com/apple/container/blob/1.0.0/Sources/ContainerCommands/System/SystemStart.swift)・[VM 作成時の vminit 取得](https://github.com/apple/container/blob/1.0.0/Sources/Services/ContainerAPIService/Client/Utility.swift#L121-L146)
@@ -43,7 +51,7 @@ python3 tests/benchmark-cold-first-command.py --official-bootstrap \
 
 `--direct-product` は各試行で新しい HOME と Apple のデータディレクトリを割り当て、通常の公開タグに対する `make test target=workbench engine=apple` を 1 回実行します。サービス起動から最初のコマンドまで同じタイマーで測ります。通常条件は `apple_rootfs=n`、準備済み条件は `apple_rootfs=y` です。準備済み条件では、製品の起動メッセージで公式 Kata コンポーネントの検証とインストール完了を確認します。Apple CLI の呼び出しは、一時ストアを明示する `--app-root` を検査してから実バイナリに同じ引数を渡します。
 
-補助アーカイブ公開前の index `05ac22d47714` で、通常の Make から全て直接取得する条件を 1 回確認しました。初回コマンドは 64.53 秒、サービス起動と標準カーネルの準備は 14.91 秒でした。vminit は VM 作成時に取得され、インストールされたカーネルと arm64 イメージは前節と同一でした。[公開前の単一 Make コマンド](benchmarks/apple-first-command/public-direct-before-workbench.json)
+補助アーカイブ公開前の index `05ac22d47714` で、通常の Make から全て直接取得する条件を 1 回確認しました。初回コマンドは 64.53 秒、サービス起動と標準カーネルの準備は 14.91 秒でした。インストールされた vminit・カーネル・arm64 イメージは前節と同一でした。[公開前の単一 Make コマンド](benchmarks/apple-first-command/public-direct-before-workbench.json)
 
 アプリも基盤も配布元から直接取得します。各回の前後に公開タグが同じ index digest を指すこと、通常条件の Apple ストアに当該 arm64 レイヤーがあること、準備済み条件に正しい archive digest のテンプレートがあり通常レイヤーを保存していないことを照合します。この経路のアプリ・基盤の実通信量は `null` です。今回の実測では普段の Mac ログインを使い、他の Apple サービスが未登録の時間帯を確保しました。HOME、設定とストアは試行ごとに分離しています。Apple CLI のホスト名だけの一覧（`container registry ls --quiet`）で対象の GHCR・Docker Hub に登録がないことを確認し、起動時に認証情報を渡していません。ネイティブ通信の認証ヘッダーや通信量は観測していません。再現時は他の作業が同じ Apple サービスを使わない専用ログインを推奨します。
 
