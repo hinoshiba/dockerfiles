@@ -58,6 +58,12 @@ class PrivateAppleEndpointTests(unittest.TestCase):
 
 
 class GuestReceiptTests(unittest.TestCase):
+    def test_workbench_fixture_is_reachable_from_login_home(self):
+        project = Path('/private/tmp/sample with spaces/work')
+        argv = benchmark.command('workbench', 'localhost', 'latest', project)
+        self.assertIn('mount=' + str(project), argv)
+        self.assertIn("cmd=bash '/private/tmp/sample with spaces/work/first-command.sh'", argv)
+
     def test_requires_confirmed_second_command_when_requested(self):
         # A failed plugin check after the real executable prints its version must
         # never yield a successful trial.
@@ -77,3 +83,40 @@ class GuestReceiptTests(unittest.TestCase):
         self.assertEqual(result['aiVersions']['claude'], '2.0 (Claude Code)')
         self.assertEqual(result['bothGuestReceivedBytes'], 170)
         self.assertGreaterEqual(result['bothCommandsSeconds'], result['commandSeconds'])
+
+
+class PreparedDeliveryTests(unittest.TestCase):
+    def test_prepared_measurement_rejects_an_ordinary_layer_download(self):
+        def item(value):
+            return {'digest': value, 'size': 1}
+
+        init = dict(index=item('init-index'), manifest=item('init-manifest'), config=item('init-config'), layers=[])
+        image = dict(index=item('index'), manifest=item('manifest'), config=item('config'), layers=[item('canonical-layer')],
+                     archive=item('archive'), artifact=item('artifact'))
+        receipts = [('GET', 'canonical-layer', 1, 5.0, 6.0)]
+        with self.assertRaisesRegex(RuntimeError, 'unexpectedly fetched'):
+            benchmark.check_delivery(None, None, image, init, True, receipts, 4.0)
+
+    def test_stock_measurement_rejects_an_incomplete_receipt(self):
+        image = dict(index={'digest': 'index'}, manifest={'digest': 'manifest'},
+                     config={'digest': 'config'}, layers=[])
+        with self.assertRaisesRegex(RuntimeError, 'Missing descriptor'):
+            benchmark.check_delivery(Path('/private/tmp'), None, image, image, False, [], 4.0)
+
+
+class PublicSourceTests(unittest.TestCase):
+    def test_relay_streams_digest_from_the_source_on_each_get(self):
+        import io
+        from unittest.mock import Mock
+        from cold_public_registry import RemoteBody
+
+        remote = Mock()
+        remote.copy.side_effect = lambda kind, descriptor, target, limit: target.write(b'body')
+        source = RemoteBody(remote, 'blobs')
+        descriptor = {'size': 4, 'digest': 'immutable'}
+        for _ in range(2):
+            output = io.BytesIO()
+            self.assertEqual(source.write(output, descriptor), 4)
+            self.assertEqual(output.getvalue(), b'body')
+        self.assertEqual(remote.copy.call_count, 2)
+        self.assertEqual(remote.copy.call_args.args[1], descriptor)

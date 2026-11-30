@@ -66,6 +66,10 @@ class SourceRegistry(ThreadingHTTPServer):
         if tag is not None:
             self.routes[f'/v2/{repository}/manifests/{tag}'] = (image['index'], digest_path(source, image['index']['digest']))
 
+    def send_body(self, handler, desc, path):
+        with path.open('rb') as content:
+            return handler.connection.sendfile(content)
+
     def record(self, method, digest, size, started):
         with self.lock:
             self.events.append((method, digest, size))
@@ -106,8 +110,7 @@ class BlobHandler(BaseHTTPRequestHandler):
         self.end_headers()
         size = 0
         if body:
-            with path.open('rb') as source:
-                size = self.connection.sendfile(source)
+            size = self.server.send_body(self, desc, path)
         self.server.record(self.command, desc['digest'], size, started)
 
 

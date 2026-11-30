@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import shlex
 import shutil
 import signal
 import subprocess
@@ -56,16 +57,38 @@ def repository(image):
 
 
 class TimedRegistry(oci.SourceRegistry):
+    def send_body(self, handler, desc, source):
+        if isinstance(source, Path):
+            return super().send_body(handler, desc, source)
+        return source.write(handler.wfile, desc)
+
     def record(self, method, digest, size, started):
         with self.lock:
             self.events.append((method, digest, size, started, time.monotonic()))
 
 
 @contextlib.contextmanager
-def source_registry(images, paths, kernel):
+def source_registry(images, paths, kernel, prepared_only, public):
     with TimedRegistry({}, None) as server:
         for ref, image in images.items():
-            server.add_image(image, paths[ref], repository(image), tag='verified')
+            if ref in public:
+                public[ref].register(server, image, repository(image), ref in prepared_only)
+                continue
+            # Omit canonical layers when this source is used only for prepared
+            # delivery. A successful VM then cannot have used a silent OCI fallback.
+            supplied = dict(image, layers=[]) if ref in prepared_only else image
+            # Validate each condition's source in advance. This also gives all
+            # conditions the same deliberately warm publisher-side file cache.
+            oci.verify_blobs(paths[ref], [supplied])
+            repo = repository(image)
+            server.add_image(supplied, paths[ref], repo, tag='verified')
+            if 'artifact' in image:
+                for key, resource in (('artifact', 'manifests'), ('empty', 'blobs'), ('archive', 'blobs')):
+                    desc = image[key]
+                    path = oci.digest_path(paths[ref], desc['digest'])
+                    if path.stat().st_size != desc['size'] or hash_file(path) != desc['digest']:
+                        raise ValueError(f'Invalid prepared source descriptor: {key}')
+                    server.routes[f'/v2/{repo}/{resource}/{desc["digest"]}'] = (desc, path)
         kernel_desc = dict(size=kernel.stat().st_size, digest=hash_file(kernel), mediaType='application/octet-stream')
         server.routes['/kernel'] = (kernel_desc, kernel)
         thread = threading.Thread(target=server.serve_forever)
@@ -154,7 +177,8 @@ def verify_ai(tool, skills):
 
 
 def guest_script(target, skills, verify_both):
-    lines = ['set -eu', 'test "$(id -u)" != 0', 'test "$(uname -m)" = aarch64']
+    lines = ['set -eu', 'test "$(id -u)" != 0', 'test "$(uname -m)" = aarch64',
+             'test "$(sudo -n id -u)" = 0', 'test -c /dev/null', 'test -r /proc/self/status', 'test -d /sys/class/net']
     if target == 'workbench':
         lines += ['cargo --version', 'rustfmt --version', 'test -w "$HOME/.vim"']
     else:
@@ -172,7 +196,9 @@ def command(target, namespace, mode, project):
     base = ['make', 'test', 'engine=apple', 'auto_install=n', 'docker_socket=n', 'ssh_agent=n', 'ssh_files=n',
             'target=' + target, 'creater=' + namespace, 'tag=verified', 'work_dir=' + str(project)]
     if target == 'workbench':
-        return [*base, 'cmd=bash ./first-command.sh']
+        # Workbench's interactive shell starts in its login home. Mount the
+        # external fixture explicitly so its HOME can stay completely empty.
+        return [*base, 'mount=' + str(project), 'cmd=bash ' + shlex.quote(str(project / 'first-command.sh'))]
     return [*base, 'ai_build=n', 'AI_TOOLS=' + mode, target.upper() + '_CMD=bash ./first-command.sh']
 
 
@@ -224,9 +250,39 @@ def first_command(argv, env, checkout, verify_second):
                         vmExitSeconds=round(time.monotonic() - start, 6), versions=versions, aiVersions=ai_versions, **second)
 
 
+def check_delivery(app, home, image, init, prepared, receipts, app_start):
+    received = {digest for method, digest, size, _, _ in receipts if method == 'GET' and size > 0}
+    needed = {desc['digest'] for desc in oci.objects(init)}
+    app_gets = {digest for method, digest, size, begin, _ in receipts
+                if method == 'GET' and size > 0 and begin >= app_start}
+    if prepared:
+        required = [image[k] for k in ('index', 'manifest', 'config', 'artifact', 'archive')]
+        if {layer['digest'] for layer in image['layers']} & app_gets:
+            raise RuntimeError('Prepared delivery unexpectedly fetched canonical OCI layers')
+        if json.loads(run(['container', 'volume', 'ls', '--format', 'json'])):
+            raise RuntimeError('Prepared foreground command left an Apple volume behind')
+        archive = image['archive']
+        snapshot = home / 'Library/Caches/dockerfiles/apple-rootfs-v1/images' / archive['digest'][7:] / 'snapshot'
+        if snapshot.stat().st_size != int(archive['annotations']['io.hinoshiba.apple-rootfs.logical-bytes']):
+            raise RuntimeError('Prepared template has the wrong geometry')
+        destination = [init]
+    else:
+        if 'archive' in image and image['archive']['digest'] in app_gets:
+            raise RuntimeError('Stock Apple unexpectedly downloaded the supplemental root filesystem')
+        required = list(oci.objects(image))
+        snapshot = app / 'snapshots' / image['manifest']['digest'][7:] / 'snapshot'
+        destination = [init, image]
+    needed.update(desc['digest'] for desc in required)
+    if needed - received:
+        raise RuntimeError('Missing descriptor in measured HTTP responses')
+    oci.verify_blobs(app / 'content/blobs/sha256', destination)
+    return snapshot.stat(), {desc['digest'] for desc in required}
+
+
 def trial(case, images, kernel, server, kernel_desc, opts):
     name, target, ref = case
     mode = opts.case_modes.get(name, opts.mode)
+    prepared = name in opts.prepared
     ensure_available()
     directory = Path(tempfile.mkdtemp(dir=opts.scratch, prefix='df-cold-')).resolve()
     app = directory / 'a'
@@ -244,6 +300,7 @@ def trial(case, images, kernel, server, kernel_desc, opts):
                    CONTAINER_APP_ROOT=str(app), SKILLS_BOOTSTRAP='1' if opts.skills == 'full' else '0')
         (project / 'first-command.sh').write_text(guest_script(target, opts.skills, opts.verify_both))
         argv = command(target, image_ref.rsplit('/', 1)[0], mode, project)
+        argv.append('apple_rootfs=y' if prepared else 'apple_rootfs=n')
         oci.require_space(directory, opts.min_free_gib * 2**30)
         if any(app.iterdir()) or any(home.iterdir()):
             raise RuntimeError('Image store and HOME must both start empty')
@@ -265,35 +322,35 @@ def trial(case, images, kernel, server, kernel_desc, opts):
             shutil.copyfileobj(src, dst)
         run(['container', 'system', 'kernel', 'set', '--binary', str(local_kernel)], env)
         kernel_finished = time.monotonic()
-        run(['container', 'image', 'pull', '--platform', 'linux/arm64', '--scheme', 'http', '--progress', 'none', image_ref], env)
+        if not prepared:
+            run(['container', 'image', 'pull', '--platform', 'linux/arm64', '--scheme', 'http',
+                 '--progress', 'none', image_ref], env)
         image_finished = time.monotonic()
         first_verified, tool = first_command(argv, env, opts.checkout, opts.verify_both and target != 'workbench')
         ended = time.monotonic()
         receipts = server.snapshot()[offset:]
-        received = {digest for method, digest, _, _, _ in receipts if method == 'GET'}
-        for image in (images[opts.vminit], images[ref]):
-            if {desc['digest'] for desc in oci.objects(image)} - received:
-                raise RuntimeError('Missing image descriptor in measured HTTP responses')
         if hash_file(app / 'kernels/default.kernel-arm64') != kernel_desc['digest']:
             raise RuntimeError('Installed kernel hash mismatch')
-        oci.verify_blobs(app / 'content/blobs/sha256', [images[opts.vminit], images[ref]])
-        app_digests = {desc['digest'] for desc in oci.objects(images[ref])}
-        first_request = min(begin for _, digest, _, begin, _ in receipts
-                            if begin >= kernel_finished and digest in app_digests)
+        layout, app_digests = check_delivery(app, home, images[ref], images[opts.vminit],
+                                             prepared, receipts, kernel_finished)
+        app_receipts = [event for event in receipts if event[3] >= kernel_finished and event[1] in app_digests]
+        first_request = min(event[3] for event in app_receipts)
+        last_response = max(event[4] for event in app_receipts)
         if len(tool['versions']) != (2 if target == 'workbench' else 1):
             raise RuntimeError('Genuine guest CLI versions are missing')
         if 'bothCommandsSeconds' in tool:
             tool['bothCommandsFromEmptySeconds'] = round(
                 first_verified - started - tool['commandSeconds'] + tool['bothCommandsSeconds'], 6)
-        snapshot = app / 'snapshots' / images[ref]['manifest']['digest'][7:] / 'snapshot'
-        layout = snapshot.stat()
-        return dict(condition=name, startedAtUTC=sampled_at, emptyHome=True, emptyApplicationRoot=True,
+        return dict(condition=name, publisher='anonymous-docker-hub-relay' if name in opts.public else 'loopback-cas',
+                    startedAtUTC=sampled_at, emptyHome=True, emptyApplicationRoot=True,
                     vmImageSnapshotAllocatedBytes=layout.st_blocks * 512, vmImageSnapshotLogicalBytes=layout.st_size,
-                    target=target, aiMode=mode if target != 'workbench' else None, image=ref,
+                    delivery='prepared-ext4' if prepared else 'stock-oci', target=target,
+                    aiMode=mode if target != 'workbench' else None, image=ref,
                     imageManifest=images[ref]['manifest']['digest'],
                     startAndInitSeconds=round(init_finished - started, 6),
                     kernelSeconds=round(kernel_finished - init_finished, 6),
-                    imagePullAndUnpackSeconds=round(image_finished - kernel_finished, 6), **tool,
+                    imagePullAndUnpackSeconds=None if prepared else round(image_finished - kernel_finished, 6),
+                    lastAppHTTPResponseToCommandSeconds=round(first_verified - last_response, 6), **tool,
                     firstCommandFromEmptySeconds=round(first_verified - started, 6),
                     exitFromEmptySeconds=round(ended - started, 6), responseBodyBytes=sum(e[2] for e in receipts),
                     firstAppRequestToCommandSeconds=round(first_verified - first_request, 6),
@@ -333,6 +390,10 @@ def main():
     p.add_argument('--min-free-gib', type=int, default=12)
     modes = ('latest', 'on-demand', 'on-demand-latest', 'cached')
     p.add_argument('--mode', choices=modes, default='on-demand')
+    p.add_argument('--public', action='append', default=[], metavar='LABEL',
+                   help='stream immutable application objects from public Docker Hub over anonymous HTTPS')
+    p.add_argument('--prepared', action='append', default=[], metavar='LABEL',
+                   help='use the product apple_rootfs=y path for this case; inventory must include its artifact')
     p.add_argument('--case-mode', action='append', nargs=2, default=[], metavar=('LABEL', 'MODE'),
                    help='override the AI mode for one condition, recorded per sample')
     p.add_argument('--verify-both', '--verify-claude', action='store_true',
@@ -347,6 +408,10 @@ def main():
         p.error('expected positive limits, workbench/codex/claude targets and both inventory options together')
     opts.case_modes = dict(opts.case_mode)
     labels = {case[0] for case in opts.case}
+    if set(opts.public) - labels:
+        p.error('--public requires a known case label')
+    if set(opts.prepared) - labels:
+        p.error('--prepared requires a known case label')
     if (len(opts.case_modes) != len(opts.case_mode) or set(opts.case_modes) - labels
             or any(mode not in modes for mode in opts.case_modes.values())):
         p.error('each --case-mode needs a distinct known case label and a supported mode')
@@ -358,11 +423,29 @@ def main():
             p.error(f'{target} needs a reference for {expected}')
     supplement = json.loads(opts.inventory.read_bytes()) if opts.inventory else {}
     refs = [opts.vminit, *(c[2] for c in opts.case)]
-    images = {ref: supplement[ref] if ref in supplement else stored_image(ref, opts.source_store) for ref in refs}
+    public_refs = {ref for label, _, ref in opts.case if label in opts.public}
+    if public_refs & {ref for label, _, ref in opts.case if label not in opts.public}:
+        p.error('one image reference must use the same source for every case in this invocation')
+    public = {}
+    if public_refs:
+        from cold_public_registry import PublicImage
+        public = {ref: PublicImage(opts.checkout, ref) for ref in public_refs}
+    images = {}
+    for ref in refs:
+        if ref in public:
+            images[ref] = public[ref].inventory()
+        elif ref in supplement:
+            images[ref] = supplement[ref]
+        else:
+            images[ref] = stored_image(ref, opts.source_store)
     installed_blobs = opts.source_store / 'content/blobs/sha256'
     paths = {ref: opts.inventory_blobs if ref in supplement else installed_blobs for ref in images}
     kernel = (opts.kernel or opts.source_store / 'kernels/default.kernel-arm64').resolve(strict=True)
-    with reserve_login(), source_registry(images, paths, kernel) as (server, kernel_desc):
+    prepared_refs = {ref for label, _, ref in opts.case if label in opts.prepared}
+    stock_refs = {ref for label, _, ref in opts.case if label not in opts.prepared}
+    if any('artifact' not in images[ref] for ref in prepared_refs):
+        p.error('every --prepared case needs an artifact inventory')
+    with reserve_login(), source_registry(images, paths, kernel, prepared_refs - stock_refs, public) as (server, kernel_desc):
         report = dict(httpReceiptColumns=['method', 'sha256', 'responseBodyBytes', 'startSeconds', 'endSeconds'],
                       metricsOrigin='immediately before container system start', macOS=platform.mac_ver()[0],
                       arch=platform.machine(), chip=run(['/usr/sbin/sysctl', '-n', 'machdep.cpu.brand_string']).strip(),
@@ -373,6 +456,9 @@ def main():
                       skills=opts.skills, kernel=kernel_desc, images=images, trials=[])
         for i in range(opts.samples):
             for case in (opts.case if i % 2 == 0 else reversed(opts.case)):
+                if case[2] in public:
+                    # Charge each run for obtaining its own anonymous bearer.
+                    public[case[2]].client.token = None
                 result = trial(case, images, kernel, server, kernel_desc, opts)
                 report['trials'].append(dict(sample=i + 1, privateServiceStopped=True, privateStoreRemoved=True, **result))
                 with tempfile.NamedTemporaryFile(dir=opts.output.parent, mode='w', delete=False) as output:
