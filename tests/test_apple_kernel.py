@@ -22,6 +22,7 @@ class AppleService:
         self.running = False
         self.calls = []
         self.config = dict(url=kernel.RELEASE, binaryPath=kernel.MEMBER)
+        self.init_image = 'ghcr.io/apple/containerization/vminit:0.33.3'
         self.data = b'kernel'
 
     def call(self, argv, **kwargs):
@@ -36,7 +37,7 @@ class AppleService:
         elif argv[:2] == ['system', 'status']:
             text = json.dumps(dict(status='running', appRoot=str(self.root)))
         elif argv[:3] == ['system', 'property', 'list']:
-            text = json.dumps(dict(kernel=self.config))
+            text = json.dumps(dict(kernel=self.config, vminit={'image': self.init_image}))
         elif argv[:3] == ['system', 'kernel', 'set']:
             assert '--force' not in argv
             name = Path(argv[-1]).name if '--recommended' not in argv else 'recommended'
@@ -72,6 +73,52 @@ class AppleKernelTests(unittest.TestCase):
         self.download.assert_called_once()
         self.assertFalse(list(self.home.rglob('pending')))
         self.assertFalse(list(self.home.rglob('component.tar.zst')))
+
+    def test_only_first_launcher_can_prefetch_the_configured_official_init(self):
+        self.assertTrue(self.prepare())
+        self.assertEqual(self.service.new_apple_init, (self.root.resolve(), self.service.init_image))
+        concurrent = AppleService(self.root)
+        concurrent.running = True
+        self.assertFalse(kernel.prepare(concurrent, True, self.root))
+        self.assertFalse(hasattr(concurrent, 'new_apple_init'))
+        custom = AppleService(self.home / 'custom-init')
+        custom.init_image = 'example.test/custom:1'
+        self.assertTrue(kernel.prepare(custom, False, custom.root))
+        self.assertFalse(hasattr(custom, 'new_apple_init'))
+
+    def test_prefetch_pulls_during_download_and_preserves_native_retry(self):
+        runtime = Mock(binary='/trusted/container')
+        reference = self.service.init_image
+        with patch.object(kernel, 'active_root', return_value=self.root), patch('subprocess.Popen') as spawn:
+            runtime.call.return_value.returncode = 1
+            process = spawn.return_value
+            process.wait.return_value = 1
+            process.poll.return_value = 1
+            with kernel.prefetch_init(runtime, self.root, reference):
+                spawn.assert_called_once_with(['/trusted/container', 'image', 'pull', '--platform', 'linux/arm64',
+                                               reference], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+                process.wait.assert_not_called()
+            process.wait.assert_called_once_with()
+            process.terminate.assert_not_called()
+            runtime.call.return_value.returncode = 0
+            with kernel.prefetch_init(runtime, self.root, reference):
+                pass
+            self.assertEqual(spawn.call_count, 1)
+            with self.assertRaisesRegex(RuntimeError, 'different application root'):
+                with kernel.prefetch_init(runtime, self.home, reference):
+                    self.fail('Wrong endpoint')
+
+    def test_failed_disk_download_terminates_and_reaps_its_child(self):
+        runtime = Mock(binary='/trusted/container')
+        runtime.call.return_value.returncode = 1
+        with patch.object(kernel, 'active_root', return_value=self.root), patch('subprocess.Popen') as spawn:
+            child = spawn.return_value
+            child.poll.return_value = None
+            with self.assertRaisesRegex(ValueError, 'bad disk digest'):
+                with kernel.prefetch_init(runtime, self.root, self.service.init_image):
+                    raise ValueError('bad disk digest')
+            child.terminate.assert_called_once_with()
+            child.wait.assert_called_once_with(timeout=5)
 
     def test_preexisting_stopped_store_is_never_modified_even_if_kernel_is_custom(self):
         kernels = self.root / 'kernels'

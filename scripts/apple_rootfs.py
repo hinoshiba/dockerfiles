@@ -165,7 +165,7 @@ class Delivery:
             targets = ['/etc']
         return ['-ISc', script, domain, ','.join(targets), *argv]
 
-    def template(self, cache):
+    def template(self, cache, during_download=None):
         key = digest(self.layer['digest'])[7:]
         directory = cache / 'images' / key
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -181,7 +181,8 @@ class Delivery:
                 return target
             if shutil.disk_usage(directory).free < self.allocated_size + 512 * 1024**2:
                 raise OSError('Insufficient free space for the Apple root filesystem')
-            with tempfile.TemporaryDirectory(dir=directory, prefix='partial-') as work:
+            overlap = during_download or contextlib.nullcontext()
+            with tempfile.TemporaryDirectory(dir=directory, prefix='partial-') as work, overlap:
                 disk = Path(work) / 'snapshot'
                 # Decode only into unshared temporary storage. A failed digest,
                 # even after valid decompression, discards the entire disk.
@@ -458,7 +459,12 @@ def clone_disk(source, destination):
 
 @contextlib.contextmanager
 def guest_volume(runtime, cache, delivery):
-    template = delivery.template(cache)
+    candidate = getattr(runtime, 'new_apple_init', None)
+    if candidate:
+        from apple_kernel import prefetch_init
+        template = delivery.template(cache, during_download=prefetch_init(runtime, *candidate))
+    else:
+        template = delivery.template(cache)
     leases = lease_directory(runtime, cache)
     leases.mkdir(mode=0o700, parents=True, exist_ok=True)
     reap(runtime, cache)
