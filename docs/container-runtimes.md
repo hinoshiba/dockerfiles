@@ -247,3 +247,29 @@ container run --rm --network none --interactive --entrypoint /bin/bash \
 workbench・Claude・Codex は、イメージに同梱した `/usr/local/lib/dockerfiles/guest-init.sh` で作業ユーザー、SSH のファイル別マウント、転送ソケットを準備します。workbench は初回セットアップと再接続をロックで調停し、AI イメージはその後に選択した CLI と skills を準備します。Docker の bind mount は既存グループへの参加でアクセスを許し、Apple 側でゲストに作ったソケットにはゲストの所有権を設定します。
 
 通常のビルドは `make build target=workbench` または `make build target=claude-codex` です。低レベルのビルドコマンドを使う場合は、`python3 scripts/image_build.py workbench` などで、その checkout のコンテキスト、Dockerfile、target、バージョン引数を確認できます。共通の初期化コードを変更すると、CI とローカルの両方で 2 イメージが再ビルド対象になります。
+
+## 複合イメージのコールドビルドを比較する
+
+`claude` と `codex` は同じ `claude-codex` イメージを使います。`workbench` と `claude-codex` は、Ubuntu、Rust、Go、Node、Python の各ビルド段階を共有します。Python は Ubuntu 上で PGO を有効にしてコンパイルします。静的ライブラリと標準ライブラリのテストも残し、組み込み用の C プログラムを実行して検証します。Node はリリース署名から検証したアーカイブを展開し、Go は公開チェックサムと照合します。[Node.js の署名検証](https://github.com/nodejs/release-keys) ・ [Go の配布物と SHA-256](https://go.dev/dl/)
+
+以下はリポジトリのルートから実行します。2 イメージを別々に `--no-cache` でビルドし、ビルダーの既存キャッシュを削除せずに各工程を実行します。Apple の基本イメージ、OS のファイルキャッシュ、ネットワーク経路は Mac の現状を使用します。同じビルダーの共有キャッシュを試す際は、1 個目を `--no-cache` でビルドした直後に、2 個目の `--no-cache` を外します。[Apple container のビルドコマンド](https://github.com/apple/container/blob/1.0.0/docs/command-reference.md#container-build) ・ [BuildKit の並列ビルド](https://docs.docker.com/build/buildkit/)
+
+```bash
+args=(
+    --build-arg "strict=$(cat version/ubuntu/strict)"
+    --build-arg "PYTHON_VERSION=$(cat version/python/strict)"
+    --build-arg "PYTHON_MAJOR=$(cat version/python/major)"
+    --build-arg "NODE_VERSION=$(cat version/node/strict)"
+    --build-arg "GO_VERSION=$(cat version/golang/strict)"
+    --build-arg "RUST_VERSION=$(cat version/rust/strict)"
+)
+for target in workbench claude-codex; do
+    (cd dockerfiles && /usr/bin/time -p container build --no-cache --arch arm64 --memory 4g \
+        --progress plain --target "$target" --file "$target/Dockerfile" \
+        "${args[@]}" --tag "localhost/comparison/$target:test" .)
+done
+python3 tests/measure-composite-layers.py \
+    localhost/comparison/workbench:test localhost/comparison/claude-codex:test
+```
+
+容量の測定では、Linux arm64 の OCI マニフェストから圧縮済みレイヤーのサイズを読みます。`unique_pair_bytes` は両方のイメージを取得する際に必要な異なるレイヤーの合計、`ai_after_workbench_bytes` は workbench を取得した後に AI イメージのために追加で必要なレイヤーの合計です。マニフェストや通信ヘッダーのサイズは含みません。
