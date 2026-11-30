@@ -8,11 +8,13 @@ FROM ubuntu AS downloads
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl jq libatomic1 xz-utils && rm -rf /var/lib/apt/lists/*
 
 FROM downloads AS rust_builder
+# rustup records concurrently installed components in completion order.
 ARG RUST_VERSION
 RUN test -n "${RUST_VERSION}" && \
     curl --proto '=https' --tlsv1.2 -fsSLo /tmp/rustup-init.sh https://sh.rustup.rs && \
     sh /tmp/rustup-init.sh -y --profile minimal --default-toolchain "${RUST_VERSION}" \
         --component clippy,rustfmt,rust-analyzer,rust-src,rust-docs && \
+    manifest="$(/root/.cargo/bin/rustc --print sysroot)/lib/rustlib/components" && LC_ALL=C sort -o "$manifest" "$manifest" && \
     chgrp -R workbench-tools /root/.cargo /root/.rustup && chmod -R g+rwX /root/.cargo /root/.rustup && \
     mkdir -p /layer/opt/workbench-tools && \
     mv /root/.cargo /layer/opt/workbench-tools/cargo && mv /root/.rustup /layer/opt/workbench-tools/rustup && \
@@ -62,7 +64,10 @@ RUN apt-get update && \
     pip${PYTHON_MAJOR} install --no-cache-dir --uploaded-prior-to "P${COOLDOWN_DAYS}D" \
         --upgrade pip flake8 pylint mypy black isort xyzservices ruff numpydoc pytest pytest-benchmark && \
     cd / && rm -rf /tmp/cpython /var/lib/apt/lists/* && \
-    mkdir -p /layer/usr && mv /usr/local /layer/usr/ && find /layer -exec touch -h -d @0 '{}' +
+    library="lib/python${PYTHON_MAJOR}" && mkdir -p /packages/usr/local/lib /layer/usr && \
+    mv "/usr/local/$library" /packages/usr/local/lib/ && mkdir "/usr/local/$library" && \
+    mv "/packages/usr/local/$library/lib-dynload" "/packages/usr/local/$library"/config-* "/usr/local/$library/" && \
+    mv /usr/local /layer/usr/ && find /layer /packages -exec touch -h -d @0 '{}' +
 
 FROM ubuntu AS common
 LABEL maintainer="s.k.noe@hinoshiba.com"
@@ -88,6 +93,8 @@ RUN ln -s /opt/workbench-tools/cargo /root/.cargo && ln -s /opt/workbench-tools/
 COPY --link --from=rust_builder /layer/ /
 COPY --link --from=go_builder /layer/ /
 COPY --link --from=python_builder /layer/ /
+# Keep the stdlib and installed packages reusable when PGO changes native objects.
+COPY --link --from=python_builder /packages/ /
 COPY --link --from=node_builder /layer/ /
 RUN python3 -c "import bz2, ctypes, curses, dbm.gnu, lzma, readline, sqlite3, ssl, zlib"
 
