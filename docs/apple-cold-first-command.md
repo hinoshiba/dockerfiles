@@ -34,6 +34,7 @@ Docker Hub の `202648` と `latest` で確認した補助アーカイブ付き�
 | 公開リリースからの初回コマンド | 組数 | 通常 OCI | 準備済み EXT4 | 時間の変化 | 記録 |
 |---|---:|---:|---:|---:|---|
 | 製品の単一 Make で全て直接取得。Cargo と rustfmt | 3 | 73.81 秒 | 32.03 秒 | 56.6% 短縮 | [先の 5 回](benchmarks/apple-first-command/public-direct-workbench-initial.json)・[最終回](benchmarks/apple-first-command/public-direct-workbench-repeat.json) |
+| 製品の単一 Make で全て直接取得。毎回更新の Codex とフルプラグイン | 3 | 98.41 秒 | 63.85 秒 | 35.1% 短縮 | [生データ](benchmarks/apple-first-command/public-direct-ai.json) |
 | 公開アプリを中継、基盤はローカル配布。Cargo と rustfmt | 3 | 47.68 秒 | 26.73 秒 | 43.9% 短縮 | [生データ](benchmarks/apple-first-command/public-workbench.json) |
 | 公開アプリを中継、両条件とも推奨 Kata 全体と GHCR vminit を直接取得。Cargo と rustfmt | 1 | 71.62 秒 | 45.18 秒 | 36.9% 短縮 | [生データ](benchmarks/apple-first-command/public-official-workbench.json) |
 | 公開アプリを中継、基盤はローカル配布。最新版の Codex とフルプラグイン | 1 | 76.61 秒 | 80.94 秒 | 5.7% 延長 | [生データ](benchmarks/apple-first-command/public-ai.json) |
@@ -42,7 +43,9 @@ Docker Hub の `202648` と `latest` で確認した補助アーカイブ付き�
 
 workbench のアプリ中継で記録した応答本文は 866.88 → 892.48 MB（3.0% 増）です。基盤をローカル配布したときのアプリ GET 区間の中央値は 26.22 → 22.04 秒、実効速度は 264.47 → 323.93 Mbps でした。両条件で推奨 Kata 全体を直接取得した 1 組では、サービスとカーネルの準備が 19.81 → 16.28 秒でした。どちらもネイティブサービス起動直後の状態 JSON に vminit がなく、最初の VM 作成後に期待する GHCR イメージを検証しました。
 
-AI は両条件で Codex 0.172.0、Claude 2.1.333 とフルプラグインを検証しました。両 CLI が利用可能になるまで 76.63 → 80.97 秒、ゲストの受信量は 481.56 → 481.59 MB でした。アプリの応答本文は 960.55 → 984.20 MB、GET 区間は 27.30 → 51.50 秒（281.47 → 152.88 Mbps）、最後のアプリ応答からコマンドまでが 48.07 → 27.69 秒です。この 1 組では転送にかかった時間の差が展開側の短縮を上回りました。
+AI の直接取得は全 6 回で同一の Codex 0.172.0、Claude 2.1.333 とフルプラグインを毎回準備しました。最初の Codex までの通算時間は通常 98.82、86.14、98.41 秒、準備済み 60.15、63.85、64.45 秒でした。続けて Claude を確認した時刻の中央値は 98.44 → 63.88 秒、サービス・カーネルの準備は 19.95 → 2.78 秒、ゲスト受信は 481.61 → 481.57 MB です。
+
+AI のアプリ中継でも同じ両 CLI とフルプラグインを検証しました。両 CLI が利用可能になるまで 76.63 → 80.97 秒、ゲストの受信量は 481.56 → 481.59 MB でした。アプリの応答本文は 960.55 → 984.20 MB、GET 区間は 27.30 → 51.50 秒（281.47 → 152.88 Mbps）、最後のアプリ応答からコマンドまでが 48.07 → 27.69 秒です。この 1 組では転送にかかった時間の差が展開側の短縮を上回りました。
 
 直接取得の 6 回目は、作業中の launcher ソースのハッシュが途中で変わり、時間を採用しませんでした。先の 5 回に記録された全ハッシュに一致する `ee9cabf` を独立した checkout に用意し、最後の条件だけを再実行しました。先の 5 回と再実行の記録は元のファイルのまま掲載しています。この 6 回および公開前の直接取得で記録された `vminitPresentAfterSystemStart` は、当時の計測器が Swift の JSON でエスケープされた文字を正しく読み取れず、取得時点の判定には使用できません。コマンド完了後の vminit の OCI digest と展開済みスナップショットは全回で検証済みです。計測器は現在 JSON を解析します。
 
@@ -72,6 +75,12 @@ python3 tests/benchmark-cold-first-command.py --direct-product \
   --case stock workbench "$release" --case prepared workbench "$release" \
   --public stock --public prepared --prepared prepared \
   --samples 3 --output public-direct-workbench.json
+
+ai=hinoshiba/claude-codex:202648
+python3 tests/benchmark-cold-first-command.py --direct-product \
+  --case stock codex "$ai" --case prepared codex "$ai" \
+  --public stock --public prepared --prepared prepared \
+  --mode latest --skills full --verify-both --samples 3 --output public-direct-ai.json
 ```
 
 ## プラグインの先読みを評価した予備比較
