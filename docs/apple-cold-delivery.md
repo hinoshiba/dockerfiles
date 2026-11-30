@@ -50,3 +50,5 @@ Apple のデータを別の場所に置いている場合は、`--source-blobs` 
 - 展開時間は、Apple container 1.0.0 と同じ最小論理容量 512 GiB の sparse EXT4 イメージを作成する時間です。進捗用ヘッダー走査を有効にしています。展開直後にディスク上の割当バイト数も取得します。各スナップショットを個別に片付け、圧縮 blob は条件内の 2 本目まで保持します。[EXT4Unpacker](https://github.com/apple/containerization/blob/0.33.3/Sources/Containerization/Image/Unpacker/EXT4Unpacker.swift)
 - 各条件の 2 本を処理した後、転送先の index、manifest、config、全 layer のサイズと SHA-256 を元の descriptor と照合します。既存の Apple サービスを停止したり、キャッシュを削除したりする手順はありません。[OCI Image Layout](https://github.com/opencontainers/image-spec/blob/v1.1.1/image-layout.md)
 - 結果はローカル配布元からの取得と展開を表します。レジストリ認証、WAN、共有サービスの XPC、VM の初回起動、料金は計測対象外です。3 試行の比較では、試行ごとに変更前と通常の Make の実行順を入れ替えました。ホストのメモリ・ディスクキャッシュは通常動作のままです。
+
+リリース側で展開済み EXT4 を生成する手順と追加容量は、[Apple 向けルートファイルシステムの配布](apple-rootfs-publication.md) を参照してください。

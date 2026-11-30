@@ -61,13 +61,14 @@ def affected(repo, image, paths):
     if image in COMPOSITES:
         if any(path.startswith('dockerfiles/shared/') for path in paths):
             return True
-        shared.update(('tests/composite-image-smoke.sh', 'dockerfiles/.dockerignore'))
+        shared.update(('tests/composite-image-smoke.sh', 'dockerfiles/.dockerignore',
+                       'scripts/build_apple_rootfs.py', 'scripts/publish_apple_rootfs.py'))
     if image in ('golang', 'rust'):
         shared.add('tests/language-image-smoke.sh')
     if image == 'node':
         shared.add('tests/node-image-smoke.sh')
     if image == 'workbench':
-        shared.add('tests/workbench-image-smoke.sh')
+        shared.update(('tests/workbench-image-smoke.sh', 'tests/apple-rootfs-metadata-smoke.py'))
     if image == 'claude-codex':
         shared.update(('tests/ai-user-smoke.sh', 'tests/ai-on-demand-smoke.sh', 'tests/ai-toolchains-smoke.sh'))
     return any(path.startswith(f'dockerfiles/{image}/') or path in versions | shared for path in paths)
