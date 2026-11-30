@@ -1,0 +1,1328 @@
+{
+  "httpReceiptColumns": [
+    "method",
+    "sha256",
+    "responseBodyBytes",
+    "startSeconds",
+    "endSeconds"
+  ],
+  "publisherMbpsLimit": 0,
+  "metricsOrigin": "immediately before container system start",
+  "macOS": "26.5.2",
+  "arch": "arm64",
+  "chip": "Apple M1 Pro",
+  "ramBytes": 17179869184,
+  "appleCLI": "container CLI version 1.0.0 (build: release, commit: ee848e3)",
+  "checkout": "7ff8f31c8801f944ff2160ccb6784dc9033290c4",
+  "launcherSources": {
+    "Makefile": "sha256:cb5fb463b90daf09024cf06dcd07cfe6bbd90c3b25cb59ea9d86d51b8c97eaaf",
+    "scripts/apple_guest_network.py": "sha256:8b2e6d7907672614fba7eace0182c4b0aebae16b946ff5da5a506704d5bee011",
+    "scripts/apple_rootfs.py": "sha256:78584973c7c0fe727ab7683a55bbac7a79b5be7af3783e7c9449560a20bd1754",
+    "scripts/apple_rootfs_gzip.py": "sha256:7528e0b14d18bc6b3d27c966d4e8d27e6755726ef432be1e237513d15e04ed5e",
+    "scripts/container_runtime.py": "sha256:5bded9cf0a85de1adeabdc8d4489262d36e533718a3184bf1194172fa6bea3e2",
+    "scripts/image_build.py": "sha256:5c044aafab7c5f4fff1f2cdf338496baf0aed0ad9360b5c3ba8d7a417156a904",
+    "scripts/launch.py": "sha256:316c086e70780a97ee9a43b8d2dc268d702460ea92cbcbd39d2b3ed71e2c53db",
+    "scripts/native_workbench.py": "sha256:3fcba2f840a3f75d02c9cba897585e1d1676b2d02e1ce60598a38d3096528f87",
+    "scripts/oci_registry.py": "sha256:2d21bf7d89edbc8c3612696ebae078197030287835aaaa134ce6b01d51a3e093",
+    "scripts/release_images.py": "sha256:1f233166bfe663a6ab0082b7a50b1e342cb61ab4522c4ebce4059a35a0a0ef6c",
+    "scripts/version_lifecycle.py": "sha256:faf581cdd8f29e27a02991bd3069dff32dc8d4f4bb104603b340d47c02f2500b"
+  },
+  "mode": "on-demand-latest",
+  "benchmarkSources": {
+    "benchmark-cold-first-command.py": "sha256:75ed372ff11620c940dc6c117fe7ecd23ee2f1a48f432bc74dc793aa8484e1f4",
+    "benchmark-cold-oci.py": "sha256:ccc0afa9bac9eff91501c74ab04ab81f4d2ae522c375d143643491d196556c51",
+    "cold_public_registry.py": "sha256:e08676a1d70b40901acde00d2bc4a0962a709147c7527b038bf24cd6bb282047"
+  },
+  "verifyBoth": true,
+  "vminit": "ghcr.io/apple/containerization/vminit:0.33.3",
+  "kernelFilename": "vmlinux-6.18.15-186",
+  "skills": "full",
+  "kernel": {
+    "size": 16151040,
+    "digest": "sha256:2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+    "mediaType": "application/octet-stream"
+  },
+  "images": {
+    "ghcr.io/apple/containerization/vminit:0.33.3": {
+      "reference": "ghcr.io/apple/containerization/vminit:0.33.3",
+      "index": {
+        "mediaType": "application/vnd.oci.image.index.v1+json",
+        "digest": "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952",
+        "size": 306
+      },
+      "manifest": {
+        "digest": "sha256:43113e6a2b8a1a99ec9bf97e919e44621590d4c6ed0f862cf30d2fe17d663338",
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "platform": {
+          "architecture": "arm64",
+          "os": "linux",
+          "variant": "v8"
+        },
+        "size": 409
+      },
+      "config": {
+        "digest": "sha256:74aad86baed53dcdf9fd132d9974a03bf83b99b717fb71bebc76f539ddf7c92e",
+        "mediaType": "application/vnd.oci.image.config.v1+json",
+        "size": 255
+      },
+      "layers": [
+        {
+          "digest": "sha256:895a3d4b93e625760a8d40b078fe708b5bea8f815bf767131d271055f7d4fdc0",
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "size": 66839386
+        }
+      ]
+    },
+    "localhost/claude-codex:linux-bgzf": {
+      "reference": "localhost/claude-codex:linux-bgzf",
+      "index": {
+        "mediaType": "application/vnd.oci.image.index.v1+json",
+        "digest": "sha256:920bc487a38bade702305e4c3ea5fcc48b4701c0289f97be8f692a6663de6704",
+        "size": 681
+      },
+      "manifest": {
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "digest": "sha256:f471b9e18ce85d1651eb0d5bab9afd40819e78bc526a81e7ec011e0e0f99f452",
+        "size": 3378
+      },
+      "config": {
+        "mediaType": "application/vnd.oci.image.config.v1+json",
+        "digest": "sha256:866348a4c68731765992b3c49b129b08329f797988f9b3d92da8bd2b945ce564",
+        "size": 7729
+      },
+      "layers": [
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:6542099f24f28e8effaa18375a01b636d7898b6807da55b7c2d7a7a8d9eb103c",
+          "size": 28965318
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:9245adeecc13f4b460425666325be45811958ba737b5409500ec78baf49af21d",
+          "size": 660
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:c0f610a08cfda85c0cf86a3fef493ef8dfc11291e2aa001e2383774c7082bc70",
+          "size": 161550777
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:92fefbb83623de4ffb3eff3442c204ab4da12e8a1d303cc8fef925eaca0a4040",
+          "size": 161
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:54df256336caa28cedcc0e24e40b220c19aafa496f8afd15d5d50aa249d138d2",
+          "size": 301106019
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:5a6be7b01c31b15fa17b4534a03662734ab609a28af73d617538f83db4817ea0",
+          "size": 67784496
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:3bcc8a46c40434ab263100055a3f32ca0b450e7d0a9a8e4c9102e220092643b8",
+          "size": 62380062
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:471a636506a922e695fabfcde2e4322415b3166bc581ef5948627ed99bfeeb6b",
+          "size": 98887882
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:22094d84471efbea6194c5accebc440246fe7dc3ae60bb471cec3279c9299482",
+          "size": 65579094
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1",
+          "size": 32
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:fbf63edf9bb071eb3ad02e19f3e8309d6f56e4efb110816caad1ddf510187d2e",
+          "size": 174314583
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:0ae12854819e77c339c9e888af098e45752d6768935ecc5bcf805b5d6aac8d3d",
+          "size": 1712
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:8ec6d36239a24dde388e28db7807f9355be46283fd9b4fec1a6d53b326429056",
+          "size": 850
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:7a342ffe39eb5cf2ecd9aeecffc734e99982e522ae7900368411f27d239f1e02",
+          "size": 2425
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:a12c4c5eaa0330c034e61bc59e5849145e5d2331fcc94cc7dca740690f595ea7",
+          "size": 1394
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:852a071ff358f6433e37199e1cddf4c1e538abc1b14075b10f2075350295638e",
+          "size": 2586
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:5f37c99589a8a528dd73c2380cd857527bc298ed190d413237f63d118f581951",
+          "size": 3707
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:6a16e778f9453b0241aa5bec4fe866a6a43130ba310996da0222978ce2d2c6b3",
+          "size": 2420
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:8c64b998a01bd1dcceaa6191fc999e340e68554ced770011a828fd625e5481b3",
+          "size": 8991
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:0ee35b7c8e327b6aa3b82ea5c6563b7e0814d5a1cbac3015e6f559e4dac5f7de",
+          "size": 8580
+        }
+      ],
+      "archive": {
+        "mediaType": "application/vnd.hinoshiba.apple-rootfs.v1.ext4.tar+gzip",
+        "digest": "sha256:26022d110d4ed2c31e8a1c027a4a36ecbdb7ce258b342e5d9904ccc2ac92f254",
+        "size": 984304998,
+        "annotations": {
+          "org.opencontainers.image.title": "snapshot.tar.gz",
+          "io.hinoshiba.apple-rootfs.logical-bytes": "549755813888",
+          "io.hinoshiba.apple-rootfs.allocated-bytes": "3774205952"
+        }
+      },
+      "artifact": {
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "digest": "sha256:8ab704855f81b0336de1f7f0de05fdae0de26a88c747543ee16ff8985b9b6b5f",
+        "size": 814,
+        "artifactType": "application/vnd.hinoshiba.apple-rootfs.v1",
+        "platform": {
+          "os": "unknown",
+          "architecture": "unknown"
+        },
+        "annotations": {
+          "io.hinoshiba.apple-rootfs.subject": "sha256:f471b9e18ce85d1651eb0d5bab9afd40819e78bc526a81e7ec011e0e0f99f452"
+        }
+      },
+      "empty": {
+        "mediaType": "application/vnd.oci.empty.v1+json",
+        "digest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "size": 2
+      }
+    }
+  },
+  "trials": [
+    {
+      "sample": 1,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "condition": "stock",
+      "publisher": "loopback-cas",
+      "startedAtUTC": "2026-11-30T21:43:15.896780+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "vmImageSnapshotAllocatedBytes": 3958980608,
+      "vmImageSnapshotLogicalBytes": 549755813888,
+      "delivery": "stock-oci",
+      "target": "codex",
+      "aiMode": "on-demand-latest",
+      "image": "localhost/claude-codex:linux-bgzf",
+      "imageManifest": "sha256:f471b9e18ce85d1651eb0d5bab9afd40819e78bc526a81e7ec011e0e0f99f452",
+      "startAndInitSeconds": 1.361058,
+      "kernelSeconds": 0.036431,
+      "imagePullAndUnpackSeconds": 24.652353,
+      "lastAppHTTPResponseToCommandSeconds": 36.134516,
+      "guestReceivedBytes": 195129983,
+      "commandSeconds": 13.651593,
+      "vmExitSeconds": 35.512002,
+      "versions": [
+        "codex-cli 0.172.0"
+      ],
+      "aiVersions": {
+        "codex": "codex-cli 0.172.0",
+        "claude": "2.1.332 (Claude Code)"
+      },
+      "bothGuestReceivedBytes": 476327801,
+      "bothCommandsSeconds": 35.152796,
+      "bothCommandsFromEmptySeconds": 61.202682,
+      "firstCommandFromEmptySeconds": 39.701479,
+      "exitFromEmptySeconds": 61.561935,
+      "responseBodyBytes": 1043604933,
+      "firstAppRequestToCommandSeconds": 38.27822,
+      "httpReceipts": [
+        [
+          "HEAD",
+          "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952",
+          0,
+          0.478541,
+          0.478637
+        ],
+        [
+          "GET",
+          "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952",
+          306,
+          0.480214,
+          0.480501
+        ],
+        [
+          "GET",
+          "sha256:43113e6a2b8a1a99ec9bf97e919e44621590d4c6ed0f862cf30d2fe17d663338",
+          409,
+          0.482216,
+          0.482443
+        ],
+        [
+          "GET",
+          "sha256:74aad86baed53dcdf9fd132d9974a03bf83b99b717fb71bebc76f539ddf7c92e",
+          255,
+          0.483904,
+          0.484092
+        ],
+        [
+          "GET",
+          "sha256:895a3d4b93e625760a8d40b078fe708b5bea8f815bf767131d271055f7d4fdc0",
+          66839386,
+          0.484393,
+          0.734712
+        ],
+        [
+          "GET",
+          "sha256:2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+          16151040,
+          1.367726,
+          1.375224
+        ],
+        [
+          "HEAD",
+          "sha256:920bc487a38bade702305e4c3ea5fcc48b4701c0289f97be8f692a6663de6704",
+          0,
+          1.423259,
+          1.42333
+        ],
+        [
+          "GET",
+          "sha256:920bc487a38bade702305e4c3ea5fcc48b4701c0289f97be8f692a6663de6704",
+          681,
+          1.424223,
+          1.424405
+        ],
+        [
+          "GET",
+          "sha256:f471b9e18ce85d1651eb0d5bab9afd40819e78bc526a81e7ec011e0e0f99f452",
+          3378,
+          1.425379,
+          1.425535
+        ],
+        [
+          "GET",
+          "sha256:866348a4c68731765992b3c49b129b08329f797988f9b3d92da8bd2b945ce564",
+          7729,
+          1.426706,
+          1.426873
+        ],
+        [
+          "GET",
+          "sha256:9245adeecc13f4b460425666325be45811958ba737b5409500ec78baf49af21d",
+          660,
+          1.427321,
+          1.427577
+        ],
+        [
+          "GET",
+          "sha256:92fefbb83623de4ffb3eff3442c204ab4da12e8a1d303cc8fef925eaca0a4040",
+          161,
+          1.428611,
+          1.42873
+        ],
+        [
+          "GET",
+          "sha256:6542099f24f28e8effaa18375a01b636d7898b6807da55b7c2d7a7a8d9eb103c",
+          28965318,
+          1.4274,
+          1.580696
+        ],
+        [
+          "GET",
+          "sha256:5a6be7b01c31b15fa17b4534a03662734ab609a28af73d617538f83db4817ea0",
+          67784496,
+          1.599223,
+          1.938039
+        ],
+        [
+          "GET",
+          "sha256:3bcc8a46c40434ab263100055a3f32ca0b450e7d0a9a8e4c9102e220092643b8",
+          62380062,
+          1.976656,
+          2.28329
+        ],
+        [
+          "GET",
+          "sha256:c0f610a08cfda85c0cf86a3fef493ef8dfc11291e2aa001e2383774c7082bc70",
+          161550777,
+          1.428283,
+          2.323406
+        ],
+        [
+          "GET",
+          "sha256:22094d84471efbea6194c5accebc440246fe7dc3ae60bb471cec3279c9299482",
+          65579094,
+          2.340954,
+          2.699239
+        ],
+        [
+          "GET",
+          "sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1",
+          32,
+          2.718421,
+          2.718663
+        ],
+        [
+          "GET",
+          "sha256:471a636506a922e695fabfcde2e4322415b3166bc581ef5948627ed99bfeeb6b",
+          98887882,
+          2.335771,
+          2.861459
+        ],
+        [
+          "GET",
+          "sha256:0ae12854819e77c339c9e888af098e45752d6768935ecc5bcf805b5d6aac8d3d",
+          1712,
+          2.913532,
+          2.914723
+        ],
+        [
+          "GET",
+          "sha256:8ec6d36239a24dde388e28db7807f9355be46283fd9b4fec1a6d53b326429056",
+          850,
+          2.915491,
+          2.916
+        ],
+        [
+          "GET",
+          "sha256:7a342ffe39eb5cf2ecd9aeecffc734e99982e522ae7900368411f27d239f1e02",
+          2425,
+          2.919044,
+          2.920222
+        ],
+        [
+          "GET",
+          "sha256:a12c4c5eaa0330c034e61bc59e5849145e5d2331fcc94cc7dca740690f595ea7",
+          1394,
+          2.92109,
+          2.921695
+        ],
+        [
+          "GET",
+          "sha256:852a071ff358f6433e37199e1cddf4c1e538abc1b14075b10f2075350295638e",
+          2586,
+          2.922435,
+          2.922822
+        ],
+        [
+          "GET",
+          "sha256:5f37c99589a8a528dd73c2380cd857527bc298ed190d413237f63d118f581951",
+          3707,
+          2.923681,
+          2.924003
+        ],
+        [
+          "GET",
+          "sha256:6a16e778f9453b0241aa5bec4fe866a6a43130ba310996da0222978ce2d2c6b3",
+          2420,
+          2.924706,
+          2.92528
+        ],
+        [
+          "GET",
+          "sha256:8c64b998a01bd1dcceaa6191fc999e340e68554ced770011a828fd625e5481b3",
+          8991,
+          2.926173,
+          2.92659
+        ],
+        [
+          "GET",
+          "sha256:0ee35b7c8e327b6aa3b82ea5c6563b7e0814d5a1cbac3015e6f559e4dac5f7de",
+          8580,
+          2.927399,
+          2.927734
+        ],
+        [
+          "GET",
+          "sha256:54df256336caa28cedcc0e24e40b220c19aafa496f8afd15d5d50aa249d138d2",
+          301106019,
+          1.430553,
+          3.138368
+        ],
+        [
+          "GET",
+          "sha256:fbf63edf9bb071eb3ad02e19f3e8309d6f56e4efb110816caad1ddf510187d2e",
+          174314583,
+          2.719643,
+          3.566963
+        ]
+      ]
+    },
+    {
+      "sample": 1,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "condition": "prepared",
+      "publisher": "loopback-cas",
+      "startedAtUTC": "2026-11-30T21:44:19.521296+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "vmImageSnapshotAllocatedBytes": 4285071360,
+      "vmImageSnapshotLogicalBytes": 549755813888,
+      "delivery": "prepared-ext4",
+      "target": "codex",
+      "aiMode": "on-demand-latest",
+      "image": "localhost/claude-codex:linux-bgzf",
+      "imageManifest": "sha256:f471b9e18ce85d1651eb0d5bab9afd40819e78bc526a81e7ec011e0e0f99f452",
+      "startAndInitSeconds": 1.203667,
+      "kernelSeconds": 0.033707,
+      "imagePullAndUnpackSeconds": null,
+      "lastAppHTTPResponseToCommandSeconds": 14.626954,
+      "guestReceivedBytes": 194464115,
+      "commandSeconds": 19.791982,
+      "vmExitSeconds": 42.189187,
+      "versions": [
+        "codex-cli 0.172.0"
+      ],
+      "aiVersions": {
+        "codex": "codex-cli 0.172.0",
+        "claude": "2.1.332 (Claude Code)"
+      },
+      "bothGuestReceivedBytes": 476322494,
+      "bothCommandsSeconds": 41.496495,
+      "bothCommandsFromEmptySeconds": 42.733879,
+      "firstCommandFromEmptySeconds": 21.029366,
+      "exitFromEmptySeconds": 43.426597,
+      "responseBodyBytes": 1067308996,
+      "firstAppRequestToCommandSeconds": 19.269251,
+      "httpReceipts": [
+        [
+          "HEAD",
+          "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952",
+          0,
+          0.322848,
+          0.322929
+        ],
+        [
+          "GET",
+          "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952",
+          306,
+          0.324335,
+          0.325032
+        ],
+        [
+          "GET",
+          "sha256:43113e6a2b8a1a99ec9bf97e919e44621590d4c6ed0f862cf30d2fe17d663338",
+          409,
+          0.326455,
+          0.326858
+        ],
+        [
+          "GET",
+          "sha256:74aad86baed53dcdf9fd132d9974a03bf83b99b717fb71bebc76f539ddf7c92e",
+          255,
+          0.328037,
+          0.32831
+        ],
+        [
+          "GET",
+          "sha256:895a3d4b93e625760a8d40b078fe708b5bea8f815bf767131d271055f7d4fdc0",
+          66839386,
+          0.328838,
+          0.571793
+        ],
+        [
+          "GET",
+          "sha256:2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+          16151040,
+          1.205049,
+          1.216126
+        ],
+        [
+          "GET",
+          "sha256:920bc487a38bade702305e4c3ea5fcc48b4701c0289f97be8f692a6663de6704",
+          681,
+          1.760115,
+          1.76032
+        ],
+        [
+          "GET",
+          "sha256:8ab704855f81b0336de1f7f0de05fdae0de26a88c747543ee16ff8985b9b6b5f",
+          814,
+          1.761298,
+          1.761671
+        ],
+        [
+          "GET",
+          "sha256:f471b9e18ce85d1651eb0d5bab9afd40819e78bc526a81e7ec011e0e0f99f452",
+          3378,
+          1.7621,
+          1.762463
+        ],
+        [
+          "GET",
+          "sha256:866348a4c68731765992b3c49b129b08329f797988f9b3d92da8bd2b945ce564",
+          7729,
+          1.762878,
+          1.763084
+        ],
+        [
+          "GET",
+          "sha256:26022d110d4ed2c31e8a1c027a4a36ecbdb7ce258b342e5d9904ccc2ac92f254",
+          984304998,
+          2.439517,
+          6.402411
+        ]
+      ]
+    },
+    {
+      "sample": 2,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "condition": "prepared",
+      "publisher": "loopback-cas",
+      "startedAtUTC": "2026-11-30T21:45:04.284086+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "vmImageSnapshotAllocatedBytes": 3816062976,
+      "vmImageSnapshotLogicalBytes": 549755813888,
+      "delivery": "prepared-ext4",
+      "target": "codex",
+      "aiMode": "on-demand-latest",
+      "image": "localhost/claude-codex:linux-bgzf",
+      "imageManifest": "sha256:f471b9e18ce85d1651eb0d5bab9afd40819e78bc526a81e7ec011e0e0f99f452",
+      "startAndInitSeconds": 1.329045,
+      "kernelSeconds": 0.042737,
+      "imagePullAndUnpackSeconds": null,
+      "lastAppHTTPResponseToCommandSeconds": 13.954834,
+      "guestReceivedBytes": 194116308,
+      "commandSeconds": 19.29385,
+      "vmExitSeconds": 43.162575,
+      "versions": [
+        "codex-cli 0.172.0"
+      ],
+      "aiVersions": {
+        "codex": "codex-cli 0.172.0",
+        "claude": "2.1.332 (Claude Code)"
+      },
+      "bothGuestReceivedBytes": 476357322,
+      "bothCommandsSeconds": 42.491963,
+      "bothCommandsFromEmptySeconds": 43.863759,
+      "firstCommandFromEmptySeconds": 20.665646,
+      "exitFromEmptySeconds": 44.534399,
+      "responseBodyBytes": 1067308996,
+      "firstAppRequestToCommandSeconds": 18.729981,
+      "httpReceipts": [
+        [
+          "HEAD",
+          "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952",
+          0,
+          0.454758,
+          0.454839
+        ],
+        [
+          "GET",
+          "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952",
+          306,
+          0.45609,
+          0.456829
+        ],
+        [
+          "GET",
+          "sha256:43113e6a2b8a1a99ec9bf97e919e44621590d4c6ed0f862cf30d2fe17d663338",
+          409,
+          0.45796,
+          0.458335
+        ],
+        [
+          "GET",
+          "sha256:74aad86baed53dcdf9fd132d9974a03bf83b99b717fb71bebc76f539ddf7c92e",
+          255,
+          0.459453,
+          0.45979
+        ],
+        [
+          "GET",
+          "sha256:895a3d4b93e625760a8d40b078fe708b5bea8f815bf767131d271055f7d4fdc0",
+          66839386,
+          0.460003,
+          0.703412
+        ],
+        [
+          "GET",
+          "sha256:2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+          16151040,
+          1.329866,
+          1.340498
+        ],
+        [
+          "GET",
+          "sha256:920bc487a38bade702305e4c3ea5fcc48b4701c0289f97be8f692a6663de6704",
+          681,
+          1.935666,
+          1.936008
+        ],
+        [
+          "GET",
+          "sha256:8ab704855f81b0336de1f7f0de05fdae0de26a88c747543ee16ff8985b9b6b5f",
+          814,
+          1.937269,
+          1.937962
+        ],
+        [
+          "GET",
+          "sha256:f471b9e18ce85d1651eb0d5bab9afd40819e78bc526a81e7ec011e0e0f99f452",
+          3378,
+          1.93854,
+          1.939076
+        ],
+        [
+          "GET",
+          "sha256:866348a4c68731765992b3c49b129b08329f797988f9b3d92da8bd2b945ce564",
+          7729,
+          1.939612,
+          1.939878
+        ],
+        [
+          "GET",
+          "sha256:26022d110d4ed2c31e8a1c027a4a36ecbdb7ce258b342e5d9904ccc2ac92f254",
+          984304998,
+          2.711994,
+          6.710812
+        ]
+      ]
+    },
+    {
+      "sample": 2,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "condition": "stock",
+      "publisher": "loopback-cas",
+      "startedAtUTC": "2026-11-30T21:45:50.177692+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "vmImageSnapshotAllocatedBytes": 3958980608,
+      "vmImageSnapshotLogicalBytes": 549755813888,
+      "delivery": "stock-oci",
+      "target": "codex",
+      "aiMode": "on-demand-latest",
+      "image": "localhost/claude-codex:linux-bgzf",
+      "imageManifest": "sha256:f471b9e18ce85d1651eb0d5bab9afd40819e78bc526a81e7ec011e0e0f99f452",
+      "startAndInitSeconds": 1.335226,
+      "kernelSeconds": 0.036741,
+      "imagePullAndUnpackSeconds": 21.786305,
+      "lastAppHTTPResponseToCommandSeconds": 33.358086,
+      "guestReceivedBytes": 194087605,
+      "commandSeconds": 13.732272,
+      "vmExitSeconds": 35.599632,
+      "versions": [
+        "codex-cli 0.172.0"
+      ],
+      "aiVersions": {
+        "codex": "codex-cli 0.172.0",
+        "claude": "2.1.332 (Claude Code)"
+      },
+      "bothGuestReceivedBytes": 448700697,
+      "bothCommandsSeconds": 35.294464,
+      "bothCommandsFromEmptySeconds": 58.452751,
+      "firstCommandFromEmptySeconds": 36.890559,
+      "exitFromEmptySeconds": 58.757965,
+      "responseBodyBytes": 1043604933,
+      "firstAppRequestToCommandSeconds": 35.49213,
+      "httpReceipts": [
+        [
+          "HEAD",
+          "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952",
+          0,
+          0.468981,
+          0.469051
+        ],
+        [
+          "GET",
+          "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952",
+          306,
+          0.470311,
+          0.471015
+        ],
+        [
+          "GET",
+          "sha256:43113e6a2b8a1a99ec9bf97e919e44621590d4c6ed0f862cf30d2fe17d663338",
+          409,
+          0.472321,
+          0.472681
+        ],
+        [
+          "GET",
+          "sha256:74aad86baed53dcdf9fd132d9974a03bf83b99b717fb71bebc76f539ddf7c92e",
+          255,
+          0.473604,
+          0.473841
+        ],
+        [
+          "GET",
+          "sha256:895a3d4b93e625760a8d40b078fe708b5bea8f815bf767131d271055f7d4fdc0",
+          66839386,
+          0.474063,
+          0.718227
+        ],
+        [
+          "GET",
+          "sha256:2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+          16151040,
+          1.336244,
+          1.348466
+        ],
+        [
+          "HEAD",
+          "sha256:920bc487a38bade702305e4c3ea5fcc48b4701c0289f97be8f692a6663de6704",
+          0,
+          1.398429,
+          1.39853
+        ],
+        [
+          "GET",
+          "sha256:920bc487a38bade702305e4c3ea5fcc48b4701c0289f97be8f692a6663de6704",
+          681,
+          1.399394,
+          1.399608
+        ],
+        [
+          "GET",
+          "sha256:f471b9e18ce85d1651eb0d5bab9afd40819e78bc526a81e7ec011e0e0f99f452",
+          3378,
+          1.400708,
+          1.401216
+        ],
+        [
+          "GET",
+          "sha256:866348a4c68731765992b3c49b129b08329f797988f9b3d92da8bd2b945ce564",
+          7729,
+          1.402475,
+          1.402888
+        ],
+        [
+          "GET",
+          "sha256:9245adeecc13f4b460425666325be45811958ba737b5409500ec78baf49af21d",
+          660,
+          1.403117,
+          1.403825
+        ],
+        [
+          "GET",
+          "sha256:92fefbb83623de4ffb3eff3442c204ab4da12e8a1d303cc8fef925eaca0a4040",
+          161,
+          1.40454,
+          1.404896
+        ],
+        [
+          "GET",
+          "sha256:6542099f24f28e8effaa18375a01b636d7898b6807da55b7c2d7a7a8d9eb103c",
+          28965318,
+          1.403204,
+          1.553324
+        ],
+        [
+          "GET",
+          "sha256:5a6be7b01c31b15fa17b4534a03662734ab609a28af73d617538f83db4817ea0",
+          67784496,
+          1.565133,
+          1.949589
+        ],
+        [
+          "GET",
+          "sha256:3bcc8a46c40434ab263100055a3f32ca0b450e7d0a9a8e4c9102e220092643b8",
+          62380062,
+          1.962354,
+          2.298328
+        ],
+        [
+          "GET",
+          "sha256:c0f610a08cfda85c0cf86a3fef493ef8dfc11291e2aa001e2383774c7082bc70",
+          161550777,
+          1.403634,
+          2.304759
+        ],
+        [
+          "GET",
+          "sha256:22094d84471efbea6194c5accebc440246fe7dc3ae60bb471cec3279c9299482",
+          65579094,
+          2.318585,
+          2.677474
+        ],
+        [
+          "GET",
+          "sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1",
+          32,
+          2.692611,
+          2.693822
+        ],
+        [
+          "GET",
+          "sha256:471a636506a922e695fabfcde2e4322415b3166bc581ef5948627ed99bfeeb6b",
+          98887882,
+          2.311975,
+          2.870506
+        ],
+        [
+          "GET",
+          "sha256:0ae12854819e77c339c9e888af098e45752d6768935ecc5bcf805b5d6aac8d3d",
+          1712,
+          2.885874,
+          2.886314
+        ],
+        [
+          "GET",
+          "sha256:8ec6d36239a24dde388e28db7807f9355be46283fd9b4fec1a6d53b326429056",
+          850,
+          2.887225,
+          2.88748
+        ],
+        [
+          "GET",
+          "sha256:7a342ffe39eb5cf2ecd9aeecffc734e99982e522ae7900368411f27d239f1e02",
+          2425,
+          2.888266,
+          2.890005
+        ],
+        [
+          "GET",
+          "sha256:a12c4c5eaa0330c034e61bc59e5849145e5d2331fcc94cc7dca740690f595ea7",
+          1394,
+          2.890759,
+          2.89138
+        ],
+        [
+          "GET",
+          "sha256:852a071ff358f6433e37199e1cddf4c1e538abc1b14075b10f2075350295638e",
+          2586,
+          2.892096,
+          2.892373
+        ],
+        [
+          "GET",
+          "sha256:5f37c99589a8a528dd73c2380cd857527bc298ed190d413237f63d118f581951",
+          3707,
+          2.893133,
+          2.893643
+        ],
+        [
+          "GET",
+          "sha256:6a16e778f9453b0241aa5bec4fe866a6a43130ba310996da0222978ce2d2c6b3",
+          2420,
+          2.894419,
+          2.894778
+        ],
+        [
+          "GET",
+          "sha256:8c64b998a01bd1dcceaa6191fc999e340e68554ced770011a828fd625e5481b3",
+          8991,
+          2.895562,
+          2.895913
+        ],
+        [
+          "GET",
+          "sha256:0ee35b7c8e327b6aa3b82ea5c6563b7e0814d5a1cbac3015e6f559e4dac5f7de",
+          8580,
+          2.900572,
+          2.901389
+        ],
+        [
+          "GET",
+          "sha256:54df256336caa28cedcc0e24e40b220c19aafa496f8afd15d5d50aa249d138d2",
+          301106019,
+          1.405782,
+          3.07758
+        ],
+        [
+          "GET",
+          "sha256:fbf63edf9bb071eb3ad02e19f3e8309d6f56e4efb110816caad1ddf510187d2e",
+          174314583,
+          2.694806,
+          3.532473
+        ]
+      ]
+    },
+    {
+      "sample": 3,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "condition": "stock",
+      "publisher": "loopback-cas",
+      "startedAtUTC": "2026-11-30T21:46:50.966820+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "vmImageSnapshotAllocatedBytes": 3958980608,
+      "vmImageSnapshotLogicalBytes": 549755813888,
+      "delivery": "stock-oci",
+      "target": "codex",
+      "aiMode": "on-demand-latest",
+      "image": "localhost/claude-codex:linux-bgzf",
+      "imageManifest": "sha256:f471b9e18ce85d1651eb0d5bab9afd40819e78bc526a81e7ec011e0e0f99f452",
+      "startAndInitSeconds": 1.390114,
+      "kernelSeconds": 0.045557,
+      "imagePullAndUnpackSeconds": 21.285357,
+      "lastAppHTTPResponseToCommandSeconds": 32.441855,
+      "guestReceivedBytes": 194109557,
+      "commandSeconds": 13.23887,
+      "vmExitSeconds": 37.040023,
+      "versions": [
+        "codex-cli 0.172.0"
+      ],
+      "aiVersions": {
+        "codex": "codex-cli 0.172.0",
+        "claude": "2.1.332 (Claude Code)"
+      },
+      "bothGuestReceivedBytes": 476403966,
+      "bothCommandsSeconds": 36.743225,
+      "bothCommandsFromEmptySeconds": 59.464276,
+      "firstCommandFromEmptySeconds": 35.959921,
+      "exitFromEmptySeconds": 59.761101,
+      "responseBodyBytes": 1043604933,
+      "firstAppRequestToCommandSeconds": 34.493881,
+      "httpReceipts": [
+        [
+          "HEAD",
+          "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952",
+          0,
+          0.49373,
+          0.493822
+        ],
+        [
+          "GET",
+          "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952",
+          306,
+          0.495161,
+          0.495884
+        ],
+        [
+          "GET",
+          "sha256:43113e6a2b8a1a99ec9bf97e919e44621590d4c6ed0f862cf30d2fe17d663338",
+          409,
+          0.497397,
+          0.497785
+        ],
+        [
+          "GET",
+          "sha256:74aad86baed53dcdf9fd132d9974a03bf83b99b717fb71bebc76f539ddf7c92e",
+          255,
+          0.498672,
+          0.498859
+        ],
+        [
+          "GET",
+          "sha256:895a3d4b93e625760a8d40b078fe708b5bea8f815bf767131d271055f7d4fdc0",
+          66839386,
+          0.499118,
+          0.763747
+        ],
+        [
+          "GET",
+          "sha256:2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+          16151040,
+          1.390779,
+          1.40599
+        ],
+        [
+          "HEAD",
+          "sha256:920bc487a38bade702305e4c3ea5fcc48b4701c0289f97be8f692a6663de6704",
+          0,
+          1.46604,
+          1.466132
+        ],
+        [
+          "GET",
+          "sha256:920bc487a38bade702305e4c3ea5fcc48b4701c0289f97be8f692a6663de6704",
+          681,
+          1.466953,
+          1.467154
+        ],
+        [
+          "GET",
+          "sha256:f471b9e18ce85d1651eb0d5bab9afd40819e78bc526a81e7ec011e0e0f99f452",
+          3378,
+          1.468627,
+          1.469239
+        ],
+        [
+          "GET",
+          "sha256:866348a4c68731765992b3c49b129b08329f797988f9b3d92da8bd2b945ce564",
+          7729,
+          1.471077,
+          1.471293
+        ],
+        [
+          "GET",
+          "sha256:9245adeecc13f4b460425666325be45811958ba737b5409500ec78baf49af21d",
+          660,
+          1.4704,
+          1.471335
+        ],
+        [
+          "GET",
+          "sha256:92fefbb83623de4ffb3eff3442c204ab4da12e8a1d303cc8fef925eaca0a4040",
+          161,
+          1.472069,
+          1.472347
+        ],
+        [
+          "GET",
+          "sha256:6542099f24f28e8effaa18375a01b636d7898b6807da55b7c2d7a7a8d9eb103c",
+          28965318,
+          1.471195,
+          1.617656
+        ],
+        [
+          "GET",
+          "sha256:5a6be7b01c31b15fa17b4534a03662734ab609a28af73d617538f83db4817ea0",
+          67784496,
+          1.630876,
+          1.984075
+        ],
+        [
+          "GET",
+          "sha256:3bcc8a46c40434ab263100055a3f32ca0b450e7d0a9a8e4c9102e220092643b8",
+          62380062,
+          1.998025,
+          2.296516
+        ],
+        [
+          "GET",
+          "sha256:c0f610a08cfda85c0cf86a3fef493ef8dfc11291e2aa001e2383774c7082bc70",
+          161550777,
+          1.472152,
+          2.330689
+        ],
+        [
+          "GET",
+          "sha256:22094d84471efbea6194c5accebc440246fe7dc3ae60bb471cec3279c9299482",
+          65579094,
+          2.343092,
+          2.701861
+        ],
+        [
+          "GET",
+          "sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1",
+          32,
+          2.724456,
+          2.727211
+        ],
+        [
+          "GET",
+          "sha256:471a636506a922e695fabfcde2e4322415b3166bc581ef5948627ed99bfeeb6b",
+          98887882,
+          2.333484,
+          2.852441
+        ],
+        [
+          "GET",
+          "sha256:0ae12854819e77c339c9e888af098e45752d6768935ecc5bcf805b5d6aac8d3d",
+          1712,
+          2.893318,
+          2.894369
+        ],
+        [
+          "GET",
+          "sha256:8ec6d36239a24dde388e28db7807f9355be46283fd9b4fec1a6d53b326429056",
+          850,
+          2.895185,
+          2.895493
+        ],
+        [
+          "GET",
+          "sha256:7a342ffe39eb5cf2ecd9aeecffc734e99982e522ae7900368411f27d239f1e02",
+          2425,
+          2.896213,
+          2.897169
+        ],
+        [
+          "GET",
+          "sha256:a12c4c5eaa0330c034e61bc59e5849145e5d2331fcc94cc7dca740690f595ea7",
+          1394,
+          2.897886,
+          2.898168
+        ],
+        [
+          "GET",
+          "sha256:852a071ff358f6433e37199e1cddf4c1e538abc1b14075b10f2075350295638e",
+          2586,
+          2.898823,
+          2.899035
+        ],
+        [
+          "GET",
+          "sha256:5f37c99589a8a528dd73c2380cd857527bc298ed190d413237f63d118f581951",
+          3707,
+          2.899685,
+          2.900101
+        ],
+        [
+          "GET",
+          "sha256:6a16e778f9453b0241aa5bec4fe866a6a43130ba310996da0222978ce2d2c6b3",
+          2420,
+          2.900844,
+          2.901239
+        ],
+        [
+          "GET",
+          "sha256:8c64b998a01bd1dcceaa6191fc999e340e68554ced770011a828fd625e5481b3",
+          8991,
+          2.901863,
+          2.902192
+        ],
+        [
+          "GET",
+          "sha256:0ee35b7c8e327b6aa3b82ea5c6563b7e0814d5a1cbac3015e6f559e4dac5f7de",
+          8580,
+          2.902903,
+          2.903194
+        ],
+        [
+          "GET",
+          "sha256:54df256336caa28cedcc0e24e40b220c19aafa496f8afd15d5d50aa249d138d2",
+          301106019,
+          1.473409,
+          3.057382
+        ],
+        [
+          "GET",
+          "sha256:fbf63edf9bb071eb3ad02e19f3e8309d6f56e4efb110816caad1ddf510187d2e",
+          174314583,
+          2.728506,
+          3.518065
+        ]
+      ]
+    },
+    {
+      "sample": 3,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "condition": "prepared",
+      "publisher": "loopback-cas",
+      "startedAtUTC": "2026-11-30T21:47:52.872195+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "vmImageSnapshotAllocatedBytes": 4285071360,
+      "vmImageSnapshotLogicalBytes": 549755813888,
+      "delivery": "prepared-ext4",
+      "target": "codex",
+      "aiMode": "on-demand-latest",
+      "image": "localhost/claude-codex:linux-bgzf",
+      "imageManifest": "sha256:f471b9e18ce85d1651eb0d5bab9afd40819e78bc526a81e7ec011e0e0f99f452",
+      "startAndInitSeconds": 1.208164,
+      "kernelSeconds": 0.034904,
+      "imagePullAndUnpackSeconds": null,
+      "lastAppHTTPResponseToCommandSeconds": 14.406871,
+      "guestReceivedBytes": 194272901,
+      "commandSeconds": 19.664168,
+      "vmExitSeconds": 42.820871,
+      "versions": [
+        "codex-cli 0.172.0"
+      ],
+      "aiVersions": {
+        "codex": "codex-cli 0.172.0",
+        "claude": "2.1.332 (Claude Code)"
+      },
+      "bothGuestReceivedBytes": 476320085,
+      "bothCommandsSeconds": 42.065024,
+      "bothCommandsFromEmptySeconds": 43.308103,
+      "firstCommandFromEmptySeconds": 20.907247,
+      "exitFromEmptySeconds": 44.063984,
+      "responseBodyBytes": 1067308996,
+      "firstAppRequestToCommandSeconds": 19.092902,
+      "httpReceipts": [
+        [
+          "HEAD",
+          "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952",
+          0,
+          0.344694,
+          0.344784
+        ],
+        [
+          "GET",
+          "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952",
+          306,
+          0.346309,
+          0.347065
+        ],
+        [
+          "GET",
+          "sha256:43113e6a2b8a1a99ec9bf97e919e44621590d4c6ed0f862cf30d2fe17d663338",
+          409,
+          0.348457,
+          0.348858
+        ],
+        [
+          "GET",
+          "sha256:74aad86baed53dcdf9fd132d9974a03bf83b99b717fb71bebc76f539ddf7c92e",
+          255,
+          0.350144,
+          0.350406
+        ],
+        [
+          "GET",
+          "sha256:895a3d4b93e625760a8d40b078fe708b5bea8f815bf767131d271055f7d4fdc0",
+          66839386,
+          0.350999,
+          0.581502
+        ],
+        [
+          "GET",
+          "sha256:2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+          16151040,
+          1.20922,
+          1.220579
+        ],
+        [
+          "GET",
+          "sha256:920bc487a38bade702305e4c3ea5fcc48b4701c0289f97be8f692a6663de6704",
+          681,
+          1.814345,
+          1.814605
+        ],
+        [
+          "GET",
+          "sha256:8ab704855f81b0336de1f7f0de05fdae0de26a88c747543ee16ff8985b9b6b5f",
+          814,
+          1.815612,
+          1.815928
+        ],
+        [
+          "GET",
+          "sha256:f471b9e18ce85d1651eb0d5bab9afd40819e78bc526a81e7ec011e0e0f99f452",
+          3378,
+          1.816408,
+          1.816846
+        ],
+        [
+          "GET",
+          "sha256:866348a4c68731765992b3c49b129b08329f797988f9b3d92da8bd2b945ce564",
+          7729,
+          1.817279,
+          1.817531
+        ],
+        [
+          "GET",
+          "sha256:26022d110d4ed2c31e8a1c027a4a36ecbdb7ce258b342e5d9904ccc2ac92f254",
+          984304998,
+          2.511552,
+          6.500376
+        ]
+      ]
+    }
+  ]
+}
