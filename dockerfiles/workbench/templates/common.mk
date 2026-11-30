@@ -97,3 +97,32 @@ help: ## help
 
 d-attach: ## attach container
 	$(PROJECT_RUN) /bin/bash
+
+define project_offline
+project=$(pwd -P)
+case "$project" in *','*|*'"'*) echo "Docker bind source contains a comma or quote: $project" >&2; exit 2 ;; esac
+scratch=/tmp
+case "$PROJECT_LANGUAGE" in
+    go)
+        scratch=/tmp:exec
+        set -- env GOPATH=/tmp/go GOCACHE=/tmp/go-cache GOPROXY=off GOTOOLCHAIN=local \
+            go test -mod=vendor -p=1 -count=1 -timeout 30s ./...
+        ;;
+    rust)
+        scratch=/tmp:exec
+        set -- env CARGO_HOME=/tmp/cargo CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=1 \
+            cargo test --offline --locked --target-dir /tmp/target
+        ;;
+    node) set -- node --test ;;
+    python) set -- python -B -m unittest discover -s tests ;;
+    *) echo "Unknown project language: $PROJECT_LANGUAGE" >&2; exit 2 ;;
+esac
+exec docker run --rm --pull=never --network none --read-only --cap-drop ALL \
+    --label io.github.hinoshiba.native-tmpfs=private-test --tmpfs "$scratch" --user "$(id -u):$(id -g)" \
+    --mount "type=bind,src=$project,dst=/workspace,readonly" -w /workspace -e HOME=/tmp "$PROJECT_IMAGE" /bin/setpriv --no-new-privs "$@"
+endef
+export PROJECT_OFFLINE := $(value project_offline)
+
+.PHONY: d-test-offline
+d-test-offline: ## test local sources and dependencies without network access
+	@bash -eu -c "$$PROJECT_OFFLINE"

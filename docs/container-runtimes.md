@@ -18,12 +18,7 @@ macOS の `pkgutil --check-signature` が成功した package だけを `install
 この場合は macOS の管理者パスワードが必要になることがあります。`auto_install=n` では
 どちらの方法による導入も行いません。
 
-Apple container は Docker daemon / Docker API の実装ではありません。
-`engine=apple` は workbench 自体の実行環境を選びます。workbench 内の
-`docker`、`docker compose`、devcontainers、言語テンプレートなどが利用する
-Docker daemon は引き続き別途必要です。Apple と Docker のイメージ保管場所、
-コンテナ一覧、ビルドキャッシュも別です。実行環境を切り替えた後は、その環境で
-イメージを pull または build してください。
+`engine=apple` は workbench 自体を Apple container で起動します。Mac で `make native-workbench` を選ぶと、許可済みイメージのオフライン `docker run` と、新しく生成した言語テンプレートの `make d-test-offline` を Docker daemon なしで実行できます。Docker Compose、devcontainers、書き込み・ネットワークを使う従来のテンプレートコマンド、その他の Docker API 操作には Docker daemon が必要です。Apple と Docker はイメージ、コンテナ一覧、ビルドキャッシュを個別に管理します。使用する環境にイメージを pull または build してください。[オフラインコマンドの実行条件](#workbench-内のオフラインコマンドを-apple-container-で実行する)
 
 この変更の entrypoint を含むイメージを使用してください。公開イメージの更新前や
 ソース変更の検証時は `make target=workbench localimg=y nocache=n` で手元からビルドできます。
@@ -117,9 +112,13 @@ docker run --rm --network none --read-only -v '/absolute/project:/workspace:ro' 
 
 - `make target=workbench native_images=alpine:3.22` では従来どおり Docker ソケットも利用します。専用の `make native-workbench` はソケット共有を既定で省きます。この専用ターゲットでも `docker_socket=/absolute/path/to/docker.sock` で Docker の併用が可能です。
 - 同じセッションに別の Mac 端末から `make attach target=workbench cname=offline` で参加できます。最初のシェルを終了するか、`make stop target=workbench cname=offline` を実行すると、VM、セッション用ソケット、固定 digest の一時参照を片付けます。既存の同名コンテナがある場合は別の名前を指定します。
-- Apple で扱うのは `run --rm --network none --read-only IMAGE [引数...]` です。`-i`（パイプ・ファイル入力）、`-e KEY=value`、`-w /dir`、`--tmpfs /tmp`、指定済みプロジェクトの `-v "<dir>:/workspace:ro"` に対応します。書き込み用の一時ルートが必要なら、Mac の起動時に `native_writable=y` を指定すると `--read-only` を省略できます。書き込み分は VM の終了まで Mac のディスクを使用します。
+- Apple で扱うのは `run --rm --network none --read-only IMAGE [引数...]` です。`-i`（パイプ・ファイル入力）、`-e KEY=value`、`-w /dir`、指定済みプロジェクトの `-v "<dir>:/workspace:ro"` に対応します。書き込み用の一時ルートが必要なら、Mac の起動時に `native_writable=y` を指定すると `--read-only` を省略できます。書き込み分は VM の終了まで Mac のディスクを使用します。
 - 名前付き・バックグラウンドの子、TTY、任意のマウント、通常のネットワーク、Compose、ビルド、devcontainers、未登録イメージ、Docker コンテキストやグローバルオプションを使う処理は、その引数のまま Docker CLI に渡します。デーモンが必要な処理には Docker ソケットまたは明示した Docker の接続先が必要です。Apple が受理した処理は一度だけ実行し、終了コードと出力を呼び出し元に返します。
-- Mac の仲介処理はこの workbench の専用 Unix ソケットで受け付けます。子 VM は Linux arm64、CPU 1 個、256 MiB、同時 1 個、1 回 120 秒まで。標準入力、および標準出力と標準エラーの合計はそれぞれ 16 MiB までです。上限に達した処理はエラーを返します。子への Agent、Docker ソケット、ホスト環境の自動転送はありません。プロジェクトの読み取り許可は開いたディレクトリの inode に固定し、Mac 側でそのパスが置き換わっても元のディレクトリを指します。対応する inode パスを提供しないボリュームは起動時にエラーになります。
+- Mac の仲介処理はこの workbench の専用 Unix ソケットで受け付けます。子 VM は Linux arm64、CPU 1 個、メモリは既定 256 MiB、同時 1 個、1 回 120 秒まで。標準入力、および標準出力と標準エラーの合計はそれぞれ 16 MiB までです。上限に達した処理はエラーを返します。子への Agent、Docker ソケット、ホスト環境の自動転送はありません。プロジェクトの読み取り許可は開いたディレクトリの inode に固定し、Mac 側でそのパスが置き換わっても元のディレクトリを指します。対応する inode パスを提供しないボリュームは起動時にエラーになります。
+
+Apple container 1.0.0 の tmpfs はマウントオプションを指定できません。通常の `docker run --tmpfs` は Docker に委譲します。[Apple container の tmpfs 解析](https://github.com/apple/container/blob/1.0.0/Sources/Services/ContainerAPIService/Client/Parser.swift#L332-L339)
+
+生成した言語プロジェクトの `make d-test-offline` は `--pull=never`、呼び出しユーザーの数値 UID/GID、許可済みディレクトリの読み取り専用 bind を使います。Go と Rust は一時ファイル上のテストバイナリを実行します。必要に応じて Mac のセッション開始時に `native_memory=512M` または `native_memory=1G` で子 VM の上限を選べます。[オフラインテスト](workbench/templates.md#読み取り専用でオフラインテストを実行する)
 
 Mac 上の再現試験は `python3 tests/native-workbench-smoke.py --image <creator>/workbench:<tag>` で実行できます。作成した workbench に変更版のラッパーを含め、事前に Apple ストアに `alpine:3.22` を用意してください。Docker 側にも同じイメージを用意して `--docker-socket <path>` を追加すると、同一ゲストから各エンジンの実行時間を計測します。Apple container 1.0.0 のこの Mac では `true` を 5 回起動した中央値が Apple 1.040 秒、Docker Desktop 0.226 秒でした。このモードで削減できるのは、対象コマンドだけを実行するときに常駐させる Docker デーモンです。[Apple の実行アーキテクチャ](https://github.com/apple/container/blob/1.0.0/docs/technical-overview.md)
 
