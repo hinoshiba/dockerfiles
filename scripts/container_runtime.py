@@ -5,7 +5,6 @@ This is deliberately not a Docker API shim. Image stores, container lifecycles,
 and supported maintenance commands stay specific to the selected engine.
 """
 
-import hashlib
 import json
 import os
 import platform
@@ -13,9 +12,10 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
-import urllib.request
 from typing import List, Optional, Sequence
+
+
+DOCKER_SERVER_VERSION = ("version", "--format", "{{.Server.Version}}")
 
 
 def apple_supported() -> bool:
@@ -53,6 +53,10 @@ def image_repository(reference: str) -> str:
 
 def install_apple_package():
     """Install only the signed package from apple/container's latest release."""
+    import hashlib
+    import tempfile
+    import urllib.request
+
     request = urllib.request.Request(
         'https://api.github.com/repos/apple/container/releases/latest',
         headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'dockerfiles-runtime-setup'},
@@ -104,7 +108,7 @@ class Runtime:
             raise RuntimeError("engine must be auto, apple, or docker")
         if engine == "auto":
             engine = "apple" if apple_supported() else "docker"
-        if engine == "apple" and not apple_supported():
+        elif engine == "apple" and not apple_supported():
             raise RuntimeError("Apple container requires Apple silicon and macOS 26 or later; use engine=docker")
         self.engine = engine
         self.binary = "container" if engine == "apple" else "docker"
@@ -138,30 +142,32 @@ class Runtime:
                 raise RuntimeError("Installed container is not on PATH; add its bin directory (/usr/local/bin for Apple's package) to PATH and retry")
         if self.engine == "apple":
             # `system status` can exit zero even when the service is stopped.
-            # A read-only API operation checks whether the service is usable.
+            # Asking for IDs only avoids exporting every container's configuration.
+            probe = ["list", "--quiet"]
             try:
-                available = self.call(["list", "--all", "--format", "json"], capture=True, check=False, timeout=10).returncode == 0
+                available = self.call(probe, capture=True, check=False, timeout=10).returncode == 0
             except subprocess.TimeoutExpired:
                 available = False
             if not available:
                 self.call(["system", "start", "--enable-kernel-install"])
                 try:
-                    self.call(["list", "--all", "--format", "json"], capture=True, timeout=10)
+                    self.call(probe, capture=True, timeout=10)
                 except subprocess.TimeoutExpired as error:
                     raise RuntimeError("Apple container services did not become responsive; check container system status/logs") from error
         else:
             try:
-                available = self.call(["info"], capture=True, check=False, timeout=10).returncode == 0
+                available = self.call(DOCKER_SERVER_VERSION, capture=True, check=False, timeout=10).returncode == 0
             except subprocess.TimeoutExpired:
                 available = False
             if not available:
                 raise RuntimeError("Cannot connect to Docker; start the configured Docker daemon/Desktop and check docker context/DOCKER_HOST")
 
-    def run(self, args: Sequence[str]):
+    def run(self, options: Sequence[str], image: str, command: Sequence[str]):
+        args = [*options, image, *command]
         resources = []
         if self.engine == "apple":
             resources = ["--memory", os.environ.get("CONTAINER_MEMORY") or "4g"]
-            if '--detach' in args and '--tty' in args and not sys.stdin.isatty():
+            if '--detach' in options and '--tty' in options and not sys.stdin.isatty():
                 # Apple reads terminal attributes even in detached mode. A
                 # short-lived host PTY allows unattended `make start`, while
                 # the guest retains its terminal for the long-lived shell.
@@ -245,6 +251,37 @@ class Runtime:
 
     def start(self, name: str):
         return self.call(["start", name])
+
+    def is_docker_desktop(self):
+        platform_name = self.call(['version', '--format', '{{.Server.Platform.Name}}'], capture=True).stdout.strip()
+        return platform_name == 'Docker Desktop' or platform_name.startswith('Docker Desktop ')
+
+    def require_disabled_sockets(self, name: str, ssh_agent: bool, docker_socket: bool):
+        """Named containers retain their original mounts and environment on reuse."""
+        if self.engine == 'apple':
+            command = ['inspect', name]
+        else:
+            command = ['container', 'inspect', name]
+        record = json.loads(self.call(command, capture=True).stdout)[0]
+        if self.engine == 'apple':
+            config = record['configuration']
+            environment = config['initProcess']['environment']
+            destinations = {mount['destination'] for mount in config['mounts']}
+            native_ssh = config['ssh']
+        else:
+            environment = record['Config']['Env'] or []
+            destinations = {mount['Destination'] for mount in record['Mounts']}
+            native_ssh = False
+        env = dict(item.split('=', 1) for item in environment if '=' in item)
+        if ssh_agent:
+            forwards_ssh = native_ssh or any(env.get(key) for key in (
+                'SSH_AUTH_SOCK', 'SSH_AGENT_ALIAS', 'DOCKERFILES_DOCKER_SSH_SOCK'))
+            bridges = {'/run/host-services/ssh-auth.sock', '/var/host-services/ssh-auth.sock'}
+            if env.get('DOCKERFILES_SSH_AGENT_DISABLED') != '1' or forwards_ssh or destinations & bridges:
+                raise RuntimeError('Existing container does not match ssh_agent=n; use a new cname or recreate it')
+        if docker_socket:
+            if env.get('DOCKER_SOCKET_DISABLED') != '1' or destinations & {'/run/docker.sock', '/var/run/docker.sock'}:
+                raise RuntimeError('Existing container does not match docker_socket=n; use a new cname or recreate it')
 
     def remove(self, name: str):
         return self.call(["delete" if self.engine == "apple" else "rm", "--force", name])

@@ -2,10 +2,12 @@
 """Make's portable launcher; deliberately not a Docker CLI emulation layer."""
 import contextlib
 import datetime
+import grp
 import json
 import os
 from pathlib import Path
 import platform
+import pwd
 import re
 import shlex
 import shutil
@@ -15,7 +17,7 @@ import sys
 import tempfile
 import time
 
-from container_runtime import Runtime
+from container_runtime import DOCKER_SERVER_VERSION, Runtime
 from image_build import build_args as image_build_args
 
 
@@ -23,7 +25,7 @@ class Options:
     def __init__(self):
         for key in ('target', 'tag', 'mount', 'root', 'autorm', 'creater', 'port',
                     'cname', 'daemon', 'cmd', 'autorebuild', 'nocache', 'work_dir',
-                    'localimg', 'args', 'ssh_agent', 'docker_socket', 'docker_ssh_agent'):
+                    'localimg', 'args', 'ai_build', 'ssh_agent', 'docker_socket', 'docker_ssh_agent'):
             setattr(self, key, os.environ.get('DF_' + key.upper(), ''))
         self.repo = Path(os.environ.get('DF_REPO') or Path(__file__).resolve().parents[1])
         self.home = Path.home()
@@ -36,8 +38,8 @@ class Options:
         self.image = self.creater + '/' + self.image_target + ':' + (self.tag or 'latest')
         self.uid = os.getuid()
         self.gid = self.uid if platform.system() == 'Darwin' else os.getgid()
-        self.user = subprocess.check_output(['id', '-un'], text=True).strip()
-        self.group = subprocess.check_output(['id', '-gn'], text=True).strip()
+        self.user = pwd.getpwuid(os.geteuid()).pw_name
+        self.group = grp.getgrgid(os.getegid()).gr_name
         self.ai = self.target in ('codex', 'claude')
 
 
@@ -52,16 +54,21 @@ class Launcher:
     def __init__(self, options=None, runtime=None):
         self.o = options or Options()
         self.runtime = runtime or Runtime(self.o.engine, self.o.auto_install)
+        self.mount_sources = {}
 
     def check_target(self):
         if not self.o.target:
             raise RuntimeError('not set target. usage: make <operation> target=<your target>')
 
     def install(self):
-        for name in ('work', 'git', '.shared_cache', 'Downloads',
-                     '.shared_ai_cache/.claude', '.shared_ai_cache/.codex'):
+        for name in ('work', 'git', 'Downloads'):
             (self.o.home / name).mkdir(parents=True, exist_ok=True)
-        (self.o.home / '.shared_ai_cache/.claude.json').touch(exist_ok=True)
+        for name in ('.shared_cache', '.shared_ai_cache',
+                     '.shared_ai_cache/.claude', '.shared_ai_cache/.codex'):
+            (self.o.home / name).mkdir(mode=0o700, exist_ok=True)
+        # Repeated launches must preserve the contents and mtime of the user's state.
+        with contextlib.suppress(FileExistsError):
+            (self.o.home / '.shared_ai_cache/.claude.json').touch(mode=0o600, exist_ok=False)
 
     def uninstall(self):
         # Remove only empty directories; never erase authentication or user data.
@@ -84,12 +91,20 @@ class Launcher:
             if ',' in source or ',' in destination:
                 raise RuntimeError("Docker bind paths cannot contain ',': " + source)
             args.extend(['--mount', 'type=bind,src=' + source + ',dst=' + destination + (',readonly' if readonly else '')])
+        self.mount_sources[Path(os.path.normpath(destination))] = Path(os.path.normpath(source))
 
     @staticmethod
     def env(args, key, value):
         args.extend(['--env', key + '=' + str(value)])
 
+    def ssh_disabled(self):
+        inherited_opt_out = os.environ.get('DOCKERFILES_SSH_AGENT_DISABLED') == '1'
+        return self.o.ssh_agent == 'n' or (inherited_opt_out and not self.o.ssh_agent)
+
     def ssh(self, args):
+        if self.ssh_disabled():
+            self.env(args, 'DOCKERFILES_SSH_AGENT_DISABLED', '1')
+            return
         configured = ''
         if shutil.which('ssh') and (self.o.home / '.ssh/config').is_file():
             result = subprocess.run(['ssh', '-F', str(self.o.home / '.ssh/config'), '-G', 'github.com'], text=True,
@@ -129,6 +144,12 @@ class Launcher:
                 source = '/run/host-services/ssh-auth.sock'
             elif not is_socket(source):
                 raise RuntimeError('SSH agent socket not found: ' + source)
+            # Docker Desktop exposes its agent bridge as root:root 0660.
+            # Generic images run with --user and have no guest setup entrypoint.
+            if (source == '/run/host-services/ssh-auth.sock' and self.o.target != 'workbench'
+                    and not self.o.ai and not self.o.root and self.o.uid and os.getgid() != 0
+                    and self.runtime.is_docker_desktop()):
+                args.extend(['--group-add', '0'])
             self.mount(args, source)
             self.env(args, 'SSH_AUTH_SOCK', source)
             self.env(args, 'DOCKERFILES_DOCKER_SSH_SOCK', source)
@@ -182,7 +203,7 @@ class Launcher:
                 probe_env.pop(key, None)
             def ready():
                 try:
-                    return subprocess.run([docker, '--host', 'unix://' + source, 'info'],
+                    return subprocess.run([docker, '--host', 'unix://' + source, *DOCKER_SERVER_VERSION],
                                           env=probe_env, stdout=subprocess.DEVNULL,
                                           stderr=subprocess.DEVNULL, timeout=5).returncode == 0
                 except subprocess.TimeoutExpired:
@@ -211,7 +232,6 @@ class Launcher:
     def user_environment(self, args):
         docker_gid = ''
         if self.runtime.engine == 'docker' and platform.system() != 'Darwin':
-            import grp
             with contextlib.suppress(KeyError):
                 docker_gid = grp.getgrnam('docker').gr_gid
         for key, value in (('LOCAL_UID', self.o.uid), ('LOCAL_GID', self.o.gid),
@@ -220,6 +240,33 @@ class Launcher:
                            ('LOCAL_HOME', self.o.home), ('LOCAL_HOSTNAME', platform.node()),
                            ('LOCAL_DOCKER_GID', docker_gid), ('PATH_DOCKERFILES', self.o.repo)):
             self.env(args, key, value)
+
+    def ssh_files(self, args, destination, writable_known_hosts=False, masked=()):
+        source = self.o.home / '.ssh'
+        if not source.is_dir() or any(parent in masked for parent in (destination, *destination.parents)):
+            return
+        if self.runtime.engine != 'apple':
+            self.mount(args, source, destination, readonly=True)
+            if writable_known_hosts and (source / 'known_hosts').is_file():
+                self.mount(args, source / 'known_hosts', destination / 'known_hosts')
+            return
+
+        # Apple uses a file's parent as a virtiofs holding share. Binding the
+        # whole ~/.ssh as well would silently hide the read-only directory.
+        # The first file also sets the host share's write permission. Its
+        # siblings still get individual read-only bind mounts in the container.
+        entries = sorted(source.iterdir(), key=lambda path: (path.name != 'known_hosts', path.name))
+        links = {}
+        for entry in entries:
+            if destination / entry.name in masked:
+                continue
+            mode = entry.lstat().st_mode
+            if stat.S_ISLNK(mode):
+                links[entry.name] = os.readlink(entry)
+            elif stat.S_ISREG(mode) or stat.S_ISDIR(mode):
+                writable = writable_known_hosts and entry.name == 'known_hosts' and stat.S_ISREG(mode)
+                self.mount(args, entry, destination / entry.name, readonly=not writable)
+        self.env(args, 'DOCKERFILES_APPLE_SSH_LINKS', json.dumps(links))
 
     def workbench_options(self, args):
         self.install()
@@ -231,26 +278,31 @@ class Launcher:
         self.mount(args, self.o.home / 'Downloads', readonly=True)
         if (self.o.home / '.ai-ignore').exists():
             self.mount(args, self.o.home / '.ai-ignore')
-        for name in ('.codex', '.codex-cstm', '.claude', '.claude.json'):
-            source = self.o.home / '.shared_ai_cache' / name
-            if source.exists():
-                self.mount(args, source, self.o.home / name)
-        if (self.o.home / '.ssh').is_dir():
-            self.mount(args, self.o.home / '.ssh', self.o.home / '.host.ssh', readonly=True)
-            if (self.o.home / '.ssh/known_hosts').is_file():
-                self.mount(args, self.o.home / '.ssh/known_hosts', self.o.home / '.host.ssh/known_hosts')
+        if self.runtime.engine != 'apple':
+            for name in ('.codex', '.codex-cstm', '.claude', '.claude.json'):
+                source = self.o.home / '.shared_ai_cache' / name
+                if source.exists():
+                    self.mount(args, source, self.o.home / name)
+        self.ssh_files(args, self.o.home / '.host.ssh', writable_known_hosts=True)
         for name in ('openpgp-revocs.d', 'private-keys-v1.d', 'pubring.kbx', 'pubring.kbx~', 'trustdb.gpg'):
             source = self.o.home / '.gnupg' / name
             if source.exists():
                 self.mount(args, source, readonly=True)
         for source, dest in (('.gitconfig', '.gitconfig.add'), ('.docker.credential.gpg', '.docker.credential.gpg'),
                              ('.screen_layout', '.screen_layout')):
-            if (self.o.home / source).exists():
-                self.mount(args, self.o.home / source, self.o.home / dest, readonly=True)
+            path = self.o.home / source
+            if not path.exists():
+                continue
+            # The workbench creates this fallback inside its VM. A nested
+            # Docker daemon can bind only the original host's custom layout.
+            if (source == '.screen_layout' and self.runtime.engine == 'docker'
+                    and platform.system() == 'Linux' and os.environ.get('PATH_DOCKERFILES')
+                    and path.is_symlink() and os.readlink(path) == '/etc/dotfiles/screen_layout'):
+                continue
+            self.mount(args, path, self.o.home / dest, readonly=True)
         self.docker_socket(args)
 
-    def ai_options(self, args, temporary):
-        self.install()
+    def ai_options(self, args):
         self.user_environment(args)
         self.mount(args, self.o.work_dir)
         home = Path('/home') / self.o.user
@@ -258,35 +310,63 @@ class Launcher:
             source = self.o.home / '.shared_ai_cache' / name
             if source.exists():
                 self.mount(args, source, home / name, readonly=name.endswith('-cstm'))
-        for name in ('.ssh', '.gitconfig'):
-            source = self.o.home / name
-            if source.exists():
-                self.mount(args, source, home / name, readonly=True)
+        gitconfig = self.o.home / '.gitconfig'
+        if gitconfig.exists():
+            self.mount(args, gitconfig, home / '.gitconfig', readonly=True)
         self.env(args, 'WORK_DIR', self.o.work_dir)
         for key in ('SKILLS_BOOTSTRAP', 'SKILLS_REFRESH', 'ECC_BOOTSTRAP'):
             self.env(args, key, os.environ.get(key, ''))
-        ignore = self.o.home / '.ai-ignore'
-        if ignore.is_file():
-            for line in ignore.read_text().splitlines():
-                line = line.strip()
-                if not line or line.startswith('#'):
-                    continue
-                # pathlib includes dotfiles, matching the former bash dotglob
-                # and globstar behavior even on macOS's Python 3.9.
-                pattern = Path(line)
-                base = Path(pattern.anchor) if pattern.is_absolute() else Path(self.o.work_dir)
-                relative = str(pattern.relative_to(pattern.anchor)) if pattern.is_absolute() else line
-                for index, path in enumerate(base.glob(relative)):
-                    if not os.path.exists(path):
-                        continue
-                    masked = Path(temporary) / str(len(args)) / str(index)
-                    masked.parent.mkdir(parents=True, exist_ok=True)
-                    if os.path.isdir(path):
-                        masked.mkdir()
-                    else:
-                        masked.touch()
-                    self.mount(args, masked, path, readonly=True)
         self.docker_socket(args)
+
+    def ai_mask_targets(self, ssh_home):
+        ignore = self.o.home / '.ai-ignore'
+        if not ignore.is_file():
+            return {}
+        matches = set()
+        for line in ignore.read_text().splitlines():
+            line = line.strip()
+            if not line or line.startswith('#'):
+                continue
+            # pathlib includes dotfiles even on macOS's Python 3.9.
+            pattern = Path(line)
+            base = Path(pattern.anchor) if pattern.is_absolute() else Path(self.o.work_dir)
+            relative = str(pattern.relative_to(pattern.anchor)) if pattern.is_absolute() else line
+            paths = (base,) if Path(relative) == Path('.') else base.glob(relative)
+            for path in paths:
+                if path.exists():
+                    matches.add(Path(os.path.normpath(path)))
+        if not matches:
+            return {}
+        # A nested bind could expose part of a masked directory. Reject the
+        # conflict before handing an order-dependent mount list to an engine.
+        # Plan SSH aliases before emitting the individual Apple file mounts so
+        # an ignored SSH file is never mounted at its unmasked guest path.
+        aliases = {self.o.home / '.ssh': [ssh_home]}
+        for destination, source in self.mount_sources.items():
+            if matches.intersection((source, *source.parents)):
+                raise RuntimeError('Mount conflicts with .ai-ignore at ' + str(destination))
+            if source != destination:
+                aliases.setdefault(source, []).append(destination)
+        targets = {path: path for path in matches}
+        for path in matches:
+            for source in aliases.keys() & {path, *path.parents}:
+                for destination in aliases[source]:
+                    targets[destination / path.relative_to(source)] = path
+        for destination in self.mount_sources:
+            if any(path in targets for path in (destination, *destination.parents)):
+                raise RuntimeError('Mount conflicts with .ai-ignore at ' + str(destination))
+        return targets
+
+    def ai_masks(self, args, temporary, targets):
+        if not targets:
+            return
+        directory_mask = Path(temporary) / 'directory'
+        file_mask = Path(temporary) / 'file'
+        directory_mask.mkdir()
+        file_mask.touch()
+        for target, source in sorted(targets.items()):
+            if not any(parent in targets for parent in target.parents):
+                self.mount(args, directory_mask if source.is_dir() else file_mask, target, readonly=True)
 
     def command(self, attach=False):
         if self.o.target == 'workbench':
@@ -317,7 +397,6 @@ class Launcher:
             if os.environ.get(key):
                 build_args.append(key + '=' + os.environ[key])
         if platform.system() != 'Darwin' and any(re.match(r'^ARG local_docker_gid(?:=|$)', line) for line in lines):
-            import grp
             with contextlib.suppress(KeyError):
                 build_args.append('local_docker_gid=' + str(grp.getgrnam('docker').gr_gid))
         version = 'latest' if self.o.autorebuild else datetime.date.today().strftime('%Y%U')
@@ -344,16 +423,24 @@ class Launcher:
         marker.parent.mkdir(exist_ok=True)
         marker.touch()
 
+    def check_reuse(self):
+        ssh_disabled = self.ssh_disabled()
+        docker_disabled = self.o.docker_socket == 'n' and (self.o.ai or self.o.target == 'workbench')
+        if ssh_disabled or docker_disabled:
+            self.runtime.require_disabled_sockets(self.o.name, ssh_disabled, docker_disabled)
+
     def start(self, testing=False):
         if not testing and not self.o.ai:
             state = self.runtime.container_state(self.o.name)
             if state:
+                self.check_reuse()
                 if state != 'running':
                     self.runtime.start(self.o.name)
                 return
         if not testing:
             self.build() if self.o.localimg else self.pull()
         args = []
+        self.mount_sources.clear()
         if not testing and (not self.o.ai or self.o.cname):
             args += ['--name', self.o.name]
         args += self.terminal_options(not testing)
@@ -377,13 +464,18 @@ class Launcher:
             if self.o.target == 'workbench':
                 self.workbench_options(args)
             elif self.o.ai:
-                self.ai_options(args, temporary)
+                self.ai_options(args)
             elif not self.o.root:
                 args.extend(['--user', str(self.o.uid) + ':' + str(os.getgid())])
                 self.env(args, 'HOME', '/tmphome')
             self.ssh(args)
             if self.o.mount:
                 self.mount(args, self.o.mount)
+            if self.o.ai:
+                ssh_home = Path('/home') / self.o.user / '.ssh'
+                masks = self.ai_mask_targets(ssh_home)
+                self.ssh_files(args, ssh_home, masked=masks)
+                self.ai_masks(args, temporary, masks)
             args.extend(['--workdir', self.o.work_dir])
             if self.o.port:
                 args.extend(['--publish', '127.0.0.1:' + self.o.port + ':' + self.o.port])
@@ -392,16 +484,17 @@ class Launcher:
                 command = shlex.split(os.environ.get('DF_' + self.o.target.upper() + '_CMD') or default)
                 command += shlex.split(self.o.args)
                 build_file = '.' + self.o.target + '-build'
-                if (Path(self.o.work_dir) / build_file).is_file():
+                if self.o.ai_build != 'n' and (Path(self.o.work_dir) / build_file).is_file():
                     entrypoint = self.runtime.inspect_image_entrypoint(self.o.image)
                     args.extend(['--entrypoint', '/bin/bash'])
                     command = ['-lc', 'set -euo pipefail; build_file="$1"; shift; bash "$build_file"; exec "$@"', '--', build_file] + entrypoint + command
             else:
                 command = self.command()
-            self.runtime.run(args + [self.o.image] + command)
+            self.runtime.run(args, self.o.image, command)
 
     def attach(self):
         if self.runtime.container_state(self.o.name) == 'running':
+            self.check_reuse()
             self.runtime.exec(self.terminal_options() + [self.o.name] + self.command(attach=True))
 
     def dispatch(self, action):

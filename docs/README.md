@@ -8,6 +8,8 @@ Apple silicon / macOS 26 以降では Apple container を優先します。
 未導入の Apple container は Homebrew、または Apple 公式の署名済み package で導入します（`auto_install=n` で無効化）。
 ホストに Python 3 が必要です。[実行環境と互換性確認](./container-runtimes.md) も参照してください。
 
+Apple workbench、子コンテナ、SSH Agent、共有ファイルの検証手順は [Mac の受け入れテスト](./apple-acceptance.md) を参照してください。
+
 ## 基本的な使い方
 
 1. `<repository>/dockerfiles/<image name>/Dockerfile` を作成する

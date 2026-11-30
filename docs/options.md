@@ -50,6 +50,8 @@ $ make target=python mount=/home/john/src/pythoncodes/
 | `engine=apple` / `engine=docker` | 使用する実行環境を明示。イメージとコンテナの保管先は別々 |
 | `auto_install=n` | 未導入の Apple container の自動インストールを無効化。指定しなければ Homebrew 経由、Homebrew がない場合は Apple 公式の署名済み package で導入 |
 | `ssh_agent=<socket>` | 転送元の SSH Agent を明示。1Password の Agent にも使用可能 |
+| `ssh_agent=n` | SSH Agent の自動転送と子コンテナ向けの Agent ブリッジを無効化。Docker ソケットは独立して指定できます |
+| `ai_build=n` | Claude/Codex 起動前のプロジェクト内スクリプト（`.claude-build`、`.codex-build`）をスキップ。通常は該当ファイルがあればイメージのユーザー初期化前に実行します |
 | `docker_socket=<path>` | Docker/Compose 連携用の Unix socket を指定 |
 | `docker_ssh_agent=<path>` | Docker daemon 側から見える SSH Agent socket。Apple workbench 内から起動する Docker コンテナへの Agent 転送元を指定 |
 | `docker_socket=n` | Docker 連携を明示的に無効化。通常の workbench では指定不要 |

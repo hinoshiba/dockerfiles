@@ -54,6 +54,8 @@ def affected(repo, image, paths):
         shared.add('tests/node-image-smoke.sh')
     if image == 'workbench':
         shared.add('tests/workbench-image-smoke.sh')
+    if image == 'claude-codex':
+        shared.add('tests/ai-user-smoke.sh')
     return any(path.startswith(f'dockerfiles/{image}/') or path in versions | shared for path in paths)
 
 
