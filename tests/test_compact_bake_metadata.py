@@ -32,6 +32,15 @@ class CompactMetadataTests(unittest.TestCase):
                                                        for name, data in result.items()})
         self.assertLess(len(response.stdout), 256)
 
+    def test_release_workflow_projects_only_digest_fields_before_starting_a_process(self):
+        workflow = ACTION.parents[1] / 'workflows/publish_group.yml'
+        references = [line.strip() for line in workflow.read_text().splitlines()
+                      if 'steps.bake.outputs.metadata' in line]
+        self.assertCountEqual(references, [
+            "workbench-digest: ${{ fromJSON(steps.bake.outputs.metadata)['workbench']['containerimage.digest'] }}",
+            "ai-digest: ${{ fromJSON(steps.bake.outputs.metadata)['claude-codex']['containerimage.digest'] }}",
+        ])
+
     def test_individual_or_invalid_selections(self):
         for targets, workbench, ai, ok in (
                 (['workbench'], WORKBENCH, '', True), (['claude-codex'], '', AI, True),
