@@ -1,6 +1,8 @@
 import hashlib
 import importlib.util
 import json
+import os
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -151,6 +153,39 @@ class PublicSourceTests(unittest.TestCase):
             self.assertEqual(output.getvalue(), b'body')
         self.assertEqual(remote.copy.call_count, 2)
         self.assertEqual(remote.copy.call_args.args[1], descriptor)
+
+
+class DirectProductTests(unittest.TestCase):
+    def test_wrapper_requires_the_private_root_and_preserves_other_arguments(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            real = directory / 'container'
+            real.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\"\n")
+            real.chmod(0o700)
+            env = dict(PATH=str(directory) + os.pathsep + os.environ['PATH'], CONTAINER_APP_ROOT='/private/expected root')
+            benchmark.guard_private_start(directory, env)
+            for command in (['system', 'start'], ['system', 'start', '--app-root', '/unrelated']):
+                with self.subTest(command=command):
+                    rejected = subprocess.run(['container', *command], env=env, capture_output=True)
+                    self.assertNotEqual(rejected.returncode, 0)
+                    self.assertEqual(rejected.stdout, b'')
+            commands = (['system', 'start', '--app-root', '/private/expected root', '--enable-kernel-install'],
+                        ['run', '--rm', 'hinoshiba/workbench:latest', 'arg with spaces'])
+            for command in commands:
+                self.assertEqual(benchmark.run(['container', *command], env).splitlines(), command)
+
+    def test_direct_prepared_rejects_native_fallback_layers(self):
+        with tempfile.TemporaryDirectory() as temp:
+            app = Path(temp)
+            blobs = app / 'content/blobs/sha256'
+            blobs.mkdir(parents=True)
+            digest = 'sha256:' + hashlib.sha256(b'layer').hexdigest()
+            (blobs / digest[7:]).write_bytes(b'layer')
+            init_item = dict(digest='sha256:' + '1' * 64, size=1)
+            init = dict(index=init_item, manifest=init_item, config=init_item, layers=[])
+            image = dict(layers=[dict(digest=digest, size=5)])
+            with patch.object(benchmark.oci, 'verify_blobs'), self.assertRaisesRegex(RuntimeError, 'canonical application layers'):
+                benchmark.direct_snapshot(app, None, image, init, True)
 
 
 class BandwidthTests(unittest.TestCase):

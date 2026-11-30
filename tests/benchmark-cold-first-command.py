@@ -247,9 +247,9 @@ def guest_script(target, skills, verify_both):
     return '\n'.join(lines) + '\n'
 
 
-def command(target, namespace, mode, project):
+def command(target, namespace, mode, project, tag='verified'):
     base = ['make', 'test', 'engine=apple', 'auto_install=n', 'docker_socket=n', 'ssh_agent=n', 'ssh_files=n',
-            'target=' + target, 'creater=' + namespace, 'tag=verified', 'work_dir=' + str(project)]
+            'target=' + target, 'creater=' + namespace, 'tag=' + tag, 'work_dir=' + str(project)]
     if target == 'workbench':
         # Workbench's interactive shell starts in its login home. Mount the
         # external fixture explicitly so its HOME can stay completely empty.
@@ -334,10 +334,8 @@ def check_delivery(app, home, image, init, prepared, receipts, app_start, offici
     return snapshot.stat(), {desc['digest'] for desc in required}
 
 
-def trial(case, images, kernel, server, kernel_desc, opts):
-    name, target, ref = case
-    mode = opts.case_modes.get(name, opts.mode)
-    prepared = name in opts.prepared
+@contextlib.contextmanager
+def private_fixture(opts, target):
     ensure_available()
     directory = Path(tempfile.mkdtemp(dir=opts.scratch, prefix='df-cold-')).resolve()
     app = directory / 'a'
@@ -348,19 +346,29 @@ def trial(case, images, kernel, server, kernel_desc, opts):
             path.mkdir()
         config = directory / 'xdg/container'
         config.mkdir(parents=True)
+        env = dict(PATH=os.environ['PATH'], HOME=str(home), XDG_CONFIG_HOME=str(config.parent),
+                   CONTAINER_APP_ROOT=str(app), SKILLS_BOOTSTRAP='1' if opts.skills == 'full' else '0')
+        (project / 'first-command.sh').write_text(guest_script(target, opts.skills, opts.verify_both))
+        oci.require_space(directory, opts.min_free_gib * 2**30)
+        if any(app.iterdir()) or any(home.iterdir()):
+            raise RuntimeError('Image store and HOME must both start empty')
+        yield directory, app, home, project, config, env
+    finally:
+        release(directory, app, project)
+
+
+def trial(case, images, kernel, server, kernel_desc, opts):
+    name, target, ref = case
+    mode = opts.case_modes.get(name, opts.mode)
+    prepared = name in opts.prepared
+    with private_fixture(opts, target) as (directory, app, home, project, config, env):
         init_ref = opts.vminit
         if not opts.official_bootstrap:
             init_ref = remote(server, images[opts.vminit])
             (config / 'config.toml').write_text(f'[vminit]\nimage = "{init_ref}"\n')
         image_ref = remote(server, images[ref])
-        env = dict(PATH=os.environ['PATH'], HOME=str(home), XDG_CONFIG_HOME=str(config.parent),
-                   CONTAINER_APP_ROOT=str(app), SKILLS_BOOTSTRAP='1' if opts.skills == 'full' else '0')
-        (project / 'first-command.sh').write_text(guest_script(target, opts.skills, opts.verify_both))
         argv = command(target, image_ref.rsplit('/', 1)[0], mode, project)
         argv.append('apple_rootfs=y' if prepared else 'apple_rootfs=n')
-        oci.require_space(directory, opts.min_free_gib * 2**30)
-        if any(app.iterdir()) or any(home.iterdir()):
-            raise RuntimeError('Image store and HOME must both start empty')
         offset = len(server.snapshot())
         sampled_at = datetime.now(timezone.utc).isoformat()
         started = time.monotonic()
@@ -438,8 +446,107 @@ def trial(case, images, kernel, server, kernel_desc, opts):
                     firstAppRequestToCommandSeconds=round(first_verified - first_request, 6),
                     httpReceipts=[[method, digest, size, round(begin - started, 6), round(end - started, 6)]
                                   for method, digest, size, begin, end in receipts])
-    finally:
-        release(directory, app, project)
+
+
+
+def guard_private_start(directory, env):
+    # A checkout predating --app-root propagation must never initialize the
+    # user's regular store. The wrapper checks argv and forwards it untouched.
+    bindir = directory / 'bin'
+    bindir.mkdir()
+    wrapper = bindir / 'container'
+    wrapper.write_text("""#!/bin/sh
+if [ "$1" = system ] && [ "$2" = start ]; then
+    previous=
+    explicit_root=
+    for argument do
+        if [ "$previous" = --app-root ]; then explicit_root=$argument; fi
+        previous=$argument
+    done
+    if [ "$explicit_root" != "$CONTAINER_APP_ROOT" ]; then
+        echo 'Refusing system start outside the benchmark app root' >&2
+        exit 1
+    fi
+fi
+exec "$DF_REAL_APPLE_CLI" "$@"
+""")
+    wrapper.chmod(0o700)
+    env['DF_REAL_APPLE_CLI'] = shutil.which('container', path=env['PATH'])
+    env['PATH'] = str(bindir) + os.pathsep + env['PATH']
+
+
+def direct_snapshot(app, home, image, init, prepared):
+    blobs = app / 'content/blobs/sha256'
+    if not prepared:
+        oci.verify_blobs(blobs, [init, image])
+        if 'archive' in image and oci.digest_path(blobs, image['archive']['digest']).exists():
+            raise RuntimeError('Stock Apple stored the supplemental archive')
+        return (app / 'snapshots' / image['manifest']['digest'][7:] / 'snapshot').stat()
+    oci.verify_blobs(blobs, [init])
+    init_blobs = {d['digest'] for d in oci.objects(init)}
+    for layer in image['layers']:
+        if layer['digest'] not in init_blobs and oci.digest_path(blobs, layer['digest']).exists():
+            raise RuntimeError('Prepared product unexpectedly stored canonical application layers')
+    if json.loads(run(['container', 'volume', 'ls', '--format', 'json'])):
+        raise RuntimeError('Prepared product left a guest volume behind')
+    archive = image['archive']
+    snapshot = home / 'Library/Caches/dockerfiles/apple-rootfs-v1/images' / archive['digest'][7:] / 'snapshot'
+    layout = snapshot.stat()
+    if layout.st_size != int(archive['annotations']['io.hinoshiba.apple-rootfs.logical-bytes']):
+        raise RuntimeError('Direct product used the wrong prepared template')
+    return layout
+
+
+def direct_trial(case, image, opts):
+    name, target, ref = case
+    mode = opts.case_modes.get(name, opts.mode)
+    prepared = name in opts.prepared
+    repository_name, tag = ref.rsplit(':', 1)
+    namespace = repository_name.rsplit('/', 1)[0]
+    with private_fixture(opts, target) as (directory, app, home, project, _, env):
+        guard_private_start(directory, env)
+        rootfs = 'apple_rootfs=y' if prepared else 'apple_rootfs=n'
+        check = ['make', 'check_health', 'engine=apple', 'auto_install=n', 'target=' + target,
+                 'creater=' + namespace, 'tag=' + tag, rootfs]
+        argv = [*command(target, namespace, mode, project, tag=tag), rootfs]
+        sampled_at = datetime.now(timezone.utc).isoformat()
+        started = time.monotonic()
+        health = run(check, env, opts.checkout)
+        booted = time.monotonic()
+        if not owns(app):
+            raise RuntimeError('Make did not start the private Apple root')
+        compact = '[runtime] Verified the official Kata kernel component (15153901 bytes).' in health
+        if compact != prepared:
+            raise RuntimeError('Expected kernel delivery was not observed in the real Make startup')
+        state = app / 'state.json'
+        init_present = state.exists() and opts.vminit in json.loads(state.read_bytes())
+        first, tool = first_command(argv, env, opts.checkout, opts.verify_both and target != 'workbench')
+        ended = time.monotonic()
+        if len(tool['versions']) != (2 if target == 'workbench' else 1):
+            raise RuntimeError('Genuine guest CLI versions are missing')
+        if 'bothCommandsSeconds' in tool:
+            tool['bothCommandsFromEmptySeconds'] = round(first - started - tool['commandSeconds'] + tool['bothCommandsSeconds'], 6)
+        kernel = (app / 'kernels/default.kernel-arm64').resolve(strict=True)
+        init = stored_image(opts.vminit, app)
+        init_snapshot = app / 'snapshots' / init['manifest']['digest'][7:] / 'snapshot'
+        if init_snapshot.stat().st_size <= 0:
+            raise RuntimeError('Official vminit snapshot is missing')
+        layout = direct_snapshot(app, home, image, init, prepared)
+        # No relay is on either native network path. Unknown totals are kept
+        # null so that later analysis cannot mistake them for measured zeroes.
+        return dict(condition=name, publisher='direct-public-docker-hub', startedAtUTC=sampled_at,
+                    emptyHome=True, emptyApplicationRoot=True, delivery='prepared-ext4' if prepared else 'stock-oci',
+                    vmImageSnapshotAllocatedBytes=layout.st_blocks * 512, vmImageSnapshotLogicalBytes=layout.st_size,
+                    target=target, aiMode=mode if target != 'workbench' else None, image=ref,
+                    imageManifest=image['manifest']['digest'], confirmedIndex=image['index']['digest'],
+                    kernelDelivery='verified-kata-component' if compact else 'native-recommended-bundle',
+                    kernel=kernel_descriptor(kernel), kernelFilename=kernel.name, vminitImage=init,
+                    vminitPresentAfterSystemStart=init_present, systemBootstrapSeconds=round(booted - started, 6),
+                    startAndInitSeconds=None, kernelSeconds=None, bootstrapHTTPBodyBytes=None,
+                    imagePullAndUnpackSeconds=None, applicationHTTPBodyBytes=None, applicationGETWindowSeconds=None,
+                    applicationPayloadMbps=None, lastAppHTTPResponseToCommandSeconds=None, responseBodyBytes=None,
+                    firstAppRequestToCommandSeconds=None, httpReceipts=[], **tool,
+                    firstCommandFromEmptySeconds=round(first - started, 6), exitFromEmptySeconds=round(ended - started, 6))
 
 
 @contextlib.contextmanager
@@ -468,6 +575,8 @@ def main():
     p.add_argument('--kernel', type=Path, help='installed Apple-compatible Linux kernel binary')
     p.add_argument('--official-bootstrap', action='store_true',
                    help='let the official CLI fetch its recommended upstream kernel and GHCR vminit directly')
+    p.add_argument('--direct-product', action='store_true',
+                   help='call normal Make on official Docker Hub tags, with real upstream service bootstrap and no relay')
     p.add_argument('--scratch', type=Path, default=Path('/private/tmp'))
     p.add_argument('--checkout', type=Path, default=REPO)
     p.add_argument('--samples', type=int, default=3)
@@ -494,6 +603,12 @@ def main():
     if (opts.samples <= 0 or opts.min_free_gib <= 0 or bool(opts.inventory) != bool(opts.inventory_blobs)
             or any(c[1] not in ('workbench', 'codex', 'claude') for c in opts.case)):
         p.error('expected positive limits, workbench/codex/claude targets and both inventory options together')
+    if opts.direct_product:
+        opts.official_bootstrap = True
+        official_repos = {'hinoshiba/workbench', 'hinoshiba/claude-codex'}
+        if opts.publisher_mbps or any(label not in opts.public or ref.rpartition(':')[0] not in official_repos
+                                      for label, _, ref in opts.case):
+            p.error('--direct-product requires --public for every official hinoshiba tag and an unlimited link')
     if opts.official_bootstrap and (opts.kernel or opts.vminit != INIT):
         p.error('--official-bootstrap requires the native default kernel and vminit')
     opts.case_modes = dict(opts.case_mode)
@@ -539,10 +654,15 @@ def main():
     stock_refs = {ref for label, _, ref in opts.case if label not in opts.prepared}
     if any('artifact' not in images[ref] for ref in prepared_refs):
         p.error('every --prepared case needs an artifact inventory')
-    if opts.official_bootstrap and 'ghcr.io' in run(['container', 'registry', 'ls', '--quiet']).splitlines():
-        p.error('Anonymous official bootstrap requires a login with no Apple registry credentials for ghcr.io')
-    with reserve_login(), source_registry(images, paths, kernel, prepared_refs - stock_refs, public,
-                                          opts.vminit, opts.publisher_mbps) as (server, kernel_desc):
+    if opts.official_bootstrap:
+        anonymous = {'ghcr.io'}
+        if opts.direct_product:
+            anonymous.update(('docker.io', 'index.docker.io', 'registry-1.docker.io'))
+        if anonymous.intersection(run(['container', 'registry', 'ls', '--quiet']).splitlines()):
+            p.error('Anonymous native access requires a login with no Apple registry credentials for the sources')
+    registry = (contextlib.nullcontext((None, None)) if opts.direct_product else
+                source_registry(images, paths, kernel, prepared_refs - stock_refs, public, opts.vminit, opts.publisher_mbps))
+    with reserve_login(), registry as (server, kernel_desc):
         report = dict(httpReceiptColumns=['method', 'sha256', 'responseBodyBytes', 'startSeconds', 'endSeconds'],
                       publisherMbpsLimit=opts.publisher_mbps, metricsOrigin='immediately before container system start', macOS=platform.mac_ver()[0],
                       arch=platform.machine(), chip=run(['/usr/sbin/sysctl', '-n', 'machdep.cpu.brand_string']).strip(),
@@ -563,7 +683,16 @@ def main():
                     public[case[2]].client.token = None
                 if launcher_sources(opts.checkout) != report['launcherSources']:
                     raise RuntimeError('Launcher sources changed between samples')
-                result = trial(case, images, kernel, server, kernel_desc, opts)
+                if opts.direct_product:
+                    source = public[case[2]]
+                    expected = images[case[2]]
+                    if source.inventory()['index']['digest'] != expected['index']['digest']:
+                        raise RuntimeError('Public tag moved before the direct product trial')
+                    result = direct_trial(case, expected, opts)
+                    if source.inventory()['index']['digest'] != expected['index']['digest']:
+                        raise RuntimeError('Public tag moved during the direct product trial')
+                else:
+                    result = trial(case, images, kernel, server, kernel_desc, opts)
                 if launcher_sources(opts.checkout) != report['launcherSources']:
                     raise RuntimeError('Launcher sources changed during a sample')
                 if opts.official_bootstrap:
