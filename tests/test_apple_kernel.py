@@ -1,0 +1,156 @@
+import concurrent.futures
+import contextlib
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+import apple_kernel as kernel
+from launch import Launcher, Options
+
+
+class AppleService:
+    def __init__(self, root):
+        self.root = root
+        self.running = False
+        self.calls = []
+        self.config = dict(url=kernel.RELEASE, binaryPath=kernel.MEMBER)
+        self.data = b'kernel'
+
+    def call(self, argv, **kwargs):
+        self.calls.append(argv)
+        text, code = '', 0
+        if argv == ['list', '--quiet']:
+            code = 0 if self.running else 1
+        elif argv[:2] == ['system', 'start']:
+            assert argv == ['system', 'start', '--app-root', str(self.root), '--disable-kernel-install']
+            self.running = True
+            (self.root / 'kernels').mkdir(parents=True, exist_ok=True)
+        elif argv[:2] == ['system', 'status']:
+            text = json.dumps(dict(status='running', appRoot=str(self.root)))
+        elif argv[:3] == ['system', 'property', 'list']:
+            text = json.dumps(dict(kernel=self.config))
+        elif argv[:3] == ['system', 'kernel', 'set']:
+            assert '--force' not in argv
+            name = Path(argv[-1]).name if '--recommended' not in argv else 'recommended'
+            file = self.root / 'kernels' / name
+            with file.open('xb') as output:
+                output.write(self.data)
+            (self.root / 'kernels/default.kernel-arm64').symlink_to(file)
+        else:
+            raise AssertionError(argv)
+        return subprocess.CompletedProcess(argv, code, text, '')
+
+
+class AppleKernelTests(unittest.TestCase):
+    def setUp(self):
+        self.context = contextlib.ExitStack()
+        self.addCleanup(self.context.close)
+        self.home = Path(self.context.enter_context(tempfile.TemporaryDirectory()))
+        self.root = self.home / 'new-store'
+        self.service = AppleService(self.root)
+        self.context.enter_context(patch('pathlib.Path.home', return_value=self.home))
+        self.context.enter_context(patch.object(kernel, 'KERNEL_SIZE', 6))
+        self.context.enter_context(patch.object(kernel, 'KERNEL_SHA256', hashlib.sha256(b'kernel').hexdigest()))
+        self.download = self.context.enter_context(patch.object(kernel, 'download_component', side_effect=lambda path: path.touch()))
+
+    def prepare(self):
+        return kernel.prepare(self.service, self.service.running, self.root)
+
+    def test_new_store_installs_once_and_warm_and_existing_stores_skip_network(self):
+        self.assertTrue(self.prepare())
+        self.assertFalse(self.prepare())
+        self.service.running = False
+        self.assertFalse(self.prepare())
+        self.download.assert_called_once()
+        self.assertFalse(list(self.home.rglob('pending')))
+        self.assertFalse(list(self.home.rglob('component.tar.zst')))
+
+    def test_preexisting_stopped_store_is_never_modified_even_if_kernel_is_custom(self):
+        kernels = self.root / 'kernels'
+        kernels.mkdir(parents=True)
+        default = kernels / 'default.kernel-arm64'
+        default.symlink_to('custom')
+        self.assertFalse(self.prepare())
+        self.assertEqual(default.readlink(), Path('custom'))
+        self.assertFalse(self.service.calls)
+
+    def test_unknown_effective_url_or_path_and_failed_download_use_native_recommendation(self):
+        for change in ('url', 'binaryPath', 'unreadable', 'unavailable'):
+            with self.subTest(change=change):
+                self.root = self.home / change
+                self.service = AppleService(self.root)
+                if change == 'unreadable':
+                    self.service.config = None
+                elif change == 'unavailable':
+                    self.download.side_effect = ValueError('digest mismatch')
+                else:
+                    self.service.config[change] = 'custom'
+                self.assertTrue(self.prepare())
+                self.assertEqual(self.service.calls[-1], ['system', 'kernel', 'set', '--recommended'])
+        self.download.assert_called_once()
+
+    def test_retry_after_interruption_resumes_and_never_uses_an_unverified_installed_kernel(self):
+        self.download.side_effect = KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            self.prepare()
+        self.assertTrue(self.service.running)
+        self.service.data = b'WRONG!'
+        self.download.side_effect = lambda path: path.touch()
+        for _ in range(2):
+            with self.assertRaisesRegex(ValueError, 'does not match'):
+                self.prepare()
+        self.assertEqual(self.download.call_count, 2)
+        self.assertEqual(len(list(self.home.rglob('pending'))), 1)
+
+    def test_default_selected_by_user_during_download_is_preserved(self):
+        def select_custom(path):
+            custom = self.root / 'kernels/custom'
+            custom.write_bytes(b'user')
+            (custom.parent / 'default.kernel-arm64').symlink_to(custom)
+        self.download.side_effect = select_custom
+        self.assertTrue(self.prepare())
+        self.assertFalse(any(x[:3] == ['system', 'kernel', 'set'] for x in self.service.calls))
+        self.assertEqual((self.root / 'kernels/default.kernel-arm64').read_bytes(), b'user')
+
+    def test_two_concurrent_launches_share_one_verified_install(self):
+        entered = threading.Event()
+        release = threading.Event()
+        def slow(path):
+            entered.set()
+            self.assertTrue(release.wait(5))
+            path.touch()
+        self.download.side_effect = slow
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(self.prepare)
+            self.assertTrue(entered.wait(3))
+            second = pool.submit(self.prepare)
+            release.set()
+            self.assertTrue(first.result(timeout=5))
+            second.result(timeout=5)
+        self.download.assert_called_once()
+
+    def test_only_prepared_public_native_composites_opt_in(self):
+        for target, creator, mode, local, platform, expected in (
+                ('workbench', 'hinoshiba', 'y', '', '', True), ('claude', 'docker.io/hinoshiba', 'auto', '', '', True),
+                ('codex', 'hinoshiba', 'n', '', '', False), ('workbench', 'private.example/mine', 'y', '', '', False),
+                ('workbench', 'hinoshiba', 'y', 'y', '', False), ('ruby', 'hinoshiba', 'y', '', '', False),
+                ('workbench', 'hinoshiba', 'y', '', 'linux/amd64', False)):
+            with self.subTest(target=target, creator=creator, mode=mode, platform=platform), patch.dict(
+                    os.environ, DF_TARGET=target, DF_CREATER=creator, DF_APPLE_ROOTFS=mode, DF_LOCALIMG=local,
+                    CONTAINER_DEFAULT_PLATFORM=platform):
+                runtime = Mock()
+                runtime.engine = 'apple'
+                Launcher(Options(), runtime).ensure_runtime('test')
+                runtime.ensure.assert_called_once_with(compact_kernel=expected)
+
+
+if __name__ == '__main__':
+    unittest.main()
