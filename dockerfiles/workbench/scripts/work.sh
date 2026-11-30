@@ -1,17 +1,7 @@
 #!/bin/bash
 set -eu
 
-SHELL="/bin/bash"
-DOCKERFILE_PATH="${HOME}/git/github.com/hinoshiba/dockerfiles"
-DIR=$(pwd)
-
-if [ $# -ne 1 ]; then
-	echo "usage: work.sh <target>"
-	exit 1
-fi
-
-target="${1}"
-
-cd "${DOCKERFILE_PATH}" && make target=${target}
-make stop target=${target} || :
-cd "${DIR}"
+if [[ $# != 1 ]]; then echo 'usage: work <target>' >&2; exit 2; fi
+checkout=${PATH_DOCKERFILES:-"${HOME}/git/github.com/hinoshiba/dockerfiles"}
+make -C "$checkout" "target=$1"
+make -C "$checkout" stop "target=$1" || :

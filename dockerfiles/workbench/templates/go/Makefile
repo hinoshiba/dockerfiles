@@ -1,81 +1,46 @@
-BINS=<binary's list>
-PKG_NAME=<package's name>
+BINS ?= $(notdir $(patsubst %/,%,$(wildcard cmd/*/)))
+PKG_NAME ?=
+OUTPUT_PATH ?= ./bin
+BUILD_FLGS ?= -buildvcs=false -tags netgo -installsuffix netgo -ldflags='-extldflags="static"'
+export BINS PKG_NAME BUILD_FLGS OUTPUT_PATH
 
-TARGET=go
-VERSION=$(shell curl -s https://raw.githubusercontent.com/hinoshiba/dockerfiles/master/version/$(TARGET)/strict)
-
-OPT=-it --rm
-
-MOUNT=--mount type=bind,src=$(CURDIR),dst=/src/ 
-MOUNT+=--mount type=bind,src=$(HOME)/.ssh,dst=/root/.ssh,ro 
-MOUNT+=--mount type=bind,src=$(HOME)/.gitconfig,dst=/root/.gitconfig,ro
-
-D_HEAD=docker run $(OPT) $(MOUNT) $(TARGET):$(VERSION) /bin/bash -c "cd /src &&
-D_TAIL= && chown $(shell id -u):$(shell id -g) -R ./*"
-
-BUILD_FLGS= -buildvcs=false -tags netgo -installsuffix netgo -ldflags='-extldflags="static"'
-
-SRCS := $(shell find . -name '*.go' -type f)
-OUTPUT_PATH=./bin
-
-.PHONY: help
-help: ## help
-	@awk -F ':|##' '/^[^\t].+?:.*?##/ {\
-		printf "\033[36m%-30s\033[0m %s\n", $$1, $$NF \
-	}' $(MAKEFILE_LIST)
-
-.PHONY: d-attach
-d-attach: ## attach container
-	@$(D_HEAD) /bin/bash $(D_TAIL)
-
-.PHONY: all
+.PHONY: all d-build d-mod d-modinit d-test d-clean build mod modinit test clean $(BINS)
 all: d-test d-build
 
-.PHONY: d-build
 d-build:
-	$(D_HEAD) make build $(D_TAIL)
+	$(PROJECT_RUN) make build "BINS=$$BINS" "OUTPUT_PATH=$$OUTPUT_PATH" "BUILD_FLGS=$$BUILD_FLGS"
 
-.PHONY: d-mod
 d-mod:
-	$(D_HEAD) make mod $(D_TAIL)
+	$(PROJECT_RUN) make mod
 
-.PHONY: d-modinit
 d-modinit:
-	$(D_HEAD) make modinit $(D_TAIL)
+	$(PROJECT_RUN) make modinit "PKG_NAME=$$PKG_NAME"
 
-.PHONY: d-test
 d-test:
-	$(D_HEAD) make test $(D_TAIL)
+	$(PROJECT_RUN) make test
 
-.PHONY: d-clean
 d-clean:
-	$(D_HEAD) make clean $(D_TAIL)
+	$(PROJECT_RUN) make clean "OUTPUT_PATH=$$OUTPUT_PATH"
 
-.PHONY: build
 build: $(BINS)
 
-$(BINS): $(OUTPUT_PATH) $(SRCS)
-	@echo -n "$@ building ..."
-	go build $(BUILD_FLGS) -o ./bin/$(@) ./cmd/$(@)
-	@echo "done"
+$(BINS):
+	go build $(BUILD_FLGS) -o "$(OUTPUT_PATH)/$@" "./cmd/$@"
 
-.PHONY: mod
 mod:
 	go mod tidy
 	go mod vendor
 
-.PHONY: modinit
 modinit:
-	go mod init $(PKG_NAME)
+	go mod init "$$PKG_NAME"
 
-.PHONY: test
 test:
 	go test -v -count=1 -timeout 30s ./...
 
-.PHONY: clean
 clean:
 	go clean
-	rm -rf $(OUTPUT_PATH)/*
-
-$(OUTPUT_PATH):
-	mkdir -p $(OUTPUT_PATH)
+	@if test -d "$$OUTPUT_PATH"; then \
+	    output=$$(cd -- "$$OUTPUT_PATH" && pwd -P) && root=$$(pwd -P) || exit 1; \
+	    case "$$output" in "$$root"/*) rm -rf -- "$$output"/* ;; \
+	        *) echo 'OUTPUT_PATH must be a subdirectory of the project' >&2; exit 2 ;; esac; \
+	fi

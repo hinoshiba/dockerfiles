@@ -97,6 +97,13 @@ COPY --from=go_builder /usr/local/go /usr/local/go
 
 ADD ./dotfiles /etc/dotfiles
 ADD ./templates /usr/local/src/templates
+ARG GO_VERSION
+ARG RUST_VERSION
+RUN cd /usr/local/src/templates && test -s common.mk && mkdir -p rust node && \
+    printf '%s\n' "${GO_VERSION}" > go/version && \
+    printf '%s\n' "${RUST_VERSION}" > rust/version && \
+    printf '%s\n' "${NODE_VERSION}" > node/version && \
+    printf '%s\n' "${PYTHON_VERSION}" > python/version
 ADD ./exec_user.sh /usr/local/bin/exec_user.sh
 ADD ./scripts/clone.sh /usr/local/bin/clone.sh
 ADD ./scripts/work.sh /usr/local/bin/work
