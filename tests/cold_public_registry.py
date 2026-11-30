@@ -33,6 +33,11 @@ class PublicImage:
                 raise ValueError('Invalid public index size or digest header')
         index = json.loads(data)
         desc = dict(digest=digest, size=len(data), mediaType=index['mediaType'])
+        if 'manifests' not in index:
+            config = self.client.json('blobs', index['config'])
+            if config.get('os') != 'linux' or config.get('architecture') != 'arm64':
+                raise ValueError('Public single-manifest image is not Linux arm64')
+            return dict(reference=self.reference, index=desc, manifest=desc, config=index['config'], layers=index['layers'])
         arm64 = [d for d in index['manifests'] if d.get('platform', {}).get('os') == 'linux'
                  and d['platform'].get('architecture') == 'arm64']
         if len(arm64) != 1:

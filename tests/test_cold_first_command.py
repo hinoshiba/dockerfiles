@@ -120,3 +120,13 @@ class PublicSourceTests(unittest.TestCase):
             self.assertEqual(output.getvalue(), b'body')
         self.assertEqual(remote.copy.call_count, 2)
         self.assertEqual(remote.copy.call_args.args[1], descriptor)
+
+
+class BandwidthTests(unittest.TestCase):
+    def test_parallel_transfers_reserve_time_on_one_shared_link(self):
+        link = benchmark.PublisherLink(8)
+        with patch.object(benchmark.time, 'monotonic', side_effect=[10, 10, 13]), \
+                patch.object(benchmark.time, 'sleep') as sleep:
+            for _ in range(3):
+                link.wait(1_000_000)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [1.0, 2.0, 1.0])

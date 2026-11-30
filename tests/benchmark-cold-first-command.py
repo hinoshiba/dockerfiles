@@ -8,6 +8,7 @@ import fcntl
 import hashlib
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import platform
@@ -56,11 +57,47 @@ def repository(image):
     return image['index']['digest'][7:] + '/' + name
 
 
+class PublisherLink:
+    """Reserve transmission time across all downloads sharing this application link."""
+    def __init__(self, mbps):
+        self.bytes_per_second = mbps * 1_000_000 / 8
+        self.next_send = 0
+        self.lock = threading.Lock()
+
+    def wait(self, size):
+        with self.lock:
+            now = time.monotonic()
+            self.next_send = max(now, self.next_send) + size / self.bytes_per_second
+            delay = self.next_send - now
+        time.sleep(delay)
+
+
+class LimitedWriter:
+    def __init__(self, link, output):
+        self.link = link
+        self.output = output
+        self.sent = 0
+
+    def write(self, data):
+        self.link.wait(len(data))
+        count = self.output.write(data)
+        self.sent += count
+        return count
+
+
 class TimedRegistry(oci.SourceRegistry):
     def send_body(self, handler, desc, source):
+        if not self.link or handler.path == '/kernel' or handler.path.startswith(self.init_prefix):
+            if isinstance(source, Path):
+                return super().send_body(handler, desc, source)
+            return source.write(handler.wfile, desc)
+        output = LimitedWriter(self.link, handler.wfile)
         if isinstance(source, Path):
-            return super().send_body(handler, desc, source)
-        return source.write(handler.wfile, desc)
+            with source.open('rb') as file:
+                shutil.copyfileobj(file, output, length=256 * 1024)
+        else:
+            source.write(output, desc)
+        return output.sent
 
     def record(self, method, digest, size, started):
         with self.lock:
@@ -68,8 +105,10 @@ class TimedRegistry(oci.SourceRegistry):
 
 
 @contextlib.contextmanager
-def source_registry(images, paths, kernel, prepared_only, public):
+def source_registry(images, paths, kernel, prepared_only, public, init_ref, mbps):
     with TimedRegistry({}, None) as server:
+        server.link = PublisherLink(mbps) if mbps else None
+        server.init_prefix = '/v2/' + repository(images[init_ref]) + '/'
         for ref, image in images.items():
             if ref in public:
                 public[ref].register(server, image, repository(image), ref in prepared_only)
@@ -77,8 +116,8 @@ def source_registry(images, paths, kernel, prepared_only, public):
             # Omit canonical layers when this source is used only for prepared
             # delivery. A successful VM then cannot have used a silent OCI fallback.
             supplied = dict(image, layers=[]) if ref in prepared_only else image
-            # Validate each condition's source in advance. This also gives all
-            # conditions the same deliberately warm publisher-side file cache.
+            # Read and verify every participating local publisher before timing.
+            # The host controls which of those pages remain cached.
             oci.verify_blobs(paths[ref], [supplied])
             repo = repository(image)
             server.add_image(supplied, paths[ref], repo, tag='verified')
@@ -106,6 +145,11 @@ def hash_file(path):
         for block in iter(lambda: f.read(2**20), b''):
             digest.update(block)
     return 'sha256:' + digest.hexdigest()
+
+
+def launcher_sources(checkout):
+    files = [checkout / 'Makefile', *sorted((checkout / 'scripts').glob('*.py'))]
+    return {str(path.relative_to(checkout)): hash_file(path) for path in files}
 
 
 def remote(server, image):
@@ -390,6 +434,8 @@ def main():
     p.add_argument('--min-free-gib', type=int, default=12)
     modes = ('latest', 'on-demand', 'on-demand-latest', 'cached')
     p.add_argument('--mode', choices=modes, default='on-demand')
+    p.add_argument('--publisher-mbps', type=float, default=0,
+                   help='aggregate decimal Mbit/s limit for application response bodies, zero means unlimited')
     p.add_argument('--public', action='append', default=[], metavar='LABEL',
                    help='stream immutable application objects from public Docker Hub over anonymous HTTPS')
     p.add_argument('--prepared', action='append', default=[], metavar='LABEL',
@@ -403,6 +449,8 @@ def main():
     opts = p.parse_args()
     if platform.system() != 'Darwin' or platform.machine() != 'arm64':
         p.error('this benchmark requires a native Apple silicon login')
+    if not math.isfinite(opts.publisher_mbps) or opts.publisher_mbps < 0:
+        p.error('--publisher-mbps must be finite and nonnegative')
     if (opts.samples <= 0 or opts.min_free_gib <= 0 or bool(opts.inventory) != bool(opts.inventory_blobs)
             or any(c[1] not in ('workbench', 'codex', 'claude') for c in opts.case)):
         p.error('expected positive limits, workbench/codex/claude targets and both inventory options together')
@@ -445,13 +493,17 @@ def main():
     stock_refs = {ref for label, _, ref in opts.case if label not in opts.prepared}
     if any('artifact' not in images[ref] for ref in prepared_refs):
         p.error('every --prepared case needs an artifact inventory')
-    with reserve_login(), source_registry(images, paths, kernel, prepared_refs - stock_refs, public) as (server, kernel_desc):
+    with reserve_login(), source_registry(images, paths, kernel, prepared_refs - stock_refs, public,
+                                          opts.vminit, opts.publisher_mbps) as (server, kernel_desc):
         report = dict(httpReceiptColumns=['method', 'sha256', 'responseBodyBytes', 'startSeconds', 'endSeconds'],
-                      metricsOrigin='immediately before container system start', macOS=platform.mac_ver()[0],
+                      publisherMbpsLimit=opts.publisher_mbps, metricsOrigin='immediately before container system start', macOS=platform.mac_ver()[0],
                       arch=platform.machine(), chip=run(['/usr/sbin/sysctl', '-n', 'machdep.cpu.brand_string']).strip(),
                       ramBytes=int(run(['/usr/sbin/sysctl', '-n', 'hw.memsize'])),
                       appleCLI=run(['container', '--version']).strip(),
-                      checkout=run(['git', 'rev-parse', 'HEAD'], checkout=opts.checkout).strip(), mode=opts.mode,
+                      checkout=run(['git', 'rev-parse', 'HEAD'], checkout=opts.checkout).strip(),
+                      launcherSources=launcher_sources(opts.checkout), mode=opts.mode,
+                      benchmarkSources={name: hash_file(Path(__file__).with_name(name)) for name in
+                                        ('benchmark-cold-first-command.py', 'benchmark-cold-oci.py', 'cold_public_registry.py')},
                       verifyBoth=opts.verify_both, vminit=opts.vminit, kernelFilename=kernel.name,
                       skills=opts.skills, kernel=kernel_desc, images=images, trials=[])
         for i in range(opts.samples):
@@ -459,7 +511,11 @@ def main():
                 if case[2] in public:
                     # Charge each run for obtaining its own anonymous bearer.
                     public[case[2]].client.token = None
+                if launcher_sources(opts.checkout) != report['launcherSources']:
+                    raise RuntimeError('Launcher sources changed between samples')
                 result = trial(case, images, kernel, server, kernel_desc, opts)
+                if launcher_sources(opts.checkout) != report['launcherSources']:
+                    raise RuntimeError('Launcher sources changed during a sample')
                 report['trials'].append(dict(sample=i + 1, privateServiceStopped=True, privateStoreRemoved=True, **result))
                 with tempfile.NamedTemporaryFile(dir=opts.output.parent, mode='w', delete=False) as output:
                     json.dump(report, output, indent=2)
