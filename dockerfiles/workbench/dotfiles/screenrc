@@ -35,5 +35,5 @@ encoding utf8 utf8
 term xterm-256color
 bindkey -k kB focus up
 
-source .screen_layout
+source "$HOME/.screen_layout"
 layout save default

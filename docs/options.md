@@ -98,3 +98,9 @@ python3 tests/apple_prepared_root_smoke.py \
   --ai hinoshiba/claude-codex:"$release" \
   --docker-socket /var/run/docker.sock
 ```
+
+### Workbench で GNU Screen を使う
+
+`make target=workbench cmd='screen -S work'` で対話端末に Screen を起動します。初回は workbench のシェルを起動し、端末を接続してから指定コマンドを一度実行します。標準のレイアウトは Vim 一窓と Bash 二窓です。ホストに `~/.screen_layout` があれば、その設定を使います。
+
+`Ctrl-T` に続けて `d` を押すと切断できます。`make attach target=workbench cmd='screen -r work'` で同じセッションに戻れます。Screen の全ウィンドウを閉じた後も、workbench には `make attach target=workbench` で接続できます。コンテナのメインプロセスを指定して起動する用途には `make start target=workbench cmd=...` を使います。

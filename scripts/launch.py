@@ -512,7 +512,7 @@ class Launcher:
                         process.kill()
                         process.wait()
 
-    def start(self, testing=False, native_socket=None):
+    def start(self, testing=False, native_socket=None, *, command_on_attach=False):
         if not testing and not self.o.ai:
             state = self.runtime.container_state(self.o.name)
             if state:
@@ -524,7 +524,7 @@ class Launcher:
                 return
         with contextlib.ExitStack() as resources:
             prepared = self.prepared_root(resources)
-            self.launch_guest(testing, native_socket, prepared)
+            self.launch_guest(testing, native_socket, prepared, command_on_attach)
 
     def prepared_root(self, resources):
         mode = getattr(self.o, 'apple_rootfs', 'n')
@@ -565,7 +565,7 @@ class Launcher:
                   file=sys.stderr)
             return None
 
-    def launch_guest(self, testing, native_socket, prepared):
+    def launch_guest(self, testing, native_socket, prepared, command_on_attach):
         if not testing and not prepared:
             if self.o.localimg:
                 self.build()
@@ -635,6 +635,10 @@ class Launcher:
                     entrypoint = self.runtime.inspect_image_entrypoint(image)
                     args.extend(['--entrypoint', '/bin/bash'])
                     command = ['-lc', 'set -euo pipefail; build_file="$1"; shift; bash "$build_file"; exec "$@"', '--', build_file] + entrypoint + command
+            elif command_on_attach:
+                # A detached workbench owns a shell. Screen and other interactive
+                # commands belong to the caller's terminal and must run once.
+                command = []
             else:
                 command = self.command()
             if prepared:
@@ -718,7 +722,7 @@ class Launcher:
         elif self.o.docker_backend != 'docker' and os.environ.get('DF_NATIVE_IMAGES') and action in ('start', 'test'):
             raise ValueError('Use make native-workbench for a foreground native session')
         elif action == 'all':
-            self.start()
+            self.start(command_on_attach=self.o.target == 'workbench' and not self.o.daemon)
             if not self.o.daemon and not self.o.ai:
                 self.attach()
         elif action == 'test':
