@@ -3,6 +3,7 @@ import contextlib
 import ctypes
 import fcntl
 import gzip
+from http.client import HTTPException
 import hashlib
 import io
 import json
@@ -11,10 +12,12 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import struct
 import tarfile
 import tempfile
 import uuid
 import zlib
+from typing import NamedTuple
 from urllib.error import HTTPError, URLError
 
 from apple_rootfs_gzip import open_rootfs_gzip
@@ -38,6 +41,8 @@ def descriptor(data, media_type):
 
 
 def ref(entry):
+    if not isinstance(entry, dict) or not {'mediaType', 'digest', 'size'} <= entry.keys():
+        raise ValueError('Incomplete OCI descriptor')
     return {k: entry[k] for k in ('mediaType', 'digest', 'size')}
 
 
@@ -100,7 +105,9 @@ class Delivery:
         saved = reference_path(cache, image)
         try:
             delivery = cls.resolve(image)
-        except URLError as error:
+        except (TypeError, KeyError, AttributeError, IndexError) as error:
+            raise ValueError('Malformed OCI root filesystem release') from error
+        except (URLError, TimeoutError, HTTPException) as error:
             if isinstance(error, HTTPError) and error.code < 500:
                 raise
             if not saved.is_file():
@@ -190,9 +197,18 @@ class Delivery:
                 or st.st_size != self.logical_size):
             raise ValueError('Invalid prepared root filesystem file')
         with snapshot.open('rb') as f:
-            f.seek(1024 + 56)
-            if f.read(2) != b'\x53\xef':
-                raise ValueError('Prepared filesystem is not EXT4')
+            f.seek(1024)
+            superblock = f.read(512)
+        if len(superblock) != 512 or superblock[56:58] != b'\x53\xef':
+            raise ValueError('Prepared filesystem has no EXT4 superblock')
+        inode_count, block_count = struct.unpack_from('<II', superblock, 0)
+        block_shift = struct.unpack_from('<I', superblock, 24)[0]
+        features = struct.unpack_from('<I', superblock, 96)[0]
+        if features & 0x80:  # EXT4_FEATURE_INCOMPAT_64BIT
+            block_count |= struct.unpack_from('<I', superblock, 336)[0] << 32
+        if (not inode_count or not features & 0x40 or block_shift > 6
+                or block_count * (1024 << block_shift) != self.logical_size):
+            raise ValueError('Prepared EXT4 geometry does not match its descriptor')
 
     def shim(self, runtime, cache):
         # The volume supplies every executable. OCI metadata still controls the
@@ -239,6 +255,13 @@ class Delivery:
                         tar.addfile(member, io.BytesIO(data))
                 runtime.call(['image', 'load', '--input', str(path)], capture=True)
             return tag
+
+
+class PreparedGuest(NamedTuple):
+    image: str
+    volume: str
+    delivery: Delivery
+    domain: str
 
 
 def tar_header(stream):
@@ -347,7 +370,7 @@ def cache_lock(cache, exclusive=False):
         yield
 
 
-def reclaim(cache, repository=None):
+def reclaim(cache, repository=None, *, all_images=False):
     if not cache.is_dir():
         return
     # At this point every in-flight consumer holds an independent volume clone.
@@ -358,7 +381,7 @@ def reclaim(cache, repository=None):
             if not re.fullmatch(r'[0-9a-f]{64}', item.name):
                 continue
             record = json.loads(item.read_bytes())
-            if repository and image_repository(record['image']) == image_repository(repository):
+            if all_images or (repository and image_repository(record['image']) == image_repository(repository)):
                 item.unlink()
             else:
                 referenced.add(digest(record['layer']['digest'])[7:])
