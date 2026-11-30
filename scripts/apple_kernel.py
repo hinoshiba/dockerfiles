@@ -155,7 +155,6 @@ def prefetch_init(runtime, root, reference):
                 process.wait()
 
 
-
 def prepare(runtime, available, app_root):
     # Apple's default Application Support path is based on the login user's
     # home. An explicit --app-root is needed for isolated/custom stores.

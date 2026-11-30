@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
@@ -81,10 +83,14 @@ class AppleKernelTests(unittest.TestCase):
         concurrent.running = True
         self.assertFalse(kernel.prepare(concurrent, True, self.root))
         self.assertFalse(hasattr(concurrent, 'new_apple_init'))
-        custom = AppleService(self.home / 'custom-init')
-        custom.init_image = 'example.test/custom:1'
-        self.assertTrue(kernel.prepare(custom, False, custom.root))
-        self.assertFalse(hasattr(custom, 'new_apple_init'))
+        for number, value in enumerate((None, '', 'example.test/custom:1',
+                                       'ghcr.io/apple/containerization/vminit:latest',
+                                       'ghcr.io.evil.test/apple/containerization/vminit:0.33.3')):
+            with self.subTest(init=value):
+                custom = AppleService(self.home / f'custom-init-{number}')
+                custom.init_image = value
+                self.assertTrue(kernel.prepare(custom, False, custom.root))
+                self.assertFalse(hasattr(custom, 'new_apple_init'))
 
     def test_prefetch_pulls_during_download_and_preserves_native_retry(self):
         runtime = Mock(binary='/trusted/container')
@@ -125,6 +131,39 @@ class AppleKernelTests(unittest.TestCase):
                     raise ValueError('bad disk digest')
             child.terminate.assert_called_once_with()
             child.wait.assert_called_once_with(timeout=5)
+
+    def test_slow_native_init_cannot_hold_the_guest_or_leave_a_child(self):
+        runtime = Mock(binary='/trusted/container')
+        runtime.call.return_value = subprocess.CompletedProcess([], 1, '', f'image not found: {self.service.init_image}')
+        with patch.object(kernel, 'active_root', return_value=self.root), patch('subprocess.Popen') as spawn:
+            child = spawn.return_value
+            child.poll.return_value = None
+            child.wait.side_effect = [subprocess.TimeoutExpired('image pull', 15),
+                                      subprocess.TimeoutExpired('image pull', 5), -9]
+            with kernel.prefetch_init(runtime, self.root, self.service.init_image):
+                pass
+            child.terminate.assert_called_once_with()
+            child.kill.assert_called_once_with()
+            self.assertEqual([call.kwargs for call in child.wait.call_args_list],
+                             [{'timeout': 15}, {'timeout': 5}, {}])
+
+    def test_interrupt_reaps_a_real_fixture_pull_process(self):
+        pid_file = self.home / 'pid'
+        executable = self.home / 'container'
+        executable.write_text('#!/bin/sh\necho "$$" > "$INIT_TEST_PID.tmp"\nmv "$INIT_TEST_PID.tmp" "$INIT_TEST_PID"\nexec sleep 30\n')
+        executable.chmod(0o700)
+        runtime = Mock(binary=str(executable))
+        runtime.call.return_value = subprocess.CompletedProcess([], 1, '', f'image not found: {self.service.init_image}')
+        with patch.object(kernel, 'active_root', return_value=self.root), patch.dict(os.environ, INIT_TEST_PID=str(pid_file)):
+            with self.assertRaises(KeyboardInterrupt):
+                with kernel.prefetch_init(runtime, self.root, self.service.init_image):
+                    deadline = time.monotonic() + 3
+                    while not pid_file.exists() and time.monotonic() < deadline:
+                        time.sleep(0.01)
+                    pid = int(pid_file.read_text())
+                    raise KeyboardInterrupt
+            with self.assertRaises(ProcessLookupError):
+                os.kill(pid, 0)
 
     def test_preexisting_stopped_store_is_never_modified_even_if_kernel_is_custom(self):
         kernels = self.root / 'kernels'
@@ -181,14 +220,18 @@ class AppleKernelTests(unittest.TestCase):
             self.assertTrue(release.wait(5))
             path.touch()
         self.download.side_effect = slow
+        first_runtime = SimpleNamespace(call=self.service.call)
+        second_runtime = SimpleNamespace(call=self.service.call)
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-            first = pool.submit(self.prepare)
+            first = pool.submit(kernel.prepare, first_runtime, False, self.root)
             self.assertTrue(entered.wait(3))
-            second = pool.submit(self.prepare)
+            second = pool.submit(kernel.prepare, second_runtime, True, self.root)
             release.set()
             self.assertTrue(first.result(timeout=5))
             second.result(timeout=5)
         self.download.assert_called_once()
+        self.assertEqual(first_runtime.new_apple_init, (self.root.resolve(), self.service.init_image))
+        self.assertFalse(hasattr(second_runtime, 'new_apple_init'))
 
     def test_only_prepared_public_native_composites_opt_in(self):
         for target, creator, mode, local, platform, expected in (

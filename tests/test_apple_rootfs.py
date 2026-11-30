@@ -85,6 +85,21 @@ class SparseFilesystemTests(unittest.TestCase):
                     rootfs.unpack_snapshot(source, target, 65536, 4)
                 self.assertFalse(target.exists())
 
+    def test_existing_user_template_skips_the_native_download_callback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            layer = rootfs.descriptor(b'archive', rootfs.LAYER)
+            snapshot = cache / 'images' / layer['digest'][7:] / 'snapshot'
+            snapshot.parent.mkdir(parents=True)
+            snapshot.touch()
+            delivery = rootfs.Delivery(Mock(), layer, 65536, 4, {})
+            start_init = Mock()
+            with patch.object(delivery, 'check_snapshot') as validate:
+                self.assertEqual(delivery.template(cache, on_download=start_init), snapshot)
+            validate.assert_called_once_with(snapshot)
+            start_init.assert_not_called()
+            delivery.registry.stream.assert_not_called()
+
     def test_invalid_or_truncated_compressed_bytes_never_publish_a_template(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
