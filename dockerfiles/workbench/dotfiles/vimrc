@@ -61,7 +61,9 @@ if has('syntax')
 	augroup END
 	call ZenkakuSpace()
 endif
-if !empty($STY)
+if !empty($STY) && &term =~# '^screen\%($\|[-.]\)'
+	" Screen forwards Vim's xterm DCS probe as printable text into split panes.
+	set t_u7=
 	" Screen accepts window titles between ESC k and ESC backslash.
 	let &t_ts = "\<Esc>k"
 	let &t_fs = "\<Esc>\\"
