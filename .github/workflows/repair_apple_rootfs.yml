@@ -1,0 +1,48 @@
+name: Repair published Apple root volumes
+on:
+  workflow_dispatch:
+    inputs:
+      release_week:
+        description: Original Bake week tag (UTC YYYYWW)
+        type: string
+        required: true
+      workbench_digest:
+        description: Immutable Workbench index digest from the original successful Bake
+        type: string
+        required: true
+      ai_digest:
+        description: Original claude-codex index digest (leave empty for Workbench only)
+        type: string
+        required: false
+permissions:
+  contents: read
+jobs:
+  repair:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: publish-composites
+      queue: max
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select the original release tags and indexes
+        env:
+          WEEK: ${{ inputs.release_week }}
+          WORKBENCH_DIGEST: ${{ inputs.workbench_digest }}
+          AI_DIGEST: ${{ inputs.ai_digest }}
+        run: |
+          python3 scripts/repair_apple_rootfs.py --plan "$RUNNER_TEMP/apple-repair.json" \
+            --week "$WEEK" --workbench-digest "$WORKBENCH_DIGEST" --ai-digest "$AI_DIGEST"
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+      - name: Verify every selected tag and publish its root volume
+        uses: ./.github/actions/publish-apple-rootfs
+        with:
+          plan: ${{ runner.temp }}/apple-repair.json
+          workbench-digest: ${{ inputs.workbench_digest }}
+          ai-digest: ${{ inputs.ai_digest }}
+          repair-preflight: 'true'
