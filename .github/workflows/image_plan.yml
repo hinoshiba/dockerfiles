@@ -25,4 +25,4 @@ jobs:
         name: Select images affected by this change
         env:
           BASE: ${{ inputs.base }}
-        run: python3 scripts/image_build.py --plan --publish-groups --base "$BASE" >> "$GITHUB_OUTPUT"
+        run: python3 scripts/plan_image_changes.py --base "$BASE" >> "$GITHUB_OUTPUT"
