@@ -64,6 +64,9 @@ cargo --version
             for target in ('codex', 'claude'):
                 verify = guard + 'test ! -s masked; test ! -S /var/run/docker.sock; test ! -e "$HOME/.ssh/config"; '
                 verify += 'echo private > "$HOME/.codex/fixture"; ' + ('codex --version' if target == 'codex' else 'rustc --version')
+                if target == 'claude':
+                    (home / '.ai-ignore').write_text('masked\n/etc/hosts\n')
+                    verify = verify.replace('getent hosts "$(hostname)"', 'test ! -s /etc/hosts')
                 make('test', ai, target, 'docker_socket=n', 'ssh_files=n', 'ai_build=n', 'AI_TOOLS=on-demand',
                      'SKILLS_BOOTSTRAP=0', 'ECC_BOOTSTRAP=0', target.upper() + '_CMD=' + shlex.join(['bash', '-ec', verify]))
             assert (project / 'masked').read_text() == 'hidden'

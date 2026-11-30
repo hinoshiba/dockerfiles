@@ -12,6 +12,7 @@ from urllib.error import HTTPError, URLError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import apple_rootfs as rootfs
+import apple_guest_network as network
 from oci_registry import Registry
 
 
@@ -102,16 +103,30 @@ class SparseFilesystemTests(unittest.TestCase):
                     self.assertFalse(list(base.rglob('snapshot')))
                     self.assertFalse(list(base.rglob('partial-*')))
 
+    def test_only_explicit_readonly_virtiofs_masks_override_network_files(self):
+        host = Path('/etc/hosts')
+        delivery = rootfs.Delivery(None, {}, 0, 0, {'config': {'Entrypoint': ['/init']}})
+        self.assertEqual(delivery.guest_command([], ['run'], '', {host: host})[3], str(host))
+        self.assertEqual(delivery.guest_command([], ['run'], '', {})[3], '')
+        line = '102 48 0:77 /file /etc/hosts ro,relatime - virtiofs files rw\n'
+        with patch('builtins.open', return_value=io.StringIO(line)):
+            self.assertEqual(network.masked_network_files('/etc/hosts'), {'hosts'})
+        for bad in ('', line.replace('ro,relatime', 'rw,relatime'), line.replace('virtiofs', 'ext4')):
+            with self.subTest(mount=bad), patch('builtins.open', return_value=io.StringIO(bad)):
+                with self.assertRaises(RuntimeError):
+                    network.masked_network_files('/etc/hosts')
+        self.assertFalse(network.masked_network_files(''))
+
     def test_process_arguments_and_dns_domain_are_preserved(self):
         delivery = rootfs.Delivery(None, {}, 0, 0, {'config': {'Entrypoint': ['/init', '--flag'], 'Cmd': ['default']}})
         runtime = Mock()
         runtime.call.return_value.stdout = '{"dns":{"domain":"dev.example"}}'
         self.assertEqual(delivery.network_domain(runtime), 'dev.example')
         args = []
-        self.assertEqual(delivery.guest_command(args, [], 'x')[2:], ['x', '/init', '--flag', 'default'])
+        self.assertEqual(delivery.guest_command(args, [], 'x')[2:], ['x', '', '/init', '--flag', 'default'])
         self.assertEqual(args, ['--entrypoint', '/usr/local/bin/python3'])
         args = ['--entrypoint', '/bin/bash']
-        self.assertEqual(delivery.guest_command(args, ['-c', 'x'], '')[2:], ['', '/bin/bash', '-c', 'x'])
+        self.assertEqual(delivery.guest_command(args, ['-c', 'x'], '')[2:], ['', '', '/bin/bash', '-c', 'x'])
         runtime.call.return_value.stdout = '{"dns":{"domain":"invalid domain"}}'
         with self.assertRaises(ValueError):
             delivery.network_domain(runtime)
