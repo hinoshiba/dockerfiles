@@ -20,7 +20,6 @@ import tempfile
 import time
 
 from container_runtime import DOCKER_SERVER_VERSION, Runtime
-from apple_rootfs import Delivery, cache_lock, cache_path, guest_volume, reap, reclaim
 from image_build import build_args as image_build_args, build_layout
 
 
@@ -534,6 +533,7 @@ class Launcher:
         if (mode == 'n' or self.runtime.engine != 'apple' or self.o.localimg
                 or self.o.image_target not in ('workbench', 'claude-codex')):
             return None
+        from apple_rootfs import Delivery, cache_lock, cache_path, guest_volume, reclaim
         if mode == 'auto' and self.runtime.image_exists(self.o.image):
             return None
         try:
@@ -552,6 +552,7 @@ class Launcher:
                 domain = delivery.network_domain(self.runtime)
                 shim = delivery.shim(self.runtime, cache)
                 volume = resources.enter_context(guest_volume(self.runtime, cache, delivery))
+                delivery.remember(self.o.image, cache)
             reclaim(cache)
             return shim, volume, delivery, domain
         except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
@@ -654,6 +655,9 @@ class Launcher:
             raise SystemExit(128 + signum)
 
         previous = signal.signal(signal.SIGTERM, terminate)
+        if getattr(self.o, 'apple_rootfs', 'n') != 'n':
+            import apple_rootfs  # Load trusted repository code before constraining the import path.
+
         # All repository modules are loaded. Late stdlib imports while the guest
         # is running must only consult the host's Python installation.
         original_binary = self.runtime.binary
@@ -721,9 +725,11 @@ class Launcher:
             if self.runtime.container_state(self.o.name):
                 self.runtime.remove(self.o.name)
             if self.runtime.engine == 'apple':
+                from apple_rootfs import cache_path, reap
                 reap(self.runtime, cache_path(self.o.home))
         elif action == 'clean':
             if self.runtime.engine == 'apple':
+                from apple_rootfs import cache_path, reap, reclaim
                 cache = cache_path(self.o.home)
                 reap(self.runtime, cache)
                 reclaim(cache, self.o.image)

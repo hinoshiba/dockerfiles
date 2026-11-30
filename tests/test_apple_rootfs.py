@@ -120,9 +120,9 @@ class RegistryTests(unittest.TestCase):
         selected = dict(original, platform={'architecture': 'arm64', 'os': 'linux'})
         with patch.object(Registry, 'tagged_index', return_value={'manifests': [selected]}):
             self.assertIsNone(rootfs.Delivery.resolve('example/workbench:latest'))
-        with patch.object(Registry, 'tagged_index', return_value={'manifests': [selected, candidate]}):
+        with patch.object(Registry, 'tagged_index', return_value={'schemaVersion': 2, 'mediaType': rootfs.INDEX, 'manifests': [selected, candidate]}):
             with patch.object(Registry, 'json', return_value={'mediaType': rootfs.MANIFEST, 'schemaVersion': 2,
-                              'artifactType': rootfs.TYPE, 'subject': candidate, 'layers': [{}]}):
+                              'artifactType': rootfs.TYPE, 'subject': candidate, 'config': rootfs.descriptor(b'{}', 'application/vnd.oci.empty.v1+json'), 'layers': [{}]}):
                 with self.assertRaises(ValueError):
                     rootfs.Delivery.resolve('example/workbench:latest')
 

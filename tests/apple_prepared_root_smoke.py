@@ -80,8 +80,10 @@ cargo --version
                 config = json.loads(apple('inspect', name))[0]['configuration']
                 roots = [m for m in config['mounts'] if m['destination'] == '/']
                 assert len(roots) == 1
-                volume = roots[0]['source']
+                backing_file = Path(roots[0]['source'])
+                volume = backing_file.parent.name
                 actual = json.loads(apple('volume', 'inspect', volume))[0]['configuration']
+                assert Path(actual['source']) == backing_file
                 assert actual['labels']['io.hinoshiba.apple-rootfs.volume'] == volume
                 volumes.append(volume)
                 assert 'dockerfiles-rootfs-shim' in str(config['image'])

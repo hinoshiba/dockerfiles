@@ -46,6 +46,10 @@ def arm64(entry):
     return platform.get('os') == 'linux' and platform.get('architecture') == 'arm64'
 
 
+def reference_path(cache, image):
+    return cache / 'references' / hashlib.sha256(image.encode()).hexdigest()
+
+
 class Delivery:
     def __init__(self, registry, layer, logical_size, allocated_size, config):
         self.registry = registry
@@ -61,6 +65,8 @@ class Delivery:
         candidates = [d for d in index.get('manifests', []) if d.get('artifactType') == TYPE]
         if not candidates:
             return None
+        if index.get('schemaVersion') != 2 or index.get('mediaType') != INDEX:
+            raise ValueError('Invalid canonical OCI index')
         variants = [d for d in index['manifests'] if arm64(d)]
         if len(variants) != 1:
             raise ValueError('Expected one canonical arm64 manifest')
@@ -69,7 +75,9 @@ class Delivery:
         if len(matches) != 1:
             raise ValueError('Apple root filesystem is ambiguous or references a different release')
         artifact = registry.json('manifests', matches[0])
-        if (artifact.get('schemaVersion') != 2 or artifact.get('mediaType') != MANIFEST or artifact.get('artifactType') != TYPE
+        if (matches[0].get('mediaType') != MANIFEST or canonical.get('mediaType') != MANIFEST
+                or ref(artifact.get('config', {})) != descriptor(b'{}', 'application/vnd.oci.empty.v1+json')
+                or artifact.get('schemaVersion') != 2 or artifact.get('mediaType') != MANIFEST or artifact.get('artifactType') != TYPE
                 or ref(artifact['subject']) != ref(canonical) or len(artifact.get('layers', [])) != 1):
             raise ValueError('Invalid Apple root filesystem artifact')
         layer = artifact['layers'][0]
@@ -89,8 +97,7 @@ class Delivery:
     @classmethod
     def for_image(cls, image, cache):
         # Match normal pull's offline behavior for a previously verified tag.
-        key = hashlib.sha256(image.encode()).hexdigest()
-        saved = cache / 'references' / key
+        saved = reference_path(cache, image)
         try:
             delivery = cls.resolve(image)
         except URLError as error:
@@ -107,13 +114,18 @@ class Delivery:
         if delivery is None:
             saved.unlink(missing_ok=True)
             return None
+        return delivery
+
+    def remember(self, image, cache):
+        # Keep the previous offline reference if replacing it fails to download,
+        # decode, verify, or clone. Publish only a completely usable template.
+        saved = reference_path(cache, image)
         saved.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
-        record = dict(image=image, layer=delivery.layer, logical=delivery.logical_size, allocated=delivery.allocated_size,
-                      config=delivery.config)
+        record = dict(image=image, layer=self.layer, logical=self.logical_size, allocated=self.allocated_size,
+                      config=self.config)
         with tempfile.NamedTemporaryFile(dir=saved.parent, delete=False) as f:
             f.write(encoded(record))
         Path(f.name).replace(saved)
-        return delivery
 
     def network_domain(self, runtime):
         process = self.config.get('config', {})
