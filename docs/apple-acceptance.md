@@ -9,6 +9,7 @@
 | Make の互換性 | `make check` の launcher テストで build・pull・test・start・attach・stop、名前・タグ、root、TTY、終了コード、ポートの loopback 公開を確認。workbench の `cmd` は Bash として、Claude/Codex の `ARGS` は引用符とドル記号を保った引数として届く |
 | Apple workbench → Docker | `make check-apple` で一般ユーザーの UID と sudo、Docker サーバー疎通、`docker compose run`、`devcontainer up/exec`、内側の `make test engine=docker` を実行。スペースを含む共有パスに書いたファイルが Mac に戻る。Make 経由で作成したファイルはホストの利用者が所有する |
 | SSH・1Password | 実機テストは使い捨ての鍵と Agent で、Apple の `SSH_AUTH_SOCK` と OpenSSH の `IdentityAgent` 用の別名から署名・検証する。Docker Desktop のブリッジは別経路。実際に利用者の鍵が選ばれることは下記の対話確認で検証する |
+| SSH ファイルの共有を省いた起動 | `ssh_files=n` でゲストからホストの SSH 設定・鍵の代用ファイル・既知ホスト記録が見えず、転送した Agent で署名・検証できる。子 workbench でも同じ設定を引き継ぐ |
 | ファイル共有 | Downloads と SSH 設定への書き込みは失敗し、known_hosts の追記と work の編集は Mac に残る。Git の初期設定を一般ユーザーで読み出せる。AI 初期化は既存のキャッシュファイルの所有者を維持する |
 | AI のファイルマスク | 両エンジンの実機テストで、ファイル・ディレクトリ・別名経由のマスク、通常ファイルへの書き込み、終了後の一時ファイル削除を確認する |
 | Docker 認証設定 | `make check` でダミーの復号コマンドを使用。初回の並行起動、復号失敗後の再試行、既存設定、外部の `DOCKER_CONFIG` と JSON のモード 0600 を確認する |
@@ -30,15 +31,19 @@ Apple 側と Docker 側の両方に候補の workbench を用意した場合、�
 ```sh
 make build target=workbench engine=apple creater=localhost/acceptance tag=candidate nocache=n
 container image save --platform linux/arm64 localhost/acceptance/workbench:candidate | docker load
+make build target=claude-codex engine=apple creater=localhost/acceptance tag=candidate nocache=n
 make check-apple APPLE_WORKBENCH_IMAGE=localhost/acceptance/workbench:candidate \
+    APPLE_AI_IMAGE=localhost/acceptance/claude-codex:candidate \
     DOCKER_WORKBENCH_IMAGE=localhost/acceptance/workbench:candidate
 ```
 
-SSH Agent と Docker API の自動転送は独立しています。`ssh_agent=n docker_socket=n` を設定すると両方を省けます。既存の権限設定を変えて試すときは、新しい `cname` を使うと普段の workbench を維持できます。SSH 設定ディレクトリは従来どおり共有されるので、鍵ファイルの置き場所にも注意してください。Docker API を渡したコンテナは、その daemon が許可する別の bind mount を要求できます。`.ai-ignore` は対象のマウント上で働くため、Docker API の利用権限は別途判断します。[Docker の bind mount](https://docs.docker.com/engine/storage/bind-mounts/)
+SSH ファイル、SSH Agent、Docker API の自動共有は個別に指定できます。`ssh_files=n docker_socket=n` なら SSH Agent で署名でき、Mac の SSH 鍵ファイルと Docker ソケットの共有を省けます。Agent も不要な場合は `ssh_agent=n` を加えます。既存の権限設定を変えて試すときは、新しい `cname` を使うと普段の workbench を維持できます。
+
+`ssh_files=n` はランチャーが自動で追加する SSH 共有に適用します。SSH ディレクトリを含む親を作業ディレクトリや明示的なマウントに選ぶと、その共有経由で同じファイルを読めます。Docker API を渡したコンテナは、その daemon が許可する別の bind mount を要求できます。[Docker の bind mount](https://docs.docker.com/engine/storage/bind-mounts/)
 
 Docker バックエンドでは、作業ユーザーがグループ経由でソケットを利用する場合があります。Docker Desktop の SSH ブリッジで GID 0 が必要な場合、その補助グループはコンテナから読めるファイルにも適用されます。Docker CLI が接続する daemon と Agent ブリッジの組み合わせを確認してください。[Docker Desktop の SSH Agent 転送](https://docs.docker.com/desktop/features/networking/networking-how-tos/#ssh-agent-forwarding)
 
-プロジェクトの `.claude-build` と `.codex-build` は、既定でコンテナ内の root が起動時に実行します。初めて開く checkout では、例えば `make target=claude CLAUDE_CMD=claude ai_build=n ssh_agent=n docker_socket=n` でプロジェクトの起動フックを省き、Claude の通常の権限確認を利用できます。作業フォルダと AI の永続設定はこの指定でも読み書きできます。
+プロジェクトの `.claude-build` と `.codex-build` は、既定でコンテナ内の root が起動時に実行します。初めて開く checkout では、例えば `make target=claude CLAUDE_CMD=claude ai_build=n ssh_files=n ssh_agent=n docker_socket=n` でプロジェクトの起動フックを省き、Claude の通常の権限確認を利用できます。作業フォルダと AI の永続設定はこの指定でも読み書きできます。
 
 新規の共有キャッシュは 0700、`.claude.json` は 0600 で作ります。以前から使っている Mac では `stat -f '%Sp %N' ~/.shared_ai_cache ~/.shared_ai_cache/.claude.json` で現在のモードを確認できます。本人だけが使用する実ディレクトリ・ファイルであれば、`chmod 700 ~/.shared_ai_cache` と `chmod 600 ~/.shared_ai_cache/.claude.json` で同じ設定にできます。
 
@@ -48,10 +53,13 @@ Docker バックエンドでは、作業ユーザーがグループ経由でソ�
 
 ```sh
 # Mac から Apple workbench を一度だけ起動する
-make test target=workbench engine=apple cmd='ssh-add -T "$HOME/work/agent-check.pub"'
+make test target=workbench engine=apple ssh_files=n cmd='ssh-add -T "$HOME/work/agent-check.pub"'
 
-# 起動中の Apple workbench の中で、Docker 側の Agent も同じ公開鍵で確認する
-make test target=workbench engine=docker cmd='ssh-add -T "$HOME/work/agent-check.pub"'
+# Mac の同じ checkout から、内側の Docker を確認するための workbench に入る
+make target=workbench engine=apple ssh_files=n cname=agent-check
+
+# その workbench のシェルで、Docker 側の Agent を同じ公開鍵で確認する
+make -C "$PATH_DOCKERFILES" test target=workbench engine=docker cmd='ssh-add -T "$HOME/work/agent-check.pub"'
 ```
 
 承認、拒否、ロック後の再認証、再 attach を確認します。Docker Desktop が別の Agent を選んでいる場合、2 番目だけが失敗し得ます。Issue には対象の経路と成功・失敗だけを記載します。
@@ -79,15 +87,16 @@ python3 tests/benchmark-runtime.py "$baseline" --engine apple
 
 ## 統合後の AI 起動時間
 
-Apple silicon の同一端末で、基準 checkout `6091864` と公開イメージを組み合わせた従来の起動を、全変更を含む arm64 イメージの `AI_TOOLS=cached` と比較しました。取得済みイメージを使い、Make の呼び出しから VM 終了までを測定しています。両方で一般ユーザー、同梱 skills、実際の Claude と Codex の起動を検証しました。テスト用ホームは条件ごとに独立させています。
+Apple silicon の同一端末で、基準 checkout `6091864` と公開イメージを組み合わせた従来の起動を、候補 arm64 イメージの `AI_TOOLS=cached` と比較しました。取得済みイメージを使い、Make の呼び出しから VM 終了までを測定しています。両方で一般ユーザー、同梱 skills、実際の Claude と Codex の起動を検証しました。テスト用ホームは条件ごとに独立させています。
 
-| 条件 | 実時間 |
-| --- | ---: |
-| 従来の毎回更新（3 回の中央値） | 18.38 秒 |
-| キャッシュ作成を含む初回 | 6.83 秒 |
-| キャッシュ利用の繰り返し起動（3 回の中央値） | 1.55 秒 |
+| 条件 | PR #340（3 組） | SSH 共有の改修後（5 組） |
+| --- | ---: | ---: |
+| 従来の毎回更新（中央値） | 18.38 秒 | 23.47 秒 |
+| キャッシュ作成を含む初回（1 回） | 6.83 秒 | 8.14 秒 |
+| キャッシュ利用の繰り返し起動（中央値） | 1.55 秒 | 1.61 秒 |
+| 繰り返し起動の待ち時間削減率 | 91.6% | 93.1% |
 
-繰り返し起動の待ち時間は **91.6% 減**でした。Claude は両条件とも 2.1.332、Codex は従来の毎回更新が 0.172.0、キャッシュ利用時のイメージ同梱版が 0.169.0 でした。CLI の更新確認は明示的に選べます。運用方法は [CLI キャッシュの使い方](claude-codex/skills.md) を参照してください。
+毎回更新する条件にはネットワークでの取得時間を含みます。Claude は両条件とも 2.1.332、Codex は従来の毎回更新が 0.172.0、キャッシュ利用時のイメージ同梱版が 0.169.0 でした。CLI の更新確認は明示的に選べます。運用方法は [CLI キャッシュの使い方](claude-codex/skills.md) を参照してください。
 
 ```sh
 baseline=$(mktemp -d)
@@ -96,7 +105,13 @@ container image pull --platform linux/arm64 hinoshiba/claude-codex:202647
 make build target=claude-codex engine=apple creater=localhost/acceptance tag=candidate nocache=n
 python3 tests/benchmark-ai-tools.py --baseline-checkout "$baseline" \
     --baseline-namespace hinoshiba --baseline-tag 202647 \
-    --creater localhost/acceptance --tag candidate
+    --creater localhost/acceptance --tag candidate --samples 5
 ```
 
-統合 checkout の `make check` は 183 件が成功しました。Mac 上でソースビルドした workbench と AI イメージを使い、両エンジンの `make check-apple`、両複合イメージのツールチェーン検証、4 言語の [生成プロジェクトの実行](workbench/templates.md) も確認しました。実際の 1Password アプリの承認 UI は上記の対話確認に残ります。
+SSH ファイル共有の選択を追加した checkout の `make check` は 189 件が成功しました。Mac 上でソースビルドした workbench と AI イメージを使い、`make check-apple` と 4 言語の [生成プロジェクトの実行](workbench/templates.md) も確認しました。`ssh_files=n` では、Apple の workbench・AI と内側の Docker workbench がそれぞれ選択した Agent の鍵で署名でき、別の Agent の鍵での署名は失敗しました。ゲストの root からもホストの SSH 設定と鍵の代用ファイルが見えないことを確認しています。実際の 1Password アプリの承認 UI は上記の対話確認に残ります。
+
+## 継続して計測する CI の使用量
+
+PR のイメージビルドでは、変更が 1 イメージに限られる場合のランナー割り当てが 8 件から 2 件になりました。全 8 イメージが対象の場合は依存関係の判定用に 1 件増えます。基準コミットまでの直近 30 件の first-parent 差分に同じ判定を適用すると、イメージビルドの割り当ては合計 240 件から 120 件になります。別ワークフローの launcher テストは macOS と Ubuntu の両方で実行します。[単一イメージ変更の実行](https://github.com/hinoshiba/dockerfiles/actions/runs/46439515720)・[全イメージ変更の実行](https://github.com/hinoshiba/dockerfiles/actions/runs/46440780428)
+
+変更前後のコミットが手元にある場合、`python3 scripts/image_build.py --plan --base <変更前のSHA>` で対象イメージを確認できます。この公開リポジトリの標準 GitHub ホステッドランナーは無料です。割り当て数は実行資源の指標として記録します。[GitHub Actions の課金仕様](https://docs.github.com/en/billing/concepts/product-billing/github-actions#how-use-of-github-actions-is-measured)

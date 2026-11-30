@@ -7,6 +7,7 @@ and supported maintenance commands stay specific to the selected engine.
 
 import json
 import os
+from pathlib import PurePosixPath
 import platform
 import re
 import shutil
@@ -256,7 +257,7 @@ class Runtime:
         platform_name = self.call(['version', '--format', '{{.Server.Platform.Name}}'], capture=True).stdout.strip()
         return platform_name == 'Docker Desktop' or platform_name.startswith('Docker Desktop ')
 
-    def require_disabled_sockets(self, name: str, ssh_agent: bool, docker_socket: bool):
+    def require_disabled_integrations(self, name: str, *, ssh_agent: bool, docker_socket: bool, ssh_files: bool):
         """Named containers retain their original mounts and environment on reuse."""
         if self.engine == 'apple':
             command = ['inspect', name]
@@ -273,6 +274,20 @@ class Runtime:
             destinations = {mount['Destination'] for mount in record['Mounts']}
             native_ssh = False
         env = dict(item.split('=', 1) for item in environment if '=' in item)
+        if ssh_files:
+            # Generic images have no launcher-created home aliases and can
+            # still carry an explicitly requested project mount of their own.
+            homes = []
+            if env.get('LOCAL_HOME'):
+                homes.append(PurePosixPath(env['LOCAL_HOME']))
+            if env.get('LOCAL_WHOAMI'):
+                homes.append(PurePosixPath('/home') / env['LOCAL_WHOAMI'])
+            reserved = {home / name for home in homes for name in ('.ssh', '.host.ssh')}
+            has_ssh_mounts = any(PurePosixPath(os.path.normpath(path)).is_relative_to(directory)
+                                 for path in destinations for directory in reserved)
+            if (env.get('DOCKERFILES_SSH_FILES_DISABLED') != '1' or has_ssh_mounts
+                    or env.get('DOCKERFILES_APPLE_SSH_LINKS') or env.get('SSH_AGENT_ALIAS')):
+                raise RuntimeError('Existing container does not match ssh_files=n; use a new cname or recreate it')
         if ssh_agent:
             forwards_ssh = native_ssh or any(env.get(key) for key in (
                 'SSH_AUTH_SOCK', 'SSH_AGENT_ALIAS', 'DOCKERFILES_DOCKER_SSH_SOCK'))

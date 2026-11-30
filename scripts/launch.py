@@ -30,6 +30,8 @@ class Options:
         self.repo = Path(os.environ.get('DF_REPO') or Path(__file__).resolve().parents[1])
         self.home = Path.home()
         self.engine = os.environ.get('DF_ENGINE') or 'auto'
+        self.ssh_files_disabled = (os.environ.get('DF_SSH_FILES') == 'n'
+                                   or os.environ.get('DOCKERFILES_SSH_FILES_DISABLED') == '1')
         self.auto_install = os.environ.get('DF_AUTO_INSTALL', 'y') != 'n'
         self.work_dir = str(Path(self.work_dir or os.getcwd()).absolute())
         self.image_target = 'claude-codex' if self.target in ('claude', 'codex') else self.target
@@ -102,6 +104,8 @@ class Launcher:
         return self.o.ssh_agent == 'n' or (inherited_opt_out and not self.o.ssh_agent)
 
     def ssh(self, args):
+        if self.o.ssh_files_disabled:
+            self.env(args, 'DOCKERFILES_SSH_FILES_DISABLED', '1')
         if self.ssh_disabled():
             self.env(args, 'DOCKERFILES_SSH_AGENT_DISABLED', '1')
             return
@@ -150,10 +154,13 @@ class Launcher:
                     and not self.o.ai and not self.o.root and self.o.uid and os.getgid() != 0
                     and self.runtime.is_docker_desktop()):
                 args.extend(['--group-add', '0'])
-            self.mount(args, source)
-            self.env(args, 'SSH_AUTH_SOCK', source)
+            # A host agent can live inside ~/.ssh. Keep the forwarded socket
+            # outside the guest's SSH directory when sharing files is disabled.
+            guest_socket = '/run/dockerfiles-ssh-agent.sock' if self.o.ssh_files_disabled else source
+            self.mount(args, source, guest_socket)
+            self.env(args, 'SSH_AUTH_SOCK', guest_socket)
             self.env(args, 'DOCKERFILES_DOCKER_SSH_SOCK', source)
-        if configured and os.path.isabs(configured):
+        if not self.o.ssh_files_disabled and configured and os.path.isabs(configured):
             destination = configured
             if self.o.ai and destination.startswith(str(self.o.home) + '/'):
                 destination = '/home/' + self.o.user + destination[len(str(self.o.home)):]
@@ -242,6 +249,8 @@ class Launcher:
             self.env(args, key, value)
 
     def ssh_files(self, args, destination, writable_known_hosts=False, masked=()):
+        if self.o.ssh_files_disabled:
+            return
         source = self.o.home / '.ssh'
         if not source.is_dir() or any(parent in masked for parent in (destination, *destination.parents)):
             return
@@ -318,6 +327,16 @@ class Launcher:
             self.env(args, key, os.environ.get(key, ''))
         self.docker_socket(args)
 
+    def unshared_ssh_path(self, path):
+        if not self.o.ssh_files_disabled or not path.is_relative_to(self.o.home / '.ssh'):
+            return False
+        # An absolute ignore pattern must not recreate the names of unshared
+        # SSH files. Explicit workspaces and extra mounts still need their masks.
+        shares = [Path(self.o.work_dir)]
+        if self.o.mount:
+            shares.append(Path(os.path.abspath(self.o.mount)))
+        return not any(path.is_relative_to(share) or share.is_relative_to(path) for share in shares)
+
     def ai_mask_targets(self, ssh_home):
         ignore = self.o.home / '.ai-ignore'
         if not ignore.is_file():
@@ -333,15 +352,16 @@ class Launcher:
             relative = str(pattern.relative_to(pattern.anchor)) if pattern.is_absolute() else line
             paths = (base,) if Path(relative) == Path('.') else base.glob(relative)
             for path in paths:
-                if path.exists():
-                    matches.add(Path(os.path.normpath(path)))
+                normalized = Path(os.path.normpath(path))
+                if not self.unshared_ssh_path(normalized) and path.exists():
+                    matches.add(normalized)
         if not matches:
             return {}
         # A nested bind could expose part of a masked directory. Reject the
         # conflict before handing an order-dependent mount list to an engine.
         # Plan SSH aliases before emitting the individual Apple file mounts so
         # an ignored SSH file is never mounted at its unmasked guest path.
-        aliases = {self.o.home / '.ssh': [ssh_home]}
+        aliases = {} if self.o.ssh_files_disabled else {self.o.home / '.ssh': [ssh_home]}
         for destination, source in self.mount_sources.items():
             if matches.intersection((source, *source.parents)):
                 raise RuntimeError('Mount conflicts with .ai-ignore at ' + str(destination))
@@ -426,8 +446,9 @@ class Launcher:
     def check_reuse(self):
         ssh_disabled = self.ssh_disabled()
         docker_disabled = self.o.docker_socket == 'n' and (self.o.ai or self.o.target == 'workbench')
-        if ssh_disabled or docker_disabled:
-            self.runtime.require_disabled_sockets(self.o.name, ssh_disabled, docker_disabled)
+        if ssh_disabled or docker_disabled or self.o.ssh_files_disabled:
+            self.runtime.require_disabled_integrations(self.o.name, ssh_agent=ssh_disabled, docker_socket=docker_disabled,
+                                                       ssh_files=self.o.ssh_files_disabled)
 
     def start(self, testing=False):
         if not testing and not self.o.ai:

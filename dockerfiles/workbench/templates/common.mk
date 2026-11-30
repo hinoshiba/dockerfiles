@@ -1,6 +1,7 @@
 # Included in the generated Makefile so the project can run outside workbench.
 export PROJECT_IMAGE := $(TARGET):$(VERSION)
 export PROJECT_OPTIONS = $(value OPT)
+export PROJECT_SSH_FILES = $(value ssh_files)
 export PROJECT_LANGUAGE := $(TEMPLATE_LANGUAGE)
 COOLDOWN_DAYS ?= 14
 export COOLDOWN_DAYS
@@ -65,7 +66,11 @@ else
     if [[ -t 0 ]]; then options+=(--tty); fi
 fi
 bind "$project" /src
-if [[ -d $HOME/.ssh ]]; then bind "$HOME/.ssh" "$guest_home/.ssh" ,readonly; fi
+if [[ ${PROJECT_SSH_FILES:-} == n || ${DOCKERFILES_SSH_FILES_DISABLED:-} == 1 ]]; then
+    options+=(--env DOCKERFILES_SSH_FILES_DISABLED=1)
+elif [[ -d $HOME/.ssh ]]; then
+    bind "$HOME/.ssh" "$guest_home/.ssh" ,readonly
+fi
 if [[ -f $HOME/.gitconfig ]]; then bind "$HOME/.gitconfig" "$guest_home/.gitconfig" ,readonly; fi
 agent=${DOCKERFILES_DOCKER_SSH_SOCK:-}
 if [[ ${DOCKERFILES_SSH_AGENT_DISABLED:-} != 1 ]]; then
