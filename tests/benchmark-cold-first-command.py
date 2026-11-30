@@ -597,6 +597,8 @@ def main():
                    help='aggregate decimal Mbit/s limit for application response bodies, zero means unlimited')
     p.add_argument('--public', action='append', default=[], metavar='LABEL',
                    help='stream immutable application objects from public Docker Hub over anonymous HTTPS')
+    p.add_argument('--public-index', action='append', nargs=2, default=[], metavar=('IMAGE', 'SHA256'),
+                   help='select this immutable Docker Hub index even after the public tag moves')
     p.add_argument('--prepared', action='append', default=[], metavar='LABEL',
                    help='use the product apple_rootfs=y path for this case; inventory must include its artifact')
     p.add_argument('--case-mode', action='append', nargs=2, default=[], metavar=('LABEL', 'MODE'),
@@ -641,6 +643,9 @@ def main():
     if not opts.official_bootstrap:
         refs[opts.vminit] = None
     public_refs = {ref for label, _, ref in opts.case if label in opts.public}
+    pinned = dict(opts.public_index)
+    if len(pinned) != len(opts.public_index) or set(pinned) - public_refs:
+        p.error('each --public-index needs a distinct --public image reference')
     if public_refs & {ref for label, _, ref in opts.case if label not in opts.public}:
         p.error('one image reference must use the same source for every case in this invocation')
     public = {}
@@ -650,7 +655,7 @@ def main():
     images = {}
     for ref in refs:
         if ref in public:
-            images[ref] = public[ref].inventory()
+            images[ref] = public[ref].inventory(pinned.get(ref))
         elif ref in supplement:
             images[ref] = supplement[ref]
         else:
@@ -684,6 +689,8 @@ def main():
                                         ('benchmark-cold-first-command.py', 'benchmark-cold-oci.py', 'cold_public_registry.py')},
                       verifyBoth=opts.verify_both, vminit=opts.vminit, kernelFilename=kernel.name if kernel else None,
                       skills=opts.skills, kernel=kernel_desc, images=images, trials=[])
+        if pinned:
+            report['requestedPublicIndexes'] = pinned
         if opts.official_bootstrap:
             report['bootstrapSource'] = 'upstream-apple-cli-defaults'
         if opts.direct_product:

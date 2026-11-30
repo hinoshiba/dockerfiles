@@ -2,6 +2,7 @@
 import hashlib
 import importlib
 import json
+import re
 import sys
 from urllib.request import ProxyHandler, build_opener
 
@@ -23,18 +24,22 @@ class PublicImage:
         self.client.opener = build_opener(ProxyHandler({}), transport.SecureRedirect())
         self.reference = reference
 
-    def current_index(self):
+    def current_index(self, expected=None):
         # The direct path only needs this one digest to detect a tag change. The
         # referenced manifest, artifact and config are immutable across samples.
-        with self.client.open('manifests/' + self.client.tag) as response:
+        if expected is not None and not re.fullmatch(r'sha256:[0-9a-f]{64}', expected):
+            raise ValueError('Expected a complete public SHA-256 index digest')
+        with self.client.open('manifests/' + (expected or self.client.tag)) as response:
             data = response.read(8 * 2**20 + 1)
             digest = 'sha256:' + hashlib.sha256(data).hexdigest()
             if len(data) > 8 * 2**20 or response.headers.get('Docker-Content-Digest') != digest:
                 raise ValueError('Invalid public index size or digest header')
+        if expected is not None and digest != expected:
+            raise ValueError('Public registry did not return the requested immutable index')
         return digest, data
 
-    def inventory(self):
-        digest, data = self.current_index()
+    def inventory(self, expected=None):
+        digest, data = self.current_index(expected)
         index = json.loads(data)
         desc = dict(digest=digest, size=len(data), mediaType=index['mediaType'])
         if 'manifests' not in index:

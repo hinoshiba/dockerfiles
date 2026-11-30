@@ -158,6 +158,13 @@ class PublicSourceTests(unittest.TestCase):
                     source.current_index()
         source.client.open.assert_called_with('manifests/weekly')
         source.client.json.assert_not_called()
+        response = io.BytesIO(body)
+        response.headers = {'Docker-Content-Digest': sha}
+        source.client.open.return_value = response
+        self.assertEqual(source.current_index(sha), (sha, body))
+        source.client.open.assert_called_with('manifests/' + sha)
+        with self.assertRaisesRegex(ValueError, 'complete public'):
+            source.current_index('../manifests/latest')
 
     def test_relay_streams_digest_from_the_source_on_each_get(self):
         import io
