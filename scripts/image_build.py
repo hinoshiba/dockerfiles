@@ -21,6 +21,7 @@ IMAGES = ('workbench', 'golang', 'rust', 'python', 'node', 'research', 'cvemaker
 
 
 COMPOSITES = ('workbench', 'claude-codex')
+APPLE_PUBLISH_ACTION = '.github/actions/publish-apple-rootfs/'
 
 
 def build_layout(repo, image):
@@ -59,7 +60,7 @@ def affected(repo, image, paths):
               '.github/workflows/image_plan.yml', '.github/workflows/publish_group.yml',
               'scripts/release_images.py'}
     if image in COMPOSITES:
-        if any(path.startswith('dockerfiles/shared/') for path in paths):
+        if any(path.startswith(('dockerfiles/shared/', APPLE_PUBLISH_ACTION)) for path in paths):
             return True
         shared.update(('tests/composite-image-smoke.sh', 'dockerfiles/.dockerignore',
                        'scripts/build_apple_rootfs.py', 'scripts/publish_apple_rootfs.py'))
