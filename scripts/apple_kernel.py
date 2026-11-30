@@ -75,10 +75,11 @@ def finish(runtime, root, pending, archive):
         if not default.is_file():
             raise RuntimeError('Apple has an existing incomplete default kernel configuration')
         return
-    if any(kernels.iterdir()):
+    remaining = list(kernels.iterdir())
+    if remaining:
         # The server can be interrupted after copying the file and before
         # selecting it. Use a new name so Apple's no-force setter never overwrites it.
-        if pending.read_text() == 'component' and not expected.is_symlink() and expected.is_file():
+        if pending.read_text() == 'component' and remaining == [expected] and not expected.is_symlink() and expected.is_file():
             verify_kernel(expected)
             with tempfile.NamedTemporaryFile(dir=pending.parent, prefix='recovered-vmlinux-') as recovered:
                 shutil.copyfile(expected, recovered.name)
@@ -86,9 +87,12 @@ def finish(runtime, root, pending, archive):
                     runtime.call(['system', 'kernel', 'set', '--binary', recovered.name])
             return
         raise RuntimeError('The new Apple store contains an unselected kernel. Select it with container system kernel set.')
-    settings = json.loads(runtime.call(['system', 'property', 'list', '--format', 'json'], capture=True).stdout)
-    config = settings.get('kernel', {})
-    compact = config.get('url') == RELEASE and config.get('binaryPath') == MEMBER
+    result = runtime.call(['system', 'property', 'list', '--format', 'json'], capture=True, check=False)
+    try:
+        config = json.loads(result.stdout)['kernel'] if result.returncode == 0 else None
+    except (KeyError, TypeError, ValueError):
+        config = None
+    compact = isinstance(config, dict) and config.get('url') == RELEASE and config.get('binaryPath') == MEMBER
     if compact:
         try:
             download_component(archive)

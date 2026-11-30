@@ -83,11 +83,13 @@ class AppleKernelTests(unittest.TestCase):
         self.assertFalse(self.service.calls)
 
     def test_unknown_effective_url_or_path_and_failed_download_use_native_recommendation(self):
-        for change in ('url', 'binaryPath', 'unavailable'):
+        for change in ('url', 'binaryPath', 'unreadable', 'unavailable'):
             with self.subTest(change=change):
                 self.root = self.home / change
                 self.service = AppleService(self.root)
-                if change == 'unavailable':
+                if change == 'unreadable':
+                    self.service.config = None
+                elif change == 'unavailable':
                     self.download.side_effect = ValueError('digest mismatch')
                 else:
                     self.service.config[change] = 'custom'
