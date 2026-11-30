@@ -57,6 +57,7 @@ if getent passwd "${LOCAL_WHOAMI}" >/dev/null; then
 fi
 
 create_guest_user
+usermod -aG workbench-tools "$LOCAL_WHOAMI"
 chown -R "${LOCAL_WHOAMI}:${LOCAL_WHOAMI}" /etc/dotfiles
 mkdir -p "${LOCAL_HOME}"
 chown "${LOCAL_WHOAMI}:${LOCAL_WHOAMI}" "${LOCAL_HOME}"
@@ -74,15 +75,16 @@ sudo -u "${LOCAL_WHOAMI}" cp /etc/dotfiles/bashrc "${LOCAL_HOME}/.bashrc"
 } >> "${LOCAL_HOME}/.bashrc"
 stage_guest_sockets "$LOCAL_HOME" "$LOCAL_HOME/.host.ssh" required
 
+# COPY creates the root of each toolkit directory with mode 0755. Cargo and
+# rustup write state there; only these two directory inodes need a new owner.
 for directory in .cargo .rustup; do
-    mv "/root/${directory}" "${LOCAL_HOME}/${directory}"
-    chown -R "${LOCAL_WHOAMI}:${LOCAL_WHOAMI}" "${LOCAL_HOME}/${directory}"
+    chown --dereference "$LOCAL_WHOAMI:$LOCAL_WHOAMI" "/root/$directory"
+    mv -T "/root/$directory" "$LOCAL_HOME/$directory"
 done
 for name in vimrc screenrc selected_editor gitignore_global; do
     ln -sf "/etc/dotfiles/${name}" "${LOCAL_HOME}/.${name}"
 done
-cp -r /var/dotfiles/.vim "${LOCAL_HOME}/.vim"
-chown -R "${LOCAL_WHOAMI}:${LOCAL_WHOAMI}" "${LOCAL_HOME}/.vim"
+ln -s /var/dotfiles/.vim "$LOCAL_HOME/.vim"
 if [ -d "${LOCAL_HOME}/.host.ssh" ]; then
     ln -s "${LOCAL_HOME}/.host.ssh" "${LOCAL_HOME}/.ssh"
 fi

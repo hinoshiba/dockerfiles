@@ -115,3 +115,14 @@ SSH ファイル共有の選択を追加した checkout の `make check` は 189
 PR のイメージビルドでは、変更が 1 イメージに限られる場合のランナー割り当てが 8 件から 2 件になりました。全 8 イメージが対象の場合は依存関係の判定用に 1 件増えます。基準コミットまでの直近 30 件の first-parent 差分に同じ判定を適用すると、イメージビルドの割り当ては合計 240 件から 120 件になります。別ワークフローの launcher テストは macOS と Ubuntu の両方で実行します。[単一イメージ変更の実行](https://github.com/hinoshiba/dockerfiles/actions/runs/46439515720)・[全イメージ変更の実行](https://github.com/hinoshiba/dockerfiles/actions/runs/46440780428)
 
 変更前後のコミットが手元にある場合、`python3 scripts/image_build.py --plan --base <変更前のSHA>` で対象イメージを確認できます。この公開リポジトリの標準 GitHub ホステッドランナーは無料です。割り当て数は実行資源の指標として記録します。[GitHub Actions の課金仕様](https://docs.github.com/en/billing/concepts/product-billing/github-actions#how-use-of-github-actions-is-measured)
+
+## 空のホームからの workbench 起動
+
+workbench は新しい作業ユーザーを作る際、イメージ内でグループ権限を設定してある Rust と Vim を使います。Rust のホーム直下だけ所有者を設定し、ツールチェーンとドキュメントを再帰的に変更する作業を省きます。Apple の実機試験は、一般ユーザーとしてのローカル Cargo パッケージのコンパイル・インストール、Rustup ツールチェーンの登録と解除、Vim の書き込みを含みます。
+
+両イメージを同じエンジンに読み込んで次を実行します。各標本で新しいホストホームとコンテナを作り、Cargo と rustfmt の起動を確認して破棄します。初回イメージ取得は別途計測します。`--engine docker` で同じ手順を Docker Desktop に適用できます。
+
+```sh
+python3 tests/benchmark-workbench-cold.py --engine apple --samples 5 \
+    --baseline localhost/before/workbench:baseline --candidate localhost/after/workbench:candidate
+```
