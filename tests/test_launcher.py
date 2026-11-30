@@ -812,6 +812,23 @@ elif argv[:1] == ["run"]:
             self.assertIn("--tty", Launcher.terminal_options())
             self.assertNotIn("--tty", Launcher.terminal_options(interactive=False))
 
+    def test_new_interactive_workbench_runs_command_only_on_attach(self):
+        command = "exec screen -S work"
+        self.invoke(action="all", cmd=command)
+        call = self.run_call()
+        self.assertIn("--detach", call)
+        self.assertEqual(call[-1], "hinoshiba/workbench:latest")
+
+        self.env["DF_TEST_STATE"] = json.dumps([{"Names": "workbench", "State": "running"}])
+        self.invoke(action="all", cmd=command)
+        executions = [call for call in self.calls() if call[0] == "exec"]
+        self.assertEqual(executions, [["exec", "--interactive", "workbench",
+                                      "/usr/local/bin/exec_user.sh", "/bin/bash", "-c", command]])
+
+    def test_explicit_start_preserves_service_command(self):
+        self.invoke(action="start", cmd="sleep 60")
+        self.assertEqual(self.run_call()[-3:], ["/bin/bash", "-c", "sleep 60"])
+
     def test_detached_workbench_keeps_tty_without_host_terminal(self):
         self.invoke()
         call = self.run_call()

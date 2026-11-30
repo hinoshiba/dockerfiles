@@ -68,6 +68,7 @@ check:
 	@set -e; for script in dockerfiles/shared/*.sh dockerfiles/workbench/exec_user.sh dockerfiles/workbench/scripts/*.sh dockerfiles/claude-codex/*.sh tests/*.sh; do bash -n "$$script"; done
 
 check-apple:
+	$(PYTHON) tests/workbench-screen-smoke.py --image "$$APPLE_WORKBENCH_IMAGE"
 	$(PYTHON) tests/native-workbench-smoke.py --image "$$APPLE_WORKBENCH_IMAGE" --child-image "$$APPLE_MASK_IMAGE"
 	$(PYTHON) tests/apple_runtime_smoke.py --image "$$APPLE_WORKBENCH_IMAGE" --child-image "$$DOCKER_CHILD_IMAGE" --docker-image "$$DOCKER_WORKBENCH_IMAGE"
 	$(PYTHON) tests/ai-mask-smoke.py apple "$$APPLE_MASK_IMAGE"
