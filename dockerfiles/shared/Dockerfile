@@ -102,6 +102,7 @@ FROM common AS claude-codex
 RUN npm install -g @openai/codex --before="$(date -u -d "${COOLDOWN_DAYS} days ago" +%F)" && \
     rm -rf /root/.npm
 COPY shared/guest-init.sh /usr/local/lib/dockerfiles/guest-init.sh
+COPY --chmod=755 claude-codex/install-latest-ai.sh /usr/local/libexec/install-latest-ai
 COPY --chmod=755 claude-codex/ai-on-demand.sh /usr/local/libexec/ai-on-demand
 COPY claude-codex/exec_user.sh /usr/local/bin/exec_user.sh
 COPY claude-codex/setup_cached_claude.py /usr/local/bin/setup_cached_claude.py

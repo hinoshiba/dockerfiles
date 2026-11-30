@@ -19,7 +19,15 @@ export PATH
 exec 9>"$stage/$tool.lock"
 flock -x 9
 if [[ "$(readlink "$stage/$tool")" == /usr/local/libexec/ai-on-demand ]]; then
-	if [[ "$tool" == claude ]]; then
+	if [[ ${AI_TOOLS:-on-demand} == on-demand-latest ]]; then
+		prefix="$stage/npm-$tool"
+		if [[ ! -f "$stage/$tool.installed" || ! -x "$prefix/bin/$tool" ]]; then
+			/usr/local/libexec/install-latest-ai "$tool" "$prefix" >&2
+			: > "$stage/$tool.installed"
+		fi
+		PATH="$prefix/bin:$PATH"
+		export PATH
+	elif [[ "$tool" == claude ]]; then
 		python3 /usr/local/bin/setup_cached_claude.py cached >&2
 	fi
 	program=$(type -P "$tool") || { echo "Cannot find the $tool executable." >&2; exit 1; }

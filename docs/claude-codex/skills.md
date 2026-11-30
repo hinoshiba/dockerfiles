@@ -53,7 +53,7 @@ claude-codex 標準skills (plugins)
 
 ## 繰り返し使う CLI のインストール
 
-`AI_TOOLS=latest` が既定です。各起動で両方の公式 npm パッケージの最新版を取得します。Claude の Linux ネイティブ実行ファイルはゲスト一般ユーザーの `~/.local` にインストールします。同じ Mac で何度も起動する場合は、両方のターゲットで次の設定を利用できます。
+`AI_TOOLS=latest` が既定です。各起動で両方の公式 npm パッケージの最新版を取得します。両 CLI をゲスト一般ユーザーで並行してインストールします。Claude は `~/.local`、Codex はコンテナ内専用の `/run/dockerfiles-codex` を使います。同じ Mac で何度も起動する場合は、両方のターゲットで次の設定を利用できます。
 
 ```sh
 make target=codex AI_TOOLS=cached
@@ -72,6 +72,13 @@ make target=claude AI_TOOLS=on-demand
 ```
 
 開始時に同梱のローカル skills を両方に配線します。最初の `codex` 呼び出しではイメージ内の Codex と Codex 側のプラグインを、最初の `claude` 呼び出しでは `cached` と同じユーザーキャッシュと Claude 側のプラグイン（ECC を含む）を準備します。片方からもう片方を呼んだ場合も同じです。片方だけならもう片方のダウンロードを省けます。両方使う場合、先送りした処理は二つ目の初回呼び出しで行います。
+
+起動ごとに最新版を使い、先に選んだ CLI だけを準備する場合は `AI_TOOLS=on-demand-latest` を指定します。最初の呼び出しで公式 npm の最新版とその CLI のプラグインを導入し、同じコンテナでの次の呼び出しはインストール済みの実行ファイルを使います。もう一方も最初に呼び出したときに最新版を取得します。両方をすぐ使う場合は既定の `latest` が並行して準備します。どのモードも同じ開発ツールチェーンとマウント設定を使います。
+
+```sh
+make target=codex AI_TOOLS=on-demand-latest
+make target=claude AI_TOOLS=on-demand-latest
+```
 
 初回準備はゲスト一般ユーザーで実行し、同じ VM で同じツールを同時に呼ぶ場合は順番を待ちます。CLI の取得に失敗したときは失敗を呼び出し元に返します。プラグインだけ失敗したときは CLI を起動し、その VM 内の次の呼び出しで再試行します。完了したツールは VM 内で実行ファイルへ直接リンクされます。空のキャッシュから CLI だけを使う場合は `SKILLS_BOOTSTRAP=0` も指定できます。
 
@@ -127,3 +134,8 @@ ECC の状態・初期 hook 設定は [ECC の説明](everything-claude-code.md)
 * openai/codex-plugin-cc: <https://github.com/openai/codex-plugin-cc>
 * sendbird/cc-plugin-codex: <https://github.com/sendbird/cc-plugin-codex>
 * anthropics/claude-plugins-official: <https://github.com/anthropics/claude-plugins-official>
+
+
+## 空のホームでの ECC 取得
+
+最初の Claude 起動では、標準マーケットプレイスの登録中に ECC の固定リリースをコンテナ内の一時ディレクトリへ浅く取得します。タグのコミットがレビュー済み SHA と一致したときだけ、Claude の通常のプラグインインストーラーがこのコピーを使います。インストール元として記録される URL と SHA、導入後の依存ロック確認、フックの設定は従来と同じです。既存の設定・独自の Git URL 書き換え・ECC 無効指定がある場合は先行取得を省きます。先行取得に失敗した場合は従来の固定 SHA からインストールします。

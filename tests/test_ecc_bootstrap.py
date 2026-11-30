@@ -131,8 +131,8 @@ class EccBootstrapTests(unittest.TestCase):
         for key in ("SKILLS_BOOTSTRAP", "SKILLS_REFRESH", "ECC_BOOTSTRAP", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_PLUGIN_CACHE_DIR"):
             self.env.pop(key, None)
 
-    def run_script(self, **environment):
-        return subprocess.run(["bash", str(self.script)], env=dict(self.env, **environment),
+    def run_script(self, *args, **environment):
+        return subprocess.run(["bash", str(self.script), *map(str, args)], env=dict(self.env, **environment),
                               capture_output=True, text=True, timeout=15)
 
     def calls(self):
@@ -148,6 +148,46 @@ class EccBootstrapTests(unittest.TestCase):
     def runtime_calls(self):
         path = self.root / "runtime.jsonl"
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+    def test_prefetch_accepts_only_the_reviewed_public_release(self):
+        git = self.bin / "git"
+        git.write_text("""#!/bin/sh
+set -eu
+case "$1" in
+    ls-remote) echo "${TEST_REMOTE:-https://github.com/affaan-m/ECC.git}" ;;
+    clone)
+        test "$GIT_ALLOW_PROTOCOL" = https && test "$GIT_CONFIG_GLOBAL" = /dev/null
+        test "$GIT_CONFIG_COUNT" = 0 && test "$GIT_TERMINAL_PROMPT" = 0
+        for destination do :; done
+        mkdir "$destination"
+        ;;
+    --git-dir) echo "$TEST_REVISION" ;;
+    *) exit 2 ;;
+esac
+""")
+        git.chmod(0o755)
+        source = self.root / "fresh source"
+        self.assertEqual(self.run_script("--prefetch", source, TEST_REMOTE="ssh://example.invalid/mirror").returncode, 0)
+        self.assertFalse(source.exists())
+        different = self.run_script("--prefetch", source, TEST_REVISION="0" * 40)
+        self.assertNotEqual(different.returncode, 0)
+        self.assertIn("reviewed commit", different.stderr)
+        valid = self.run_script("--prefetch", self.root / "verified", TEST_REVISION=REVISION)
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        self.assertEqual(self.calls(), [])
+        self.assertFalse(self.marker.parent.exists())
+
+    def test_prefetch_skips_existing_settings_and_opt_out(self):
+        git = self.bin / "git"
+        git.write_text("#!/bin/sh\nexit 19\n")
+        git.chmod(0o755)
+        source = self.root / "unused"
+        self.assertEqual(self.run_script("--prefetch", source, ECC_BOOTSTRAP="0").returncode, 0)
+        self.save_settings({"enabledPlugins": {PLUGIN: False}})
+        self.assertEqual(self.run_script("--prefetch", source).returncode, 0)
+        self.assertFalse(source.exists())
+        self.assertEqual(self.calls(), [])
+        self.assertFalse(self.marker.parent.exists())
 
     def test_install_pins_plugin_source_and_defaults_hooks_off(self):
         result = self.run_script()

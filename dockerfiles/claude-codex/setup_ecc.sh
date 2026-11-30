@@ -6,7 +6,7 @@ case "${SKILLS_BOOTSTRAP:-1}" in 0|no|NO|false|FALSE|off|OFF) exit 0 ;; esac
 case "${ECC_BOOTSTRAP:-1}" in 0|no|NO|false|FALSE|off|OFF) exit 0 ;; esac
 export PATH="${HOME}/.local/bin:${PATH}"
 
-exec python3 - <<'PY'
+exec python3 - "$@" <<'PY'
 import fcntl
 import hashlib
 import json
@@ -22,6 +22,7 @@ import tempfile
 # Review the executable hooks again before changing this immutable source.
 REVISION = "c05b2d6614f62f6db0047669aa4eefb223d478f9"
 VERSION = "2.2.3"
+UPSTREAM = "https://github.com/affaan-m/ECC.git"
 MARKETPLACE = "dockerfiles-ecc"
 PLUGIN = "ecc@" + MARKETPLACE
 EXISTING_IDS = {"ecc@ecc", "everything-claude-code@everything-claude-code"}
@@ -50,9 +51,38 @@ def atomic_write(path, content):
             os.unlink(temporary)
 
 
+def prefetch_repository(destination):
+    # Existing configurations may disable ECC or select a custom marketplace.
+    if any((CONFIG / name).exists() for name in ("settings.json", "plugins/installed_plugins.json",
+                                                  "plugins/known_marketplaces.json", "dockerfiles-ecc")):
+        return
+    configured_url = subprocess.check_output(["git", "ls-remote", "--get-url", UPSTREAM], text=True).strip()
+    if configured_url != UPSTREAM:
+        return
+    public_env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+                      GIT_CONFIG_COUNT="0", GIT_ALLOW_PROTOCOL="https", GIT_TERMINAL_PROMPT="0")
+    subprocess.run(["git", "clone", "--quiet", "--bare", "--single-branch", "--depth=1",
+                    "--branch", "v" + VERSION, "--template=", UPSTREAM, str(destination)],
+                   cwd=destination.parent, env=public_env, stdin=subprocess.DEVNULL, timeout=15, check=True)
+    verify_repository(destination)
+
+
+def verify_repository(destination):
+    actual = subprocess.check_output(["git", "--git-dir", str(destination), "rev-parse", "HEAD"], text=True)
+    if actual.strip() != REVISION:
+        raise RuntimeError("prefetched ECC release does not match the reviewed commit")
+
+
 def claude(*args, capture=False, values=None):
     # Management commands must not prompt or run ECC lifecycle automation.
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0", ECC_HOOKS_ENABLED="false")
+    if len(sys.argv) == 3 and sys.argv[1] == "--source" and args[0] in ("install", "update"):
+        # Claude first clones upstream HEAD, then fetches the pinned commit.
+        # Both requests can use the verified shallow copy inside this VM.
+        index = int(env.get("GIT_CONFIG_COUNT", "0"))
+        env["GIT_CONFIG_COUNT"] = str(index + 1)
+        env[f"GIT_CONFIG_KEY_{index}"] = "url." + Path(sys.argv[2]).as_uri() + ".insteadOf"
+        env[f"GIT_CONFIG_VALUE_{index}"] = UPSTREAM
     result = subprocess.run(
         ["claude", "plugin", *args],
         input=json.dumps(values) if values is not None else None,
@@ -158,7 +188,7 @@ def main():
             "description": "Everything Claude Code, pinned by hinoshiba/dockerfiles",
             # GitHub shorthand can switch to SSH during update in an empty
             # container HOME. Keep this public dependency on HTTPS throughout.
-            "source": {"source": "url", "url": "https://github.com/affaan-m/ECC.git",
+            "source": {"source": "url", "url": UPSTREAM,
                        "ref": "v" + VERSION, "sha": REVISION},
         }],
     }
@@ -186,6 +216,13 @@ def main():
 
 
 try:
+    if sys.argv[1:2] == ["--prefetch"]:
+        prefetch_repository(Path(sys.argv[2]))
+        sys.exit(0)
+    if sys.argv[1:]:
+        if len(sys.argv) != 3 or sys.argv[1] != "--source":
+            raise ValueError("expected --source or --prefetch and a repository path")
+        verify_repository(Path(sys.argv[2]))
     # Multiple containers share this persistent Claude directory. Serialize the
     # native CLI changes and module swap so one startup cannot replace another.
     STATE.mkdir(parents=True, exist_ok=True)

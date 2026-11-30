@@ -154,15 +154,25 @@ setup_coding_skills() {
 	return "$failed"
 }
 
-setup_claude_plugins() {
-	local failed=0
+setup_claude_plugins() (
+	failed=0 prefetch_pid="" source_dir=""
+	set --
+	helper="$(dirname "${BASH_SOURCE[0]}")/setup_ecc.sh"
+	config=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
+	if [[ -f "$helper" && ! -e "$config/settings.json" && ! -e "$config/dockerfiles-ecc" ]] && source_dir=$(mktemp -d); then
+		trap 'rm -rf -- "$source_dir"' EXIT
+		bash "$helper" --prefetch "$source_dir/repository" &
+		prefetch_pid=$!
+	fi
 	setup_claude || failed=1
-	local ecc_helper="$(dirname "${BASH_SOURCE[0]}")/setup_ecc.sh"
-	if [ -f "$ecc_helper" ]; then
-		bash "$ecc_helper" || failed=1
+	if [[ -n "$prefetch_pid" ]] && wait "$prefetch_pid" && [[ -d "$source_dir/repository" ]]; then
+		set -- --source "$source_dir/repository"
+	fi
+	if [[ -f "$helper" ]]; then
+		bash "$helper" "$@" || failed=1
 	fi
 	return "$failed"
-}
+)
 
 # The on-demand stager needs a failure status to keep its retry link active.
 case "${1:-all}" in
