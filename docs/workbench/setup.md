@@ -79,6 +79,10 @@ dockerのtokenを暗号化したもの
 	* 未作成の場合、[標準のテンプレート](../../dockerfiles/workbench/dotfiles/screen_layout)が読み込まれます
 		* 作成するサンプルとしても、参考に.
 
+### Vim のツリー表示と端末設定
+
+iTerm2 から workbench を開いたとき、GNU Screen の外側では接続元が提供する `TERM` を使います。標準設定の Screen 内では `echo "$TERM"` が `screen-256color` になり、Vim が Screen の対応する描画命令を選べます。`Ctrl-E` で NERDTree を開くと、Screen のウィンドウタイトルにも選択中のバッファ名が出ます。日本語の文字幅やユーザーのレイアウトは、利用中の端末と Screen の設定に従います。
+
 # 2. 作業用ディレクトリを掘る
 
 |path|説明|

@@ -94,6 +94,13 @@ jobs:
           docker run --rm -i --entrypoint /bin/bash \
             ${{ env.MYNAME }}/workbench:latest -s < tests/workbench-image-smoke.sh
         if: matrix.IMGNAME == 'workbench'
+      - name: Compare Vim file-tree cells inside and outside GNU Screen
+        if: matrix.IMGNAME == 'workbench'
+        run: |
+          docker run --rm --network none --entrypoint /bin/sh \
+            --mount "type=bind,source=$PWD/tests,target=/tests,readonly" \
+            "$MYNAME/workbench:latest" -c 'useradd -M screen_test &&
+              exec setpriv --reuid=screen_test --regid=screen_test --init-groups /bin/sh /tests/screen-vim-grid.sh'
       - name: Verify AI user setup and bind-mount ownership
         if: matrix.IMGNAME == 'claude-codex'
         run: |

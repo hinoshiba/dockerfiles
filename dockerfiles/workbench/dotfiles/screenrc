@@ -32,7 +32,7 @@ defutf8 on
 defencoding utf8
 encoding utf8 utf8
 
-term xterm-256color
+term screen-256color
 bindkey -k kB focus up
 
 source "$HOME/.screen_layout"
