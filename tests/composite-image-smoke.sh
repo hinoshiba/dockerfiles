@@ -24,9 +24,28 @@ GO
 CGO_ENABLED=1 go run cgo.go
 printf 'int main() { return 0; }\n' | g++ -x c++ -o cpp-smoke -
 ./cpp-smoke
-python3 -c 'import ssl, ctypes, zlib; assert zlib.decompress(zlib.compress(b"ok")) == b"ok"'
+python3 - <<'PYTHON'
+import bz2
+import ctypes
+import lzma
+import sqlite3
+import ssl
+import zlib
+
+for codec in (bz2, lzma, zlib):
+    assert codec.decompress(codec.compress(b"ok")) == b"ok"
+with sqlite3.connect(":memory:") as db:
+    assert db.execute("select 42").fetchone() == (42,)
+PYTHON
 node -e 'if (JSON.parse("{\"ok\":true}").ok !== true) process.exit(1)'
+npm --version
+n --version
 corepack --version
+devcontainer --version
+docker compose version
+if [ -f /usr/local/bin/setup_skills.sh ]; then
+    codex --version
+fi
 gcc --version | head -n 1
 g++ --version | head -n 1
 cargo clippy --version

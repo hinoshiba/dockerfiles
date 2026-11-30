@@ -52,6 +52,8 @@ Apple container の `--mount type=bind` は、1.0.0 ではファイルと Unix s
 
 Apple container 1.0.0 は、ディレクトリとその直下の単一ファイルを別々にマウントすると、単一ファイルの共有元として親ディレクトリを予約します。workbench では `.ssh` 直下の項目を個別に共有し、通常ファイルの `known_hosts` だけを書き込み可能にします。AI コンテナでは `known_hosts` も読み取り専用です。新しい直下の項目名は次にコンテナを作成したときに反映します。シンボリックリンクはゲスト内に再現するので、共有していないホストのリンク先はゲストから参照できません。Apple workbench の AI 設定は `~/.shared_ai_cache` を一度マウントし、その中の設定にゲスト内からリンクします。[Apple の単一ファイルマウント仕様](https://github.com/apple/containerization/blob/0.33.3/docs/single-file-mounts.md)
 
+表の読み書き権限はコンテナ内のマウント先で確認したものです。Apple の単一ファイル共有では、その親ディレクトリがゲスト VM のファイル共有に使われます。VM に渡す範囲そのものを限定する必要がある資料は、専用のホストディレクトリに置いて共有します。[Apple の共有範囲の説明](https://github.com/apple/containerization/blob/0.33.3/docs/single-file-mounts.md#trade-offs)
+
 1Password の SSH Agent も通常の SSH Agent と同様に転送します。転送元は
 `ssh_agent=<socket>` の明示指定、`ssh -G github.com` が返す使用可能な
 `IdentityAgent`、`SSH_AUTH_SOCK` の順に選びます。これにより、macOS の標準 Agent と
@@ -184,3 +186,31 @@ Docker Engine 29.10.0（Linux arm64）で確認しました。
 AI サービスへの実ログインはこの検証に含めません。自動インストールは既存環境を変更せず
 モックで分岐・署名検証・失敗時の中止を確認しました。Docker Desktop 固有のネットワーク・
 Agent 動作が必要な場合は `engine=docker` を使用できます。
+
+## Issue #336 の AI イメージ容量と互換性（2026-11-30）
+
+Apple silicon、macOS 26.5.2、Apple container 1.0.0 で `claude-codex` を Linux arm64 向けにビルドしました。比較対象は 2026-11-28 公開の arm64 マニフェスト `hinoshiba/claude-codex@sha256:bcb990cd580608fdfb7c654100f83532e078d71e1f2d00924c161138727e9cb4` です。両方とも Python 3.12.16、Node 26.13.1、Go 1.27.4、Rust 1.100.0 を使用しています。
+
+| Linux arm64 の OCI レイヤー | 公開イメージ | 改修後 | 削減率 |
+| --- | ---: | ---: | ---: |
+| 圧縮済みレイヤーの合計 | 1,402,768,132 bytes | 960,690,338 bytes | 31.5% |
+| 展開したレイヤー tar の合計 | 4,454,181,888 bytes | 3,544,189,440 bytes | 20.4% |
+
+Python のソースとアーカイブ、`n` が展開した Node の二重コピー、pip と npm の取得キャッシュをビルド中に削除しました。測定値は初回配布のレイヤー容量です。既存レイヤーを共有する環境での転送量はローカルにある内容で変わります。[Docker のビルド推奨事項](https://docs.docker.com/build/building/best-practices/)
+
+PATH 内の実行可能コマンド名 703 個とインストール済み Debian パッケージ名 233 個は、公開イメージと全件一致しました。以前は読み込めなかった Python の `bz2`、`lzma`、`sqlite3` は、圧縮・展開とインメモリ SQL の実行で検証しています。オフラインのコンパイル試験は C++、CGo、Rust で成功し、同梱 Codex 0.169.0、Dev Container CLI 0.90.0 と Docker Compose の起動も確認しました。
+
+候補のビルドと機能試験は次のコマンドで再実行できます。
+
+```sh
+make build target=claude-codex engine=apple localimg=y nocache=n
+image=localhost/claude-codex:latest
+container run --rm --network none --interactive --entrypoint /bin/bash \
+    --env "EXPECTED_PYTHON=$(cat version/python/strict)" \
+    --env "EXPECTED_NODE=$(cat version/node/strict)" \
+    --env "EXPECTED_GO=$(cat version/golang/strict)" \
+    --env "EXPECTED_RUST=$(cat version/rust/strict)" \
+    "$image" -s < tests/composite-image-smoke.sh
+```
+
+レイヤー容量は `container image save --platform linux/arm64` で保存した OCI アーカイブから集計します。`container image inspect` の arm64 variant の digest に対応するマニフェストを読み、各 `layers[].size` を合算します。展開容量は各 gzip レイヤーを解凍した tar ストリームのバイト数の合計です。

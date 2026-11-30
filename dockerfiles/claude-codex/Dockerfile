@@ -46,15 +46,18 @@ RUN test -n "${PYTHON_VERSION}" && test -n "${PYTHON_MAJOR}" && test -n "${NODE_
     apt-get install -y  tzdata locales sudo \
         git git-lfs curl wget less bash-completion make \
         build-essential zlib1g-dev libncurses5-dev libgdbm-dev libnss3-dev libssl-dev libreadline-dev libffi-dev \
+        libbz2-dev liblzma-dev libsqlite3-dev \
         ca-certificates gnupg lsb-release && \
     mkdir -p /etc/apt/keyrings && \
     curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg && \
     echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" | tee /etc/apt/sources.list.d/docker.list > /dev/null && \
     apt-get update && \
     apt-get install -y --no-install-recommends docker-ce docker-ce-cli docker-compose-plugin && \
-    wget https://www.python.org/ftp/python/${PYTHON_VERSION}/Python-${PYTHON_VERSION}.tgz && \
-    tar -xf Python-${PYTHON_VERSION}.tgz && \
-    cd Python-${PYTHON_VERSION} && \
+    mkdir -p /tmp/claude-codex-python && \
+    cd /tmp/claude-codex-python && \
+    wget "https://www.python.org/ftp/python/${PYTHON_VERSION}/Python-${PYTHON_VERSION}.tgz" && \
+    tar -xf "Python-${PYTHON_VERSION}.tgz" && \
+    cd "Python-${PYTHON_VERSION}" && \
     ./configure --enable-optimizations && \
     make -j$(nproc) && \
     make install && \
@@ -63,15 +66,20 @@ RUN test -n "${PYTHON_VERSION}" && test -n "${PYTHON_MAJOR}" && test -n "${NODE_
     apt-get install -y nodejs npm && \
     NPM_BEFORE="$(date -u -d "${COOLDOWN_DAYS:-14} days ago" '+%Y-%m-%d')" && \
     npm install n -g --before="${NPM_BEFORE}" && \
-    n ${NODE_VERSION} && \
+    n --cleanup ${NODE_VERSION} && \
     npm install -g @devcontainers/cli corepack --before="${NPM_BEFORE}" && \
     npm install -g @openai/codex --before="${NPM_BEFORE}" && \
-    apt-get -y autoremove && \
+    ldd /usr/local/bin/python3 /usr/local/lib/python*/lib-dynload/*.so | \
+        awk '/=> \// { so = $(NF-1); sub("^/(usr/)?", "", so); print "*" so }' | \
+        sort -u | xargs -r dpkg-query --search | \
+        awk 'sub(":$", "", $1) { print $1 }' | sort -u | xargs -r apt-mark manual && \
     apt-mark manual gcc g++ libc6-dev && \
-    apt-get purge -y docker-ce build-essential zlib1g-dev libncurses5-dev libgdbm-dev libnss3-dev libssl-dev libreadline-dev libffi-dev nodejs npm && \
+    apt-get purge -y docker-ce build-essential zlib1g-dev libncurses5-dev libgdbm-dev libnss3-dev libssl-dev libreadline-dev libffi-dev libbz2-dev liblzma-dev libsqlite3-dev nodejs npm && \
     apt-get -y autoremove && \
+    python3 -c "import bz2, ctypes, curses, dbm.gnu, lzma, readline, sqlite3, ssl, zlib" && \
     apt-get clean && \
-    rm -rf /var/lib/apt/lists/* && \
+    cd / && \
+    rm -rf /var/lib/apt/lists/* /tmp/claude-codex-python /root/.cache/pip /root/.npm && \
     ln -sf /usr/share/zoneinfo/Asia/Tokyo /etc/localtime && \
     locale-gen ja_JP.UTF-8 && \
     userdel -r ubuntu

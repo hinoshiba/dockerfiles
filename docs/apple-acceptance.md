@@ -28,8 +28,10 @@ make check-apple APPLE_WORKBENCH_IMAGE=hinoshiba/workbench:latest
 Apple 側と Docker 側の両方に候補の workbench を用意した場合、直接起動した Docker workbench のソケット権限も確認できます。この経路では Docker 側にも使い捨て Agent を用意し、内側の workbench から別の鍵で署名・検証します。
 
 ```sh
-make check-apple APPLE_WORKBENCH_IMAGE=localhost/workbench:candidate \
-    DOCKER_WORKBENCH_IMAGE=localhost/workbench:candidate
+make build target=workbench engine=apple creater=localhost/acceptance tag=candidate nocache=n
+container image save --platform linux/arm64 localhost/acceptance/workbench:candidate | docker load
+make check-apple APPLE_WORKBENCH_IMAGE=localhost/acceptance/workbench:candidate \
+    DOCKER_WORKBENCH_IMAGE=localhost/acceptance/workbench:candidate
 ```
 
 SSH Agent と Docker API の自動転送は独立しています。`ssh_agent=n docker_socket=n` を設定すると両方を省けます。既存の権限設定を変えて試すときは、新しい `cname` を使うと普段の workbench を維持できます。SSH 設定ディレクトリは従来どおり共有されるので、鍵ファイルの置き場所にも注意してください。Docker API を渡したコンテナは、その daemon が許可する別の bind mount を要求できます。`.ai-ignore` は対象のマウント上で働くため、Docker API の利用権限は別途判断します。[Docker の bind mount](https://docs.docker.com/engine/storage/bind-mounts/)
@@ -74,3 +76,27 @@ python3 tests/benchmark-runtime.py "$baseline" --engine apple
 | `make check_health engine=apple`（25 回） | 114.71 ms | 85.72 ms | 25.3% |
 
 起動準備の測定は実際の launcher で全件のマスクを確認し、VM の実行時間を除きます。Docker Desktop 29.5.3 と Apple container 1.0.0 のヘルスチェックは実サーバーに接続します。イメージ取得、対話セッション、API の従量課金は別の指標です。
+
+## 統合後の AI 起動時間
+
+Apple silicon の同一端末で、基準 checkout `6091864` と公開イメージを組み合わせた従来の起動を、全変更を含む arm64 イメージの `AI_TOOLS=cached` と比較しました。取得済みイメージを使い、Make の呼び出しから VM 終了までを測定しています。両方で一般ユーザー、同梱 skills、実際の Claude と Codex の起動を検証しました。テスト用ホームは条件ごとに独立させています。
+
+| 条件 | 実時間 |
+| --- | ---: |
+| 従来の毎回更新（3 回の中央値） | 18.38 秒 |
+| キャッシュ作成を含む初回 | 6.83 秒 |
+| キャッシュ利用の繰り返し起動（3 回の中央値） | 1.55 秒 |
+
+繰り返し起動の待ち時間は **91.6% 減**でした。Claude は両条件とも 2.1.332、Codex は従来の毎回更新が 0.172.0、キャッシュ利用時のイメージ同梱版が 0.169.0 でした。CLI の更新確認は明示的に選べます。運用方法は [CLI キャッシュの使い方](claude-codex/skills.md) を参照してください。
+
+```sh
+baseline=$(mktemp -d)
+git archive 6091864 | tar -x -C "$baseline"
+container image pull --platform linux/arm64 hinoshiba/claude-codex:202647
+make build target=claude-codex engine=apple creater=localhost/acceptance tag=candidate nocache=n
+python3 tests/benchmark-ai-tools.py --baseline-checkout "$baseline" \
+    --baseline-namespace hinoshiba --baseline-tag 202647 \
+    --creater localhost/acceptance --tag candidate
+```
+
+統合 checkout の `make check` は 183 件が成功しました。Mac 上でソースビルドした workbench と AI イメージを使い、両エンジンの `make check-apple`、両複合イメージのツールチェーン検証、4 言語の [生成プロジェクトの実行](workbench/templates.md) も確認しました。実際の 1Password アプリの承認 UI は上記の対話確認に残ります。
