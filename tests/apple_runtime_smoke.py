@@ -18,6 +18,20 @@ child_creator=$1 child_target=$2 child_tag=$3
 test "$(id -u)" = "$4"
 test "$(id -u)" != 0
 test "$(sudo -n id -u)" = 0
+# Rustup must be able to update its settings and Cargo must install as the
+# host UID, even when the distributed toolchain was prepared by root.
+project=$(mktemp -d)
+(
+    cd "$project"
+    cargo new --name smoke_package --bin crate
+    cargo install --offline --path crate
+    test -x "$HOME/.cargo/bin/smoke_package"
+    rustup toolchain link smoke-toolchain "$(rustc --print sysroot)"
+    rustup run smoke-toolchain rustc --version
+    rustup toolchain uninstall smoke-toolchain
+)
+rm -r "$project"
+touch "$HOME/.vim/workbench-smoke"
 test -S "$SSH_AUTH_SOCK"
 ssh-add -T "$HOME/work/fixture.pub"
 SSH_AUTH_SOCK="$HOME/.1password/agent.sock" ssh-add -T "$HOME/work/fixture.pub"

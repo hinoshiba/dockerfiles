@@ -12,7 +12,8 @@ RUN test -n "${RUST_VERSION}" && \
     . "$HOME/.cargo/env" && \
     rustup toolchain add ${RUST_VERSION} --profile minimal && \
     rustup default ${RUST_VERSION} && \
-    rustup component add clippy rustfmt rust-analyzer rust-src rust-docs
+    rustup component add clippy rustfmt rust-analyzer rust-src rust-docs && \
+    chmod -R g+rwX /root/.cargo /root/.rustup
 
 FROM builder AS go_builder
 ARG GO_VERSION
@@ -90,8 +91,12 @@ RUN test -n "${PYTHON_VERSION}" && test -n "${PYTHON_MAJOR}" && test -n "${NODE_
     update-alternatives --set editor /usr/bin/vim.basic && \
     userdel -r ubuntu
 
-COPY --from=rust_builder /root/.cargo /root/.cargo
-COPY --from=rust_builder /root/.rustup /root/.rustup
+# Each VM gets its own writable root filesystem. Set tool permissions once
+# during construction so starting a guest with an arbitrary UID is constant work.
+RUN groupadd --system workbench-tools
+COPY --from=rust_builder --chown=root:workbench-tools /root/.cargo /opt/workbench-tools/cargo
+COPY --from=rust_builder --chown=root:workbench-tools /root/.rustup /opt/workbench-tools/rustup
+RUN ln -s /opt/workbench-tools/cargo /root/.cargo && ln -s /opt/workbench-tools/rustup /root/.rustup
 
 COPY --from=go_builder /usr/local/go /usr/local/go
 
@@ -127,6 +132,7 @@ RUN chmod +x /usr/local/bin/exec_user.sh && \
 RUN mkdir /var/dotfiles && \
     vim -E -s -c "source /etc/dotfiles/vimrc | NeoBundleInstall | qa" && \
     /usr/local/bin/vim-plugin-cooldown && \
-    mv ~/.vim /var/dotfiles/.vim
+    mv ~/.vim /var/dotfiles/.vim && \
+    chgrp -R workbench-tools /var/dotfiles/.vim && chmod -R g+rwX /var/dotfiles/.vim
 
 ENTRYPOINT ["/usr/local/bin/exec_user.sh"]
