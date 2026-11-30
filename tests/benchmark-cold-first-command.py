@@ -3,6 +3,7 @@
 import argparse
 import collections
 import contextlib
+from datetime import datetime, timezone
 import fcntl
 import hashlib
 import importlib.util
@@ -136,7 +137,7 @@ def release(directory, app_root, project):
 
 
 def guest_script(target, skills, verify_claude):
-    lines = ['set -eu', 'test "$(id -u)" != 0']
+    lines = ['set -eu', 'test "$(id -u)" != 0', 'test "$(uname -m)" = aarch64']
     if target == 'workbench':
         lines += ['cargo --version', 'rustfmt --version', 'test -w "$HOME/.vim"']
     else:
@@ -236,6 +237,7 @@ def trial(case, images, kernel, server, kernel_desc, opts):
         if any(app.iterdir()) or any(home.iterdir()):
             raise RuntimeError('Image store and HOME must both start empty')
         offset = len(server.snapshot())
+        sampled_at = datetime.now(timezone.utc).isoformat()
         started = time.monotonic()
         run(['container', 'system', 'start', '--app-root', str(app), '--disable-kernel-install'], env)
         if not owns(app):
@@ -265,12 +267,16 @@ def trial(case, images, kernel, server, kernel_desc, opts):
             raise RuntimeError('Installed kernel hash mismatch')
         oci.verify_blobs(app / 'content/blobs/sha256', [images[opts.vminit], images[ref]])
         app_digests = {desc['digest'] for desc in oci.objects(images[ref])}
-        first_request = min(begin for _, digest, _, begin, _ in receipts if digest in app_digests)
+        first_request = min(begin for _, digest, _, begin, _ in receipts
+                            if begin >= kernel_finished and digest in app_digests)
         if len(tool['versions']) != (2 if target == 'workbench' else 1):
             raise RuntimeError('Genuine guest CLI versions are missing')
+        if 'bothCommandsSeconds' in tool:
+            tool['bothCommandsFromEmptySeconds'] = round(
+                first_verified - started - tool['commandSeconds'] + tool['bothCommandsSeconds'], 6)
         snapshot = app / 'snapshots' / images[ref]['manifest']['digest'][7:] / 'snapshot'
         layout = snapshot.stat()
-        return dict(condition=name, emptyHome=True, emptyApplicationRoot=True,
+        return dict(condition=name, startedAtUTC=sampled_at, emptyHome=True, emptyApplicationRoot=True,
                     vmImageSnapshotAllocatedBytes=layout.st_blocks * 512, vmImageSnapshotLogicalBytes=layout.st_size,
                     target=target, aiMode=mode if target == 'codex' else None, image=ref,
                     imageManifest=images[ref]['manifest']['digest'],
@@ -348,7 +354,9 @@ def main():
     with reserve_login(), source_registry(images, paths, kernel) as (server, kernel_desc):
         report = dict(httpReceiptColumns=['method', 'sha256', 'responseBodyBytes', 'startSeconds', 'endSeconds'],
                       metricsOrigin='immediately before container system start', macOS=platform.mac_ver()[0],
-                      arch=platform.machine(), appleCLI=run(['container', '--version']).strip(),
+                      arch=platform.machine(), chip=run(['/usr/sbin/sysctl', '-n', 'machdep.cpu.brand_string']).strip(),
+                      ramBytes=int(run(['/usr/sbin/sysctl', '-n', 'hw.memsize'])),
+                      appleCLI=run(['container', '--version']).strip(),
                       checkout=run(['git', 'rev-parse', 'HEAD'], checkout=opts.checkout).strip(), mode=opts.mode,
                       verifyClaude=opts.verify_claude, vminit=opts.vminit, kernelFilename=kernel.name,
                       skills=opts.skills, kernel=kernel_desc, images=images, trials=[])
