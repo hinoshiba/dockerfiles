@@ -25,10 +25,10 @@ class NativeCommandTests(unittest.TestCase):
 
     def test_options_reconstructed_before_immutable_image_and_argv_boundary(self):
         args = ['--interactive', '-v', str(self.project.requested) + ':/workspace:ro', '-e', 'LABEL=$HOME',
-                '-w', '/workspace', '--tmpfs=/tmp']
+                '-w', '/workspace']
         result = self.parse([*self.prefix, *args, 'tool:1', 'printf', '--version', 'x y'])
         self.assertEqual(result, (True, ['--volume', str(self.project.source) + ':/workspace:ro',
-                                        '--env', 'LABEL=$HOME', '--workdir', '/workspace', '--tmpfs', '/tmp',
+                                        '--env', 'LABEL=$HOME', '--workdir', '/workspace',
                                         '--read-only', '--interactive', '--', self.images['tool:1'],
                                         'printf', '--version', 'x y']))
 
@@ -43,6 +43,29 @@ class NativeCommandTests(unittest.TestCase):
             with self.subTest(argv=argv):
                 self.assertIsNone(self.parse(argv))
 
+    @mock.patch('native_workbench.os.getuid', return_value=501)
+    def test_offline_tmpfs_requires_the_exact_unprivileged_profile(self, _uid):
+        args = ['run', '--rm', '--pull=never', '--network', 'none', '--read-only', '--cap-drop', 'ALL',
+                '--label', 'io.github.hinoshiba.native-tmpfs=private-test', '--tmpfs', '/tmp:exec',
+                '--user', '501:501', '--mount', f'type=bind,src={self.project.requested},dst=/workspace,readonly',
+                '-w', '/workspace', '-e', 'HOME=/tmp', 'tool:1', '/bin/setpriv', '--no-new-privs', 'go', 'test']
+        self.assertEqual(self.parse(args), (False, ['--read-only', '--cap-drop', 'ALL', '--tmpfs', '/tmp',
+                                                    '--user', '501:501', '--volume', '/.vol/1/2:/workspace:ro',
+                                                    '--workdir', '/workspace', '--env', 'HOME=/tmp', '--',
+                                                    self.images['tool:1'], '/bin/setpriv', '--no-new-privs', 'go', 'test']))
+        for value, replacement in [('--pull=never', '--pull=always'), ('501:501', '0:0'), ('ALL', 'CHOWN'),
+                                   ('/tmp:exec', '/other:exec'), ('--no-new-privs', '--help'),
+                                   ('/bin/setpriv', 'setpriv'), ('/workspace', '/'),
+                                   (args[15], args[15].removesuffix(',readonly')), ('tool:1', 'other:1'),
+                                   (args[9], 'some-label'), ('HOME=/tmp', 'LD_PRELOAD=/workspace/override')]:
+            with self.subTest(value=value):
+                self.assertIsNone(self.parse([replacement if word == value else word for word in args]))
+        self.assertIsNone(self.parse([*self.prefix, '--tmpfs', '/tmp', 'tool:1']))
+        self.assertIsNone(self.parse([*self.prefix, '--tmpfs', '/tmp:exec', 'tool:1']))
+        self.assertIsNone(self.parse([*self.prefix, '--memory', '1G', 'tool:1']))
+        with mock.patch('native_workbench.os.getuid', return_value=0):
+            self.assertIsNone(self.parse(args))
+
     def test_optional_writable_root_retains_explicit_readonly_and_exact_project(self):
         args = ['run', '--rm', '--network=none', 'tool:1', 'true']
         self.assertIsNone(self.parse(args))
@@ -53,6 +76,12 @@ class NativeCommandTests(unittest.TestCase):
 
 
 class NativeSessionTests(unittest.TestCase):
+    def test_memory_is_a_bounded_host_session_option(self):
+        self.assertEqual(Session('true', ['tool:1']).memory, '256M')
+        self.assertEqual(Session('true', ['tool:1'], memory='1G').memory, '1G')
+        with self.assertRaisesRegex(ValueError, 'native_memory'):
+            Session('true', ['tool:1'], memory='4G')
+
     def test_private_image_reference_accepts_all_tempdir_characters(self):
         digest = 'sha256:' + 'a' * 64
         metadata = [{'configuration': {'descriptor': {'digest': digest}},

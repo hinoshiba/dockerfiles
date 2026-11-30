@@ -58,6 +58,7 @@ $ make target=python mount=/home/john/src/pythoncodes/
 | `docker_socket=n` | Docker 連携を明示的に無効化。通常の workbench では指定不要 |
 | `native_images=<refs>` | Apple workbench から起動を許すローカルイメージ名。空白区切りで 1〜16 個。セッション開始時の digest を固定します |
 | `native_project=<dir>` | Apple 子コンテナに `-v "<dir>:/workspace:ro"` で渡せるディレクトリを 1 つ指定します |
+| `native_memory=1G` | Mac でセッション開始時に選ぶ Apple 子 VM のメモリ。既定 256 MiB、最大 1 GiB |
 | `native_writable=y` | 信頼するイメージで `--read-only` を省略し、一時 VM のルートへ書き込めます |
 | `CONTAINER_MEMORY=4g` | Apple container の実行時メモリ。既定値 4 GiB |
 | `CONTAINER_BUILD_MEMORY=4g` | Apple container のビルド時メモリ。既定値 4 GiB |

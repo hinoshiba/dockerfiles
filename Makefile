@@ -31,6 +31,7 @@ export DF_SSH_FILES = $(value ssh_files)
 export DF_DOCKER_SOCKET = $(value docker_socket)
 export DF_NATIVE_IMAGES = $(value native_images)
 export DF_NATIVE_WRITABLE = $(value native_writable)
+export DF_NATIVE_MEMORY = $(value native_memory)
 export DF_NATIVE_PROJECT = $(value native_project)
 export DF_DOCKER_SSH_AGENT = $(value docker_ssh_agent)
 export CONTAINER_MEMORY

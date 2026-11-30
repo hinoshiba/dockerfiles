@@ -34,7 +34,7 @@ data = bytes(range(256)) * 400 + b'\n\n'
 p = subprocess.run([*cmd, *args, 'sh', '-c', code], input=data, capture_output=True, timeout=25)
 assert (p.returncode, p.stdout == data, p.stderr) == (17, True, b'literal $ value'), (p.returncode, len(p.stdout), p.stderr)
 assert subprocess.run(['docker', 'compose', 'version'], check=True).returncode == 0
-p = subprocess.run(['docker', 'run', '--rm', '--network', 'none', '--tmpfs', '/tmp', image, 'touch', '/writable-root'], capture_output=True)
+p = subprocess.run(['docker', 'run', '--rm', '--network', 'none', image, 'touch', '/writable-root'], capture_output=True)
 assert p.returncode == 0, p.stderr
 
 if docker == 'n':
@@ -56,7 +56,8 @@ if docker == 'n':
         time.sleep(0.2)
     else:
         raise RuntimeError('native VM not released after client disconnect')
-    for argv in [['docker', 'version'], [*cmd, '-t', image, 'true'], [*cmd, '-v', '/:/other:ro', image, 'true']]:
+    for argv in [['docker', 'version'], [*cmd, '-t', image, 'true'], [*cmd, '-v', '/:/other:ro', image, 'true'],
+                 [*cmd, '--tmpfs', '/tmp', image, 'true']]:
         p = subprocess.run(argv, capture_output=True, timeout=8)
         assert p.returncode and b'docker' in p.stderr.lower(), (argv, p)
 else:

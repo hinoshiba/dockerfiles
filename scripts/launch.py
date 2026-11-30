@@ -537,7 +537,8 @@ class Launcher:
         if self.o.daemon or self.o.autorm:
             raise ValueError('Native workbenches run in the foreground with automatic removal')
         session = NativeSession(self.runtime.binary, os.environ.get('DF_NATIVE_IMAGES', '').split(),
-                                os.environ.get('DF_NATIVE_PROJECT'), writable=os.environ.get('DF_NATIVE_WRITABLE') == 'y')
+                                os.environ.get('DF_NATIVE_PROJECT'), memory=os.environ.get('DF_NATIVE_MEMORY') or '256M',
+                                writable=os.environ.get('DF_NATIVE_WRITABLE') == 'y')
         if native_only and not self.o.docker_socket:
             self.o.docker_socket = 'n'
 

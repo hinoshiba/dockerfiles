@@ -96,6 +96,27 @@ class ProjectTemplates(unittest.TestCase):
                 self.assertIn('type=bind,src=/run/test-agent.sock,dst=/run/project-ssh-agent.sock,readonly', call)
                 self.assertIn('SSH_AUTH_SOCK=/run/project-ssh-agent.sock', call)
 
+    def test_offline_targets_use_only_sources_and_temporary_state(self):
+        (self.home / '.ssh').mkdir()
+        (self.home / '.gitconfig').touch()
+        self.env['SSH_AUTH_SOCK'] = '/ignored/agent'
+        for language, entry in [('go', 'go'), ('node', 'node'), ('rust', 'cargo'), ('python', 'python')]:
+            with self.subTest(language=language):
+                self.template(language, reply='y\n')
+                self.command('make', 'd-test-offline', 'VERSION=fixture', 'OPT=--privileged')
+                call = json.loads(self.record.read_text().splitlines()[-1])
+                scratch = '/tmp:exec' if language in ('go', 'rust') else '/tmp'
+                self.assertEqual(call[:21], ['run', '--rm', '--pull=never', '--network', 'none', '--read-only',
+                                             '--cap-drop', 'ALL', '--label', 'io.github.hinoshiba.native-tmpfs=private-test',
+                                             '--tmpfs', scratch, '--user', f'{os.getuid()}:{os.getgid()}',
+                                             '--mount', f'type=bind,src={self.project},dst=/workspace,readonly',
+                                             '-w', '/workspace', '-e', 'HOME=/tmp',
+                                             ('golang' if language == 'go' else language) + ':fixture'])
+                self.assertEqual(call[21:23], ['/bin/setpriv', '--no-new-privs'])
+                self.assertIn(entry, call[23:])
+                self.assertNotIn('--privileged', call)
+                self.assertFalse(any('SSH' in arg or '.gitconfig' in arg for arg in call))
+
     def test_attach_allocates_a_tty_for_terminal_input(self):
         self.template('node')
         master, slave = pty.openpty()

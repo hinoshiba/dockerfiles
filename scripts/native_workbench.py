@@ -25,12 +25,44 @@ class Project(NamedTuple):
     source: Path
 
 
+# Docker's default tmpfs is nosuid,nodev,noexec. Apple 1.0 only exposes a
+# path-only executable tmpfs. Translate this explicit project profile only:
+# exact read-only bind, non-root caller, no capabilities, no new privileges.
+PROJECT_PROFILE = ['run', '--rm', '--pull=never', '--network', 'none', '--read-only', '--cap-drop', 'ALL',
+                   '--label', 'io.github.hinoshiba.native-tmpfs=private-test']
+
+
+def offline_project_command(argv, images, project):
+    if not project or os.getuid() == 0:
+        return None
+    arguments = argv[len(PROJECT_PROFILE):]
+    if len(arguments) < 14:
+        return None
+    scratch, user, image = arguments[1], arguments[3], images.get(arguments[10])
+    if scratch not in ('/tmp', '/tmp:exec') or not image:
+        return None
+    if user not in (f'{os.getuid()}:{os.getgid()}', f'{os.getuid()}:{os.getuid()}'):
+        return None
+    requested = str(project.requested)
+    if ',' in requested or '"' in requested:
+        return None
+    mount = f'type=bind,src={requested},dst=/workspace,readonly'
+    required = ['--tmpfs', scratch, '--user', user, '--mount', mount, '-w', '/workspace', '-e', 'HOME=/tmp']
+    if arguments[:10] != required or arguments[11:13] != ['/bin/setpriv', '--no-new-privs']:
+        return None
+    return False, ['--read-only', '--cap-drop', 'ALL', '--tmpfs', '/tmp', '--user', user,
+                   '--volume', f'{project.source}:/workspace:ro', '--workdir', '/workspace', '--env', 'HOME=/tmp',
+                   '--', image, *arguments[11:]]
+
+
 def native_command(argv, images, project, writable=False):
     """Rebuild trusted Apple options. Guest argv after the image stays inside its VM."""
     if not isinstance(argv, list) or not argv or argv[0] != 'run':
         return None
     if not all(isinstance(word, str) and '\x00' not in word for word in argv):
         return None
+    if argv[:len(PROJECT_PROFILE)] == PROJECT_PROFILE:
+        return offline_project_command(argv, images, project)
     options = []
     flags = set()
     index = 1
@@ -40,7 +72,7 @@ def native_command(argv, images, project, writable=False):
         if option in ('--rm', '--read-only', '-i', '--interactive') and not equal:
             flags.add('--interactive' if option == '-i' else option)
             continue
-        if option not in ('--network', '-v', '--volume', '-w', '--workdir', '-e', '--env', '--tmpfs'):
+        if option not in ('--network', '-v', '--volume', '-w', '--workdir', '-e', '--env'):
             return None
         if not equal:
             if index >= len(argv):
@@ -55,8 +87,6 @@ def native_command(argv, images, project, writable=False):
             options.extend(['--workdir', value])
         elif option in ('-e', '--env') and re.match(r'^[a-zA-Z_][a-zA-Z_0-9]*=', value):
             options.extend(['--env', value])
-        elif option == '--tmpfs' and value == '/tmp':
-            options.extend(['--tmpfs', '/tmp'])
         else:
             return None
     if index >= len(argv) or not {'--rm', '--network=none'} <= flags:
@@ -86,7 +116,10 @@ async def receive(reader):
 
 
 class Session:
-    def __init__(self, binary, images, project=None, *, writable=False):
+    def __init__(self, binary, images, project=None, *, writable=False, memory='256M'):
+        if memory not in ('256M', '512M', '1G'):
+            raise ValueError('native_memory must be 256M, 512M or 1G')
+        self.memory = memory
         executable = shutil.which(binary)
         if not executable:
             raise RuntimeError('Apple container CLI is missing')
@@ -215,7 +248,7 @@ class Session:
         process = await asyncio.create_subprocess_exec(
             self.binary, 'run', '--progress', 'none', '--rm', '--network', 'none',
             '--label', f'io.github.hinoshiba.native-session={self.session_id}',
-            '--platform', 'linux/arm64', '--cpus', '1', '--memory', '256M', '--name', name, *command,
+            '--platform', 'linux/arm64', '--cpus', '1', '--memory', self.memory, '--name', name, *command,
             stdin=asyncio.subprocess.PIPE if interactive else subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
         output_bytes = 0
