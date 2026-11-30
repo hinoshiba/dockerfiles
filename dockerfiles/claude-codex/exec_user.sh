@@ -145,7 +145,7 @@ guest_bins="$user_home/.local/bin:$user_home/.cargo/bin:/opt/workbench-tools/car
 # Cargo installs into the guest home. Rustup can use the image's toolchain
 # without copying it or granting the guest write access to shared binaries.
 rustup_home=${RUSTUP_HOME:-$user_home/.rustup}
-if [[ -z ${RUSTUP_HOME:-} && ! -d $rustup_home ]]; then
+if [[ -z ${RUSTUP_HOME:-} && ! -f $rustup_home/settings.toml && ! -d $rustup_home/toolchains ]]; then
 	rustup_home=/opt/workbench-tools/rustup
 fi
 tool_env=()

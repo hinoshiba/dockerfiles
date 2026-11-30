@@ -21,6 +21,8 @@ printf '%s\n' 'touch "$HOME/.fixture-bootstrap"' > /usr/local/bin/setup_skills.s
 
 owner=$(stat -c '%u:%g' "$user_home/.codex/sentinel")
 test "$owner" != "$LOCAL_UID:$LOCAL_GID"
+# Mount preparation may already have created an empty user toolchain directory.
+install -d -o "$LOCAL_UID" -g "$LOCAL_GID" "$user_home/.rustup"
 bash /fixture/exec_user.sh bash -eu -c '
     test "$(id -u):$(id -g)" = 1777:1777
     if [ -S "$HOME/.ssh/agent.sock" ]; then
@@ -34,9 +36,18 @@ bash /fixture/exec_user.sh bash -eu -c '
     test "$PWD" = "/tmp/AI work"
     test -f "$HOME/.fixture-bootstrap"
     bash /fixture/compilers.sh
+    sysroot=$(rustc --print sysroot)
+    export RUSTUP_HOME="$HOME/.rustup"
+    rustup toolchain link private-test "$sysroot"
+    rustup default private-test
     touch "$HOME/.profile" "$HOME/.codex/from-guest"
     test "$(cat "$HOME/.codex-cstm/setting")" = shared
     if (echo changed >> "$HOME/.codex-cstm/setting") 2>/dev/null; then exit 1; fi
+'
+bash /fixture/exec_user.sh bash -eu -c '
+    test "$RUSTUP_HOME" = "$HOME/.rustup"
+    test "$(rustup show active-toolchain | cut -d" " -f1)" = private-test
+    rustc --version
 '
 test "$(stat -c '%u:%g' "$user_home/.codex/sentinel")" = "$owner"
 echo 'AI user, cwd, profiles, read-only config and pre-existing shared file ownership passed.'

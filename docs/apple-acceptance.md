@@ -133,4 +133,4 @@ python3 tests/benchmark-workbench-cold.py --engine apple --samples 5 \
 
 `APPLE_AI_IMAGE` を指定した `make check-apple` は、Claude と Codex の各ランチャーで一般ユーザーの UID、選択した Agent での署名、および外部パッケージを取得しない Go と Rust のビルドを確認します。Go の実行結果を照合し、`cargo install --offline --path` で作ったコマンドをそのユーザーの PATH から実行します。
 
-AI セッションでは `go`、`rustc`、`cargo`、`rustup` を直接呼べます。`cargo install` の保存先は作業ユーザーの `~/.cargo/bin` です。既存の `~/.rustup` があればそれを優先し、空のホームではイメージ同梱版を読み取り専用で使います。別の Rust を追加したいセッションでは `export RUSTUP_HOME="$HOME/.rustup"` で個人用の保存先を選べます。
+AI セッションでは `go`、`rustc`、`cargo`、`rustup` を直接呼べます。`cargo install` の保存先は作業ユーザーの `~/.cargo/bin` です。`~/.rustup` に既存の設定やツールチェーンがあればそれを優先し、空のディレクトリではイメージ同梱版を読み取り専用で使います。別の Rust を追加したいセッションでは `export RUSTUP_HOME="$HOME/.rustup"` で個人用の保存先を選べます。
