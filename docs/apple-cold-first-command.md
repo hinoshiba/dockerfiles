@@ -21,6 +21,70 @@ Apple silicon Mac で、未起動の Apple container サービスに新しいデ
 
 同じ Mac でアプリの配布帯域に合計 200 Mbps の上限を設け、workbench を 1 組測定すると、54.59 → 41.28 秒（24.4% 短縮）でした。通常のレイヤー転送中の合計は 200.01 Mbps、準備済みアーカイブの転送中は 195.26 Mbps でした。メタデータの取得や要求間の待ち時間を含むアプリの最初から最後の GET まででは、それぞれ 200.00 Mbps と 191.51 Mbps でした。配布元はループバックで、この試験には公衆回線の遅延や CDN の変動を含みません。[帯域制限付き 1 組の記録](benchmarks/apple-first-command/prepared-200mbps.json)
 
+## Docker Hub からの匿名取得
+
+同じ Mac の新しい Apple ストア・ユーザーホームから、公開 Docker Hub の arm64 オブジェクトを毎回匿名 HTTPS で取得しました。比較中にタグの内容が変わらないよう各イメージを開始前に index digest に固定し、各回の application blob は Docker Hub とその CDN から専用リレー経由で取得しました。カーネルと vminit はローカル HTTP から毎回取得しています。タグを digest に解決する最初の照会と Apple CLI 自体のインストールは計時外です。
+
+補助アーカイブを含む公開前に、当時の `hinoshiba/workbench:latest`（index `408d767c5bfe`、arm64 `3dbf57c19f2e`）も 1 回確認しました。通常の OCI 取得と展開は 38.18 秒、Cargo と rustfmt の利用までは 41.78 秒でした。アプリの HTTP 応答本文は 868.55 MB、最初から最後の GET まで 20.79 秒（334.20 Mbps）です。[公開前の 1 回の記録](benchmarks/apple-first-command/public-before-workbench.json)
+
+### 同じ公開リリースでの比較
+
+Docker Hub の `202648` と `latest` で確認した補助アーカイブ付きインデックスは workbench `ba4f54d67388…`、AI `3f946471a097…` です。通常 OCI の amd64・arm64 と各 provenance の subject が保持されていることを照合しました。公開アーカイブの記載サイズは workbench 892,456,265 B、AI 984,180,657 B です。[公開インデックスと配布ヘッダーの照合](benchmarks/apple-first-command/public-release-index.json)
+
+| 公開リリースからの初回コマンド | 組数 | 通常 OCI | 準備済み EXT4 | 時間の変化 | 記録 |
+|---|---:|---:|---:|---:|---|
+| 製品の単一 Make で全て直接取得。Cargo と rustfmt | 3 | 73.81 秒 | 32.03 秒 | 56.6% 短縮 | [先の 5 回](benchmarks/apple-first-command/public-direct-workbench-initial.json)・[最終回](benchmarks/apple-first-command/public-direct-workbench-repeat.json) |
+| 製品の単一 Make で全て直接取得。毎回更新の Codex とフルプラグイン | 3 | 98.41 秒 | 63.85 秒 | 35.1% 短縮 | [生データ](benchmarks/apple-first-command/public-direct-ai.json) |
+| 公開アプリを中継、基盤はローカル配布。Cargo と rustfmt | 3 | 47.68 秒 | 26.73 秒 | 43.9% 短縮 | [生データ](benchmarks/apple-first-command/public-workbench.json) |
+| 公開アプリを中継、両条件とも推奨 Kata 全体と GHCR vminit を直接取得。Cargo と rustfmt | 1 | 71.62 秒 | 45.18 秒 | 36.9% 短縮 | [生データ](benchmarks/apple-first-command/public-official-workbench.json) |
+| 公開アプリを中継、基盤はローカル配布。最新版の Codex とフルプラグイン | 1 | 76.61 秒 | 80.94 秒 | 5.7% 延長 | [生データ](benchmarks/apple-first-command/public-ai.json) |
+
+3 組の行は順序を入れ替えた中央値です。単一 Make での通常 OCI は 76.43、73.81、59.26 秒、準備済み EXT4 と単独カーネルは 52.90、31.81、32.03 秒でした。サービスとカーネルの準備時間は中央値 16.02 → 2.81 秒です。Docker Hub・Kata・GHCR を含む実通信量の総計はこの直接経路では観測していません。
+
+workbench のアプリ中継で記録した応答本文は 866.88 → 892.48 MB（3.0% 増）です。基盤をローカル配布したときのアプリ GET 区間の中央値は 26.22 → 22.04 秒、実効速度は 264.47 → 323.93 Mbps でした。両条件で推奨 Kata 全体を直接取得した 1 組では、サービスとカーネルの準備が 19.81 → 16.28 秒でした。どちらもネイティブサービス起動直後の状態 JSON に vminit がなく、最初の VM 作成後に期待する GHCR イメージを検証しました。
+
+AI の直接取得は全 6 回で同一の Codex 0.172.0、Claude 2.1.333 とフルプラグインを毎回準備しました。最初の Codex までの通算時間は通常 98.82、86.14、98.41 秒、準備済み 60.15、63.85、64.45 秒でした。続けて Claude を確認した時刻の中央値は 98.44 → 63.88 秒、サービス・カーネルの準備は 19.95 → 2.78 秒、ゲスト受信は 481.61 → 481.57 MB です。
+
+AI のアプリ中継でも同じ両 CLI とフルプラグインを検証しました。両 CLI が利用可能になるまで 76.63 → 80.97 秒、ゲストの受信量は 481.56 → 481.59 MB でした。アプリの応答本文は 960.55 → 984.20 MB、GET 区間は 27.30 → 51.50 秒（281.47 → 152.88 Mbps）、最後のアプリ応答からコマンドまでが 48.07 → 27.69 秒です。この 1 組では転送にかかった時間の差が展開側の短縮を上回りました。
+
+同じ公開リリースで、AI の起動設定も変える比較を別に 1 組行いました。通常 OCI で両 CLI を最初に更新する `latest` は Codex まで 89.68 秒、両方まで 89.70 秒でした。準備済み EXT4 と `on-demand-latest` は最初に呼ぶ Codex まで 40.95 秒（54.3% 短縮）、続けて Claude も使えるまで 63.64 秒（29.1% 短縮）です。各ツールのバージョンとフルプラグインは一致しました。最初のコマンドまでのゲスト受信は 481.55 → 194.16 MB、両方を使った時点では 481.55 → 481.30 MB です。Claude の更新・初期化を初めて呼んだ時点に移しています。[起動設定を変えた 1 組の直接取得](benchmarks/apple-first-command/public-direct-ai-current-first.json)
+
+workbench の直接取得の 6 回目は、作業中の launcher ソースのハッシュが途中で変わり、時間を採用しませんでした。先の 5 回に記録された全ハッシュに一致する `ee9cabf` を独立した checkout に用意し、最後の条件だけを再実行しました。先の 5 回と再実行の記録は元のファイルのまま掲載しています。この workbench の 6 回および公開前の直接取得で記録された `vminitPresentAfterSystemStart` は、当時の計測器が Swift の JSON でエスケープされた文字を正しく読み取れず、取得時点の判定には使用できません。コマンド完了後の vminit の OCI digest と展開済みスナップショットは全回で検証済みです。後続の AI 直接計測では JSON を解析し、全試行でサービス起動直後の状態に vminit がないことを確認しました。
+
+### Apple CLI が上流から基盤を用意する場合
+
+`--official-bootstrap` は新しい HOME・設定・ストアから公式の `container system start --enable-kernel-install` を実行します。初期化用イメージやカーネルをローカルに用意する必要はありません。Apple が推奨する Kata リリースを CLI が取得して標準カーネルを配置します。サービス起動後に vminit がない場合は、通常の VM 作成処理が GHCR から取得・展開します。公式経路で配置されたカーネル・vminit の SHA-256、OCI の各オブジェクトと EXT4 の存在を検証します。独自リレーを通らない上流基盤の実通信バイト数は `null` と記録します。Docker Hub のアプリは匿名リレーを通し、実ゲストのコマンドは前節と同じ方法で測ります。GHCR に対して Apple CLI のログイン登録がないことをホスト名の一覧で確認しています。[Apple の初期化](https://github.com/apple/container/blob/1.0.0/Sources/ContainerCommands/System/SystemStart.swift)・[VM 作成時の vminit 取得](https://github.com/apple/container/blob/1.0.0/Sources/Services/ContainerAPIService/Client/Utility.swift#L121-L146)
+
+補助アーカイブ公開前の通常 OCI（index `05ac22d47714`、arm64 `e5a2d250b22d`）での 1 回は、サービス起動から Cargo と rustfmt まで 79.28 秒でした。サービス起動と推奨カーネルの配置は 13.47 秒、アプリの取得・展開は 55.26 秒、VM の起動とツールの検証は 10.55 秒でした。今回は vminit が VM 作成時に取得されました。Kata 3.28.0 の arm64 配布アーカイブの掲載サイズは 596,775,193 B、配置されたカーネルは 16,151,040 B です。カーネル SHA-256 `2fe4a58d2885…` と公式 vminit `0.33.3` の arm64 manifest `43113e6a2b8a…` は前節の計測で使った基盤と一致します。この間に Docker Hub の通常タグが更新されており、前節の 41.78 秒と直接比較できません。[公式基盤での公開前記録](benchmarks/apple-first-command/public-official-before-workbench.json)・[Kata の配布アーカイブ](https://github.com/kata-containers/kata-containers/releases/tag/3.28.0)
+
+```sh
+python3 tests/benchmark-cold-first-command.py --official-bootstrap \
+  --case stock workbench hinoshiba/workbench:latest --public stock \
+  --samples 1 --output public-official-workbench.json
+```
+
+### 製品の Make と公開イメージを直接使う場合
+
+`--direct-product` は各試行で新しい HOME と Apple のデータディレクトリを割り当て、通常の公開タグに対する `make test target=workbench engine=apple` を 1 回実行します。サービス起動から最初のコマンドまで同じタイマーで測ります。通常条件は `apple_rootfs=n`、準備済み条件は `apple_rootfs=y` です。準備済み条件では、製品の起動メッセージで公式 Kata コンポーネントの検証とインストール完了を確認します。Apple CLI の呼び出しは、一時ストアを明示する `--app-root` を検査してから実バイナリに同じ引数を渡します。
+
+補助アーカイブ公開前の index `05ac22d47714` で、通常の Make から全て直接取得する条件を 1 回確認しました。初回コマンドは 64.53 秒、サービス起動と標準カーネルの準備は 14.91 秒でした。インストールされた vminit・カーネル・arm64 イメージは前節と同一でした。[公開前の単一 Make コマンド](benchmarks/apple-first-command/public-direct-before-workbench.json)
+
+アプリも基盤も配布元から直接取得します。各回の前後に公開タグが同じ index digest を指すこと、通常条件の Apple ストアに当該 arm64 レイヤーがあること、準備済み条件に正しい archive digest のテンプレートがあり通常レイヤーを保存していないことを照合します。この経路のアプリ・基盤の実通信量は `null` です。今回の実測では普段の Mac ログインを使い、他の Apple サービスが未登録の時間帯を確保しました。HOME、設定とストアは試行ごとに分離しています。Apple CLI のホスト名だけの一覧（`container registry ls --quiet`）で対象の GHCR・Docker Hub に登録がないことを確認し、起動時に認証情報を渡していません。ネイティブ通信の認証ヘッダーや通信量は観測していません。再現時は他の作業が同じ Apple サービスを使わない専用ログインを推奨します。
+
+```sh
+release=hinoshiba/workbench:latest
+python3 tests/benchmark-cold-first-command.py --direct-product \
+  --case stock workbench "$release" --case prepared workbench "$release" \
+  --public stock --public prepared --prepared prepared \
+  --samples 3 --output public-direct-workbench.json
+
+ai=hinoshiba/claude-codex:202648
+python3 tests/benchmark-cold-first-command.py --direct-product \
+  --case stock codex "$ai" --case prepared codex "$ai" \
+  --public stock --public prepared --prepared prepared \
+  --mode latest --skills full --verify-both --samples 3 --output public-direct-ai.json
+```
+
 ## プラグインの先読みを評価した予備比較
 
 Apple M1 Pro で、通常の OCI レイヤーを毎回新しいストアへ取得し、Codex を先に使ってから同じ VM で Claude も検証しました。各条件 3 回の中央値です。全 9 回で Codex 0.172.0、Claude 2.1.332 とフル設定のプラグインを確認しました。MB は 100 万バイトです。[各試行の時刻・digest・HTTP 応答](benchmarks/apple-first-command/codex-latest.json)
@@ -80,7 +144,7 @@ python3 tests/benchmark-cold-first-command.py \
 
 回線速度だけを一定にしたローカル比較には `--publisher-mbps 200` のように上限を指定できます。通常 OCI の並列レイヤー取得も、補助アーカイブの単独取得も同じ共有帯域を消費します。初期化用イメージとカーネルはこの上限の対象外です。遅延、パケット損失、CDN の応答は再現しません。
 
-公開済みのタグは同じハーネスの `--public` で比較できます。Apple CLI の配布元は専用ループバックですが、リレーは各回の GET を Docker Hub への匿名 HTTPS 要求としてストリーミングし、サイズと SHA-256 を照合します。アプリの blob をローカルに事前取得する処理はありません。比較前にタグを digest に固定し、リレーの HEAD 応答にはそのメタデータを使います。各回の匿名認証、CDN 転送とローカル中継は時間に含まれます。バイト数は成功した OCI オブジェクトとカーネルの応答本文で、HTTP ヘッダー・TLS・認証応答を含みません。カーネルと vminit の配布元は先のローカル条件と共通です。公開レジストリの操作には個人の Docker ログインや Keychain を使用しません。
+公開済みのタグは同じハーネスの `--public` で比較できます。Apple CLI の配布元は専用ループバックですが、リレーは各回の GET を Docker Hub への匿名 HTTPS 要求としてストリーミングし、サイズと SHA-256 を照合します。アプリの blob をローカルに事前取得する処理はありません。比較前にタグを digest に固定し、リレーの HEAD 応答にはそのメタデータを使います。各回の匿名認証、CDN 転送とローカル中継は時間に含まれます。バイト数は成功した OCI オブジェクトとカーネルの応答本文で、HTTP ヘッダー・TLS・認証応答を含みません。カーネルと vminit の配布元は先のローカル条件と共通です。公開レジストリの操作には個人の Docker ログインや Keychain を使用しません。過去の公開リリースを同条件で再計測するには、入力のイメージ参照と完全な index digest を `--public-index IMAGE sha256:…` に指定できます。単一 Make の直接測定では、そのタグが実行前後にも同じ digest を指すことが必要です。
 
 ```sh
 release=hinoshiba/workbench:latest

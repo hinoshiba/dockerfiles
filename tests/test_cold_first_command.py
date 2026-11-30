@@ -1,5 +1,8 @@
+import hashlib
 import importlib.util
 import json
+import os
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -86,6 +89,36 @@ class GuestReceiptTests(unittest.TestCase):
 
 
 class PreparedDeliveryTests(unittest.TestCase):
+    def test_official_bootstrap_exposes_no_kernel_or_init_relay(self):
+        with benchmark.source_registry({}, {}, None, set(), {}, benchmark.INIT, 0) as (server, kernel):
+            self.assertIsNone(kernel)
+            self.assertEqual(server.routes, {})
+
+    def test_official_init_must_exist_intact_even_without_a_loopback_get(self):
+        with tempfile.TemporaryDirectory() as temp:
+            app = Path(temp)
+            blobs = app / 'content/blobs/sha256'
+            blobs.mkdir(parents=True)
+
+            def image(name):
+                result = {'layers': []}
+                for key in ('index', 'manifest', 'config'):
+                    body = (name + key).encode()
+                    sha = hashlib.sha256(body).hexdigest()
+                    (blobs / sha).write_bytes(body)
+                    result[key] = {'digest': 'sha256:' + sha, 'size': len(body)}
+                return result
+
+            init, tool = image('init'), image('tool')
+            snapshot = app / 'snapshots' / tool['manifest']['digest'][7:] / 'snapshot'
+            snapshot.parent.mkdir(parents=True)
+            snapshot.touch()
+            gets = [('GET', d['digest'], d['size'], 2, 3) for d in benchmark.oci.objects(tool)]
+            benchmark.check_delivery(app, None, tool, init, False, gets, 1, official_bootstrap=True)
+            (blobs / init['manifest']['digest'][7:]).write_bytes(b'wrong')
+            with self.assertRaisesRegex(RuntimeError, 'size mismatch'):
+                benchmark.check_delivery(app, None, tool, init, False, gets, 1, official_bootstrap=True)
+
     def test_prepared_measurement_rejects_an_ordinary_layer_download(self):
         def item(value):
             return {'digest': value, 'size': 1}
@@ -105,6 +138,34 @@ class PreparedDeliveryTests(unittest.TestCase):
 
 
 class PublicSourceTests(unittest.TestCase):
+    def test_tag_stability_check_verifies_only_the_index_response(self):
+        import io
+        from unittest.mock import Mock
+        from cold_public_registry import PublicImage
+
+        source = PublicImage.__new__(PublicImage)
+        source.client = Mock(tag='weekly')
+        body = b'{}'
+        sha = 'sha256:' + hashlib.sha256(body).hexdigest()
+        for header in (sha, 'sha256:' + '0' * 64):
+            response = io.BytesIO(body)
+            response.headers = {'Docker-Content-Digest': header}
+            source.client.open.return_value = response
+            if header == sha:
+                self.assertEqual(source.current_index(), (sha, body))
+            else:
+                with self.assertRaisesRegex(ValueError, 'digest header'):
+                    source.current_index()
+        source.client.open.assert_called_with('manifests/weekly')
+        source.client.json.assert_not_called()
+        response = io.BytesIO(body)
+        response.headers = {'Docker-Content-Digest': sha}
+        source.client.open.return_value = response
+        self.assertEqual(source.current_index(sha), (sha, body))
+        source.client.open.assert_called_with('manifests/' + sha)
+        with self.assertRaisesRegex(ValueError, 'complete public'):
+            source.current_index('../manifests/latest')
+
     def test_relay_streams_digest_from_the_source_on_each_get(self):
         import io
         from unittest.mock import Mock
@@ -120,6 +181,47 @@ class PublicSourceTests(unittest.TestCase):
             self.assertEqual(output.getvalue(), b'body')
         self.assertEqual(remote.copy.call_count, 2)
         self.assertEqual(remote.copy.call_args.args[1], descriptor)
+
+
+class DirectProductTests(unittest.TestCase):
+    def test_wrapper_requires_the_private_root_and_preserves_other_arguments(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            real = directory / 'container'
+            real.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\"\n")
+            real.chmod(0o700)
+            expected = directory / 'expected root'
+            expected.mkdir()
+            env = dict(PATH=str(directory) + os.pathsep + os.environ['PATH'], CONTAINER_APP_ROOT=str(expected))
+            benchmark.guard_private_start(directory, env)
+            for command in (['system', 'start'], ['system', 'start', '--app-root', '/unrelated']):
+                with self.subTest(command=command):
+                    rejected = subprocess.run(['container', *command], env=env, capture_output=True)
+                    self.assertNotEqual(rejected.returncode, 0)
+                    self.assertEqual(rejected.stdout, b'')
+            commands = (['system', 'start', '--app-root', str(expected), '--enable-kernel-install'],
+                        ['run', '--rm', 'hinoshiba/workbench:latest', 'arg with spaces'])
+            for command in commands:
+                output = subprocess.run(['container', *command], env=env, text=True, capture_output=True, check=True)
+                self.assertEqual(output.stdout.splitlines(), command)
+                self.assertEqual(output.stderr, 'DF_HOST_SYSTEM_START absent\n' if command[0] == 'system' else '')
+            # Apple's Swift JSON encoder may escape every slash in an image name.
+            (expected / 'state.json').write_text(json.dumps({benchmark.INIT: {}}).replace('/', '\\/'))
+            startup = subprocess.run(['container', *commands[0]], env=env, text=True, capture_output=True, check=True)
+            self.assertEqual(startup.stderr, 'DF_HOST_SYSTEM_START present\n')
+
+    def test_direct_prepared_rejects_native_fallback_layers(self):
+        with tempfile.TemporaryDirectory() as temp:
+            app = Path(temp)
+            blobs = app / 'content/blobs/sha256'
+            blobs.mkdir(parents=True)
+            digest = 'sha256:' + hashlib.sha256(b'layer').hexdigest()
+            (blobs / digest[7:]).write_bytes(b'layer')
+            init_item = dict(digest='sha256:' + '1' * 64, size=1)
+            init = dict(index=init_item, manifest=init_item, config=init_item, layers=[])
+            image = dict(layers=[dict(digest=digest, size=5)])
+            with patch.object(benchmark.oci, 'verify_blobs'), self.assertRaisesRegex(RuntimeError, 'canonical application layers'):
+                benchmark.direct_snapshot(app, None, image, init, True)
 
 
 class BandwidthTests(unittest.TestCase):

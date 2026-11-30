@@ -1,0 +1,559 @@
+{
+  "httpReceiptColumns": [
+    "method",
+    "sha256",
+    "responseBodyBytes",
+    "startSeconds",
+    "endSeconds"
+  ],
+  "publisherMbpsLimit": 0,
+  "metricsOrigin": "immediately before container system start",
+  "macOS": "26.5.2",
+  "arch": "arm64",
+  "chip": "Apple M1 Pro",
+  "ramBytes": 17179869184,
+  "appleCLI": "container CLI version 1.0.0 (build: release, commit: ee848e3)",
+  "checkout": "30b8b5938290fa4a93da3d4ecd4929fcb76817c5",
+  "launcherSources": {
+    "Makefile": "sha256:cb5fb463b90daf09024cf06dcd07cfe6bbd90c3b25cb59ea9d86d51b8c97eaaf",
+    "scripts/apple_guest_network.py": "sha256:8b2e6d7907672614fba7eace0182c4b0aebae16b946ff5da5a506704d5bee011",
+    "scripts/apple_rootfs.py": "sha256:bc4d2fd748ec2254ced1197f4d0c8468461f8132562ef7abe86dea6403cc6356",
+    "scripts/apple_rootfs_gzip.py": "sha256:7528e0b14d18bc6b3d27c966d4e8d27e6755726ef432be1e237513d15e04ed5e",
+    "scripts/build_apple_rootfs.py": "sha256:0ae5c69be1c7887ef6fa6ec5f17783de253d29dd7ad934d5cdaece5b792273d0",
+    "scripts/container_runtime.py": "sha256:5bded9cf0a85de1adeabdc8d4489262d36e533718a3184bf1194172fa6bea3e2",
+    "scripts/image_build.py": "sha256:7b37c4e4c8f0d05f37749b42737887d2a247d3f67cf110f0a82e11ed1514ab55",
+    "scripts/launch.py": "sha256:8c0da828f52c0b083ee5c22142f805d1e8226fe7f992581da282b274b387d489",
+    "scripts/native_workbench.py": "sha256:543e19a54604a2c6c5ab17121c3bbcf249650ed24389015bebe3058d61480527",
+    "scripts/oci_registry.py": "sha256:2d21bf7d89edbc8c3612696ebae078197030287835aaaa134ce6b01d51a3e093",
+    "scripts/publish_apple_rootfs.py": "sha256:44e33cc7e7429cd82a497c5d3ee21b82fc50b3695af77967f16b906a777c99c8",
+    "scripts/release_images.py": "sha256:1f233166bfe663a6ab0082b7a50b1e342cb61ab4522c4ebce4059a35a0a0ef6c",
+    "scripts/version_lifecycle.py": "sha256:faf581cdd8f29e27a02991bd3069dff32dc8d4f4bb104603b340d47c02f2500b"
+  },
+  "mode": "on-demand",
+  "benchmarkSources": {
+    "benchmark-cold-first-command.py": "sha256:2a106b77ca758169fac112f142abdb19cf7b1069d0a69c7ce797e2471f638db4",
+    "benchmark-cold-oci.py": "sha256:ccc0afa9bac9eff91501c74ab04ab81f4d2ae522c375d143643491d196556c51",
+    "cold_public_registry.py": "sha256:e08676a1d70b40901acde00d2bc4a0962a709147c7527b038bf24cd6bb282047"
+  },
+  "verifyBoth": false,
+  "vminit": "ghcr.io/apple/containerization/vminit:0.33.3",
+  "kernelFilename": "vmlinux-6.18.15-186",
+  "skills": "full",
+  "kernel": {
+    "size": 16151040,
+    "digest": "sha256:2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+    "mediaType": "application/octet-stream"
+  },
+  "images": {
+    "hinoshiba/workbench:latest": {
+      "reference": "hinoshiba/workbench:latest",
+      "index": {
+        "digest": "sha256:05ac22d47714908f87f280b5c66a4d309b84a9fd93ee0cefc320c0a44a5a4ac0",
+        "size": 1609,
+        "mediaType": "application/vnd.oci.image.index.v1+json"
+      },
+      "manifest": {
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "digest": "sha256:e5a2d250b22d124bfaf1e1d48e9f5a21091402cc4ee89a83bb2fa99123b05ebf",
+        "size": 5795,
+        "platform": {
+          "architecture": "arm64",
+          "os": "linux"
+        }
+      },
+      "config": {
+        "mediaType": "application/vnd.oci.image.config.v1+json",
+        "digest": "sha256:5a428472ae24e3dc75d7e12915beeefb070159d8836e4392962b6f02aaeb902c",
+        "size": 11963
+      },
+      "layers": [
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:6542099f24f28e8effaa18375a01b636d7898b6807da55b7c2d7a7a8d9eb103c",
+          "size": 28965318
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:47ecfc43b0417a54d9eda3c2f5830409b92acfba196beec96475574222e7cf9b",
+          "size": 661
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:75575caf40d7174f1da6fb41ba0b9e183a808fd4a2b45cc88adfb1a0461336b6",
+          "size": 161506364
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:79dc30e416bd5c265d118c2e9fa74c5593e42e417c0e1974b91a3b7ca310552f",
+          "size": 161
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:54df256336caa28cedcc0e24e40b220c19aafa496f8afd15d5d50aa249d138d2",
+          "size": 301106019
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:5a6be7b01c31b15fa17b4534a03662734ab609a28af73d617538f83db4817ea0",
+          "size": 67784496
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:427098f7e2f3b322106c86a7f936e568dac6cd8e6e577d0014057825a6703868",
+          "size": 62374995
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:471a636506a922e695fabfcde2e4322415b3166bc581ef5948627ed99bfeeb6b",
+          "size": 98887882
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:22094d84471efbea6194c5accebc440246fe7dc3ae60bb471cec3279c9299482",
+          "size": 65579094
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1",
+          "size": 32
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:3dc2581cf80f315857289938dc871018a5887606c9cb2df02857c3b56394638b",
+          "size": 52547853
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:224ddb747896a156424d9781687647259aa21bf61659d660eab356586cdbf031",
+          "size": 1602
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:eb158dac2a814a671932bbddc24c0c54627e391d5dd4afca2cf4e9ef91f94997",
+          "size": 839
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:0ce74da99f28f31d0392521fb385a5927b17b932b323fc250eec6d7877368d18",
+          "size": 28032811
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:d84fe761104df7440da6526f86a649236e899903f938bdc86d81b0332293efb6",
+          "size": 1712
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:f57edbc8c1dbb6f8dd90d61911c28eee6d99b1fcd0c9785c0bc91a36fe30af90",
+          "size": 445
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:66f6098e2d26fbc96eff77ff8a5936b596307a03502827ce0cb787a55dceb6ca",
+          "size": 1272
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:19f7e4a918577686101c5631a90ce7c5755732f0a16969152c21e5b845f5ba18",
+          "size": 5901
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:7a952018e3b176161589982f931432e54475c1c7a85da61be8a6a619d47bc795",
+          "size": 2958
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:1de210c6081ca0a9d2a80d9e4a26c1fd92f7cef3fbd008e969dc17f008bd0037",
+          "size": 325
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:b339600611a42a9ae986bc0bddf0c37a3d390772bc7efda534a00653f1ac1aae",
+          "size": 1977
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:0ff98669354adac3150d900a5ac7fc7dc7e655bc6b7a3553544a20709243d923",
+          "size": 447
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:d9a2b982ca8b17044bcbadba9fe814f78e8da68b108b1a39b23322f4c2bb7593",
+          "size": 348
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:222983a59b979e2e77dd620039639dc774dadd4a93b212a225d92715360a3cdc",
+          "size": 918
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:045cb6141d65694f6341633368d8241fe69ea87db3ef5f4a95900e2edfde0dca",
+          "size": 435
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:70975944bb22dd3f58bfbd11596072e7cbb972c01302487d35e110f20c738423",
+          "size": 358
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:e0a19c05f6ef609127de4eeccae00fec965dbc66281c902eb7344f28af39af9b",
+          "size": 269
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:5df299074fb6121d60a78df64119b17ddc2f3e524bf135b98959f0b6f91b720e",
+          "size": 662
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:b75eb5f6ec347a32ed7a7326df85853a4168d488b13764e34eb0de5c761cdb5b",
+          "size": 2371
+        }
+      ]
+    },
+    "ghcr.io/apple/containerization/vminit:0.33.3": {
+      "reference": "ghcr.io/apple/containerization/vminit:0.33.3",
+      "index": {
+        "mediaType": "application/vnd.oci.image.index.v1+json",
+        "size": 306,
+        "digest": "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952"
+      },
+      "manifest": {
+        "digest": "sha256:43113e6a2b8a1a99ec9bf97e919e44621590d4c6ed0f862cf30d2fe17d663338",
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "platform": {
+          "architecture": "arm64",
+          "os": "linux",
+          "variant": "v8"
+        },
+        "size": 409
+      },
+      "config": {
+        "digest": "sha256:74aad86baed53dcdf9fd132d9974a03bf83b99b717fb71bebc76f539ddf7c92e",
+        "mediaType": "application/vnd.oci.image.config.v1+json",
+        "size": 255
+      },
+      "layers": [
+        {
+          "digest": "sha256:895a3d4b93e625760a8d40b078fe708b5bea8f815bf767131d271055f7d4fdc0",
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "size": 66839386
+        }
+      ]
+    }
+  },
+  "trials": [
+    {
+      "sample": 1,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "condition": "stock",
+      "publisher": "anonymous-docker-hub-relay",
+      "startedAtUTC": "2026-11-30T22:10:03.383582+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "vmImageSnapshotAllocatedBytes": 3744956416,
+      "vmImageSnapshotLogicalBytes": 549755813888,
+      "delivery": "stock-oci",
+      "target": "workbench",
+      "aiMode": null,
+      "image": "hinoshiba/workbench:latest",
+      "imageManifest": "sha256:e5a2d250b22d124bfaf1e1d48e9f5a21091402cc4ee89a83bb2fa99123b05ebf",
+      "startAndInitSeconds": null,
+      "kernelSeconds": null,
+      "kernel": {
+        "size": 16151040,
+        "digest": "sha256:2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+        "mediaType": "application/octet-stream"
+      },
+      "kernelFilename": "vmlinux-6.18.15-186",
+      "vminitImage": {
+        "reference": "ghcr.io/apple/containerization/vminit:0.33.3",
+        "index": {
+          "mediaType": "application/vnd.oci.image.index.v1+json",
+          "size": 306,
+          "digest": "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952"
+        },
+        "manifest": {
+          "digest": "sha256:43113e6a2b8a1a99ec9bf97e919e44621590d4c6ed0f862cf30d2fe17d663338",
+          "mediaType": "application/vnd.oci.image.manifest.v1+json",
+          "platform": {
+            "architecture": "arm64",
+            "os": "linux",
+            "variant": "v8"
+          },
+          "size": 409
+        },
+        "config": {
+          "digest": "sha256:74aad86baed53dcdf9fd132d9974a03bf83b99b717fb71bebc76f539ddf7c92e",
+          "mediaType": "application/vnd.oci.image.config.v1+json",
+          "size": 255
+        },
+        "layers": [
+          {
+            "digest": "sha256:895a3d4b93e625760a8d40b078fe708b5bea8f815bf767131d271055f7d4fdc0",
+            "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+            "size": 66839386
+          }
+        ]
+      },
+      "vminitPresentAfterSystemStart": false,
+      "bootstrapHTTPBodyBytes": null,
+      "systemBootstrapSeconds": 13.465796,
+      "imagePullAndUnpackSeconds": 55.261394,
+      "applicationHTTPBodyBytes": 866827892,
+      "applicationGETWindowSeconds": 33.824946,
+      "applicationPayloadMbps": 205.015,
+      "lastAppHTTPResponseToCommandSeconds": 31.92512,
+      "guestReceivedBytes": 1208,
+      "commandSeconds": 10.551688,
+      "vmExitSeconds": 10.698991,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "firstCommandFromEmptySeconds": 79.278886,
+      "exitFromEmptySeconds": 79.426212,
+      "responseBodyBytes": 866827892,
+      "firstAppRequestToCommandSeconds": 65.751862,
+      "httpReceipts": [
+        [
+          "HEAD",
+          "sha256:05ac22d47714908f87f280b5c66a4d309b84a9fd93ee0cefc320c0a44a5a4ac0",
+          0,
+          13.527023,
+          13.527112
+        ],
+        [
+          "GET",
+          "sha256:05ac22d47714908f87f280b5c66a4d309b84a9fd93ee0cefc320c0a44a5a4ac0",
+          1609,
+          13.52882,
+          15.879665
+        ],
+        [
+          "GET",
+          "sha256:e5a2d250b22d124bfaf1e1d48e9f5a21091402cc4ee89a83bb2fa99123b05ebf",
+          5795,
+          15.883408,
+          16.979875
+        ],
+        [
+          "GET",
+          "sha256:47ecfc43b0417a54d9eda3c2f5830409b92acfba196beec96475574222e7cf9b",
+          661,
+          16.989798,
+          18.593869
+        ],
+        [
+          "GET",
+          "sha256:6542099f24f28e8effaa18375a01b636d7898b6807da55b7c2d7a7a8d9eb103c",
+          28965318,
+          16.99631,
+          18.594235
+        ],
+        [
+          "GET",
+          "sha256:5a428472ae24e3dc75d7e12915beeefb070159d8836e4392962b6f02aaeb902c",
+          11963,
+          16.983953,
+          18.594668
+        ],
+        [
+          "GET",
+          "sha256:79dc30e416bd5c265d118c2e9fa74c5593e42e417c0e1974b91a3b7ca310552f",
+          161,
+          18.597049,
+          20.164291
+        ],
+        [
+          "GET",
+          "sha256:5a6be7b01c31b15fa17b4534a03662734ab609a28af73d617538f83db4817ea0",
+          67784496,
+          20.168381,
+          26.167457
+        ],
+        [
+          "GET",
+          "sha256:75575caf40d7174f1da6fb41ba0b9e183a808fd4a2b45cc88adfb1a0461336b6",
+          161506364,
+          18.600558,
+          28.528146
+        ],
+        [
+          "GET",
+          "sha256:427098f7e2f3b322106c86a7f936e568dac6cd8e6e577d0014057825a6703868",
+          62374995,
+          26.17632,
+          31.3283
+        ],
+        [
+          "GET",
+          "sha256:54df256336caa28cedcc0e24e40b220c19aafa496f8afd15d5d50aa249d138d2",
+          301106019,
+          18.603885,
+          32.223256
+        ],
+        [
+          "GET",
+          "sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1",
+          32,
+          32.230543,
+          33.386069
+        ],
+        [
+          "GET",
+          "sha256:471a636506a922e695fabfcde2e4322415b3166bc581ef5948627ed99bfeeb6b",
+          98887882,
+          28.536759,
+          35.020986
+        ],
+        [
+          "GET",
+          "sha256:22094d84471efbea6194c5accebc440246fe7dc3ae60bb471cec3279c9299482",
+          65579094,
+          31.336402,
+          36.389779
+        ],
+        [
+          "GET",
+          "sha256:224ddb747896a156424d9781687647259aa21bf61659d660eab356586cdbf031",
+          1602,
+          35.024088,
+          36.538365
+        ],
+        [
+          "GET",
+          "sha256:eb158dac2a814a671932bbddc24c0c54627e391d5dd4afca2cf4e9ef91f94997",
+          839,
+          36.393974,
+          37.992408
+        ],
+        [
+          "GET",
+          "sha256:3dc2581cf80f315857289938dc871018a5887606c9cb2df02857c3b56394638b",
+          52547853,
+          33.389734,
+          38.039048
+        ],
+        [
+          "GET",
+          "sha256:d84fe761104df7440da6526f86a649236e899903f938bdc86d81b0332293efb6",
+          1712,
+          37.99606,
+          39.612161
+        ],
+        [
+          "GET",
+          "sha256:f57edbc8c1dbb6f8dd90d61911c28eee6d99b1fcd0c9785c0bc91a36fe30af90",
+          445,
+          38.046935,
+          39.635387
+        ],
+        [
+          "GET",
+          "sha256:0ce74da99f28f31d0392521fb385a5927b17b932b323fc250eec6d7877368d18",
+          28032811,
+          36.550353,
+          40.248019
+        ],
+        [
+          "GET",
+          "sha256:66f6098e2d26fbc96eff77ff8a5936b596307a03502827ce0cb787a55dceb6ca",
+          1272,
+          39.615411,
+          41.221475
+        ],
+        [
+          "GET",
+          "sha256:19f7e4a918577686101c5631a90ce7c5755732f0a16969152c21e5b845f5ba18",
+          5901,
+          39.638338,
+          41.228066
+        ],
+        [
+          "GET",
+          "sha256:7a952018e3b176161589982f931432e54475c1c7a85da61be8a6a619d47bc795",
+          2958,
+          40.259875,
+          41.904384
+        ],
+        [
+          "GET",
+          "sha256:1de210c6081ca0a9d2a80d9e4a26c1fd92f7cef3fbd008e969dc17f008bd0037",
+          325,
+          41.223615,
+          42.76001
+        ],
+        [
+          "GET",
+          "sha256:b339600611a42a9ae986bc0bddf0c37a3d390772bc7efda534a00653f1ac1aae",
+          1977,
+          41.231861,
+          42.829994
+        ],
+        [
+          "GET",
+          "sha256:0ff98669354adac3150d900a5ac7fc7dc7e655bc6b7a3553544a20709243d923",
+          447,
+          41.907642,
+          43.526155
+        ],
+        [
+          "GET",
+          "sha256:d9a2b982ca8b17044bcbadba9fe814f78e8da68b108b1a39b23322f4c2bb7593",
+          348,
+          42.763036,
+          44.275966
+        ],
+        [
+          "GET",
+          "sha256:222983a59b979e2e77dd620039639dc774dadd4a93b212a225d92715360a3cdc",
+          918,
+          42.832585,
+          44.430256
+        ],
+        [
+          "GET",
+          "sha256:045cb6141d65694f6341633368d8241fe69ea87db3ef5f4a95900e2edfde0dca",
+          435,
+          43.528752,
+          45.05834
+        ],
+        [
+          "GET",
+          "sha256:70975944bb22dd3f58bfbd11596072e7cbb972c01302487d35e110f20c738423",
+          358,
+          44.279189,
+          45.82103
+        ],
+        [
+          "GET",
+          "sha256:e0a19c05f6ef609127de4eeccae00fec965dbc66281c902eb7344f28af39af9b",
+          269,
+          44.432833,
+          46.012609
+        ],
+        [
+          "GET",
+          "sha256:5df299074fb6121d60a78df64119b17ddc2f3e524bf135b98959f0b6f91b720e",
+          662,
+          45.060876,
+          46.582515
+        ],
+        [
+          "GET",
+          "sha256:b75eb5f6ec347a32ed7a7326df85853a4168d488b13764e34eb0de5c761cdb5b",
+          2371,
+          45.823465,
+          47.353766
+        ]
+      ]
+    }
+  ],
+  "bootstrapSource": "upstream-apple-cli-defaults"
+}
