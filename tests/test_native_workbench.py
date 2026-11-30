@@ -12,7 +12,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from native_workbench import Project, Session, native_command
+from native_workbench import Project, Session, automatic_probe, native_command
 
 
 class NativeCommandTests(unittest.TestCase):
@@ -22,6 +22,14 @@ class NativeCommandTests(unittest.TestCase):
 
     def parse(self, args, **kwargs):
         return native_command(args, self.images, self.project, **kwargs)
+
+    def test_automatic_probes_are_bounded(self):
+        for command in (['true'], ['echo', 'word with spaces'], ['sleep', '2'], ['go', 'version']):
+            self.assertTrue(automatic_probe(command), command)
+        for command in ([], ['sh', '-c', 'echo test'], ['sleep', '200'], ['cat', '/workspace/data']):
+            self.assertFalse(automatic_probe(command), command)
+        self.assertIsNotNone(self.parse([*self.prefix, '--pull=never', 'tool:1', 'true']))
+        self.assertIsNone(self.parse([*self.prefix, '--pull=always', 'tool:1', 'true']))
 
     def test_options_reconstructed_before_immutable_image_and_argv_boundary(self):
         args = ['--interactive', '-v', str(self.project.requested) + ':/workspace:ro', '-e', 'LABEL=$HOME',
@@ -123,6 +131,22 @@ class NativeClientTests(unittest.TestCase):
         thread = threading.Thread(target=server)
         thread.start()
         self.addCleanup(thread.join, 2)
+
+    def test_automatic_uses_matching_local_arm64_digest_and_default_context(self):
+        digest = 'sha256:' + 'b' * 64
+        with tempfile.TemporaryDirectory() as home, mock.patch.object(Path, 'home', return_value=Path(home)), \
+                mock.patch.object(self.client.subprocess, 'run') as inspect:
+            inspect.return_value = subprocess.CompletedProcess([], 0, f'linux/arm64 ["tool@{digest}"]')
+            self.assertTrue(self.client.matches_docker('tool:1', digest, ''))
+            self.assertFalse(self.client.matches_docker('tool:1', 'sha256:other', ''))
+            inspect.return_value = subprocess.CompletedProcess([], 0, f'linux/amd64 ["tool@{digest}"]')
+            self.assertFalse(self.client.matches_docker('tool:1', digest, ''))
+            (Path(home) / '.docker').mkdir()
+            for settings in ({'currentContext': 'lab'}, {'proxies': {'default': {'httpProxy': 'local'}}}):
+                (Path(home) / '.docker/config.json').write_text(json.dumps(settings))
+                inspect.reset_mock()
+                self.assertFalse(self.client.matches_docker('tool:1', digest, ''))
+                inspect.assert_not_called()
 
     def test_server_declines_before_acceptance(self):
         self.reply([(b'F', b'')])

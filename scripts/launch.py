@@ -12,6 +12,7 @@ import re
 import shlex
 import shutil
 import signal
+import socket
 import stat
 import subprocess
 import sys
@@ -33,6 +34,9 @@ class Options:
         self.home = Path.home()
         self.engine = os.environ.get('DF_ENGINE') or 'auto'
         self.apple_rootfs = os.environ.get('DF_APPLE_ROOTFS') or 'n'
+        self.docker_backend = os.environ.get('DF_DOCKER_BACKEND') or 'auto'
+        if self.docker_backend not in ('auto', 'docker'):
+            raise ValueError('docker_backend must be auto or docker')
         self.ssh_files_disabled = (os.environ.get('DF_SSH_FILES') == 'n'
                                    or os.environ.get('DOCKERFILES_SSH_FILES_DISABLED') == '1')
         self.auto_install = os.environ.get('DF_AUTO_INSTALL', 'y') != 'n'
@@ -459,6 +463,56 @@ class Launcher:
             self.runtime.require_disabled_integrations(self.o.name, ssh_agent=ssh_disabled, docker_socket=docker_disabled,
                                                        ssh_files=self.o.ssh_files_disabled)
 
+    @contextlib.contextmanager
+    def automatic_socket(self, detached):
+        binary = shutil.which(self.runtime.binary)
+        if not binary:
+            yield None
+            return
+        images = ['alpine:3.22']
+        for name in ('golang', 'node', 'python', 'rust'):
+            version = (self.o.repo / 'version' / name / 'strict').read_text().strip()
+            if re.fullmatch(r'[0-9]+(?:\.[0-9]+)*', version):
+                images.append(f'{name}:{version}')
+        helper = Path(__file__).with_name('native_workbench.py')
+        parent, child = socket.socketpair()
+        with parent, child:
+            try:
+                process = subprocess.Popen([sys.executable, '-I', str(helper), str(child.fileno()), binary,
+                                            self.o.name, *images], pass_fds=(child.fileno(),), start_new_session=True,
+                                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                yield None
+                return
+            child.close()
+            handed_off = False
+            try:
+                parent.settimeout(5)
+                try:
+                    with parent.makefile('rb') as stream:
+                        line = stream.readline(128)
+                except OSError:
+                    line = b''
+                if not line.endswith(b'\n'):
+                    yield None
+                    return
+                path = Path(os.fsdecode(line.rstrip(b'\n')))
+                yield path
+                if detached:
+                    try:
+                        parent.sendall(b'detached\n')
+                        handed_off = True
+                    except BrokenPipeError:
+                        pass
+            finally:
+                parent.close()
+                if not handed_off:
+                    try:
+                        process.wait(timeout=15)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+
     def start(self, testing=False, native_socket=None):
         if not testing and not self.o.ai:
             state = self.runtime.container_state(self.o.name)
@@ -535,9 +589,19 @@ class Launcher:
             # inside Apple workbench, only this shared absolute path (not the
             # guest's /tmp) exists on the host too.
             temporary_parent = str(self.o.home / '.shared_cache')
-        with tempfile.TemporaryDirectory(prefix='dockerfiles-ai-', dir=temporary_parent) as temporary:
+        with contextlib.ExitStack() as resources:
+            temporary = resources.enter_context(tempfile.TemporaryDirectory(prefix='dockerfiles-ai-', dir=temporary_parent))
             if self.o.target == 'workbench':
                 self.workbench_options(args)
+                if (not native_socket and self.runtime.engine == 'apple' and self.o.docker_backend == 'auto'
+                        and self.o.docker_socket != 'n' and not self.o.autorm
+                        and not os.environ.get('DOCKER_HOST') and not os.environ.get('DOCKER_CONTEXT')):
+                    native_socket = resources.enter_context(self.automatic_socket('--detach' in args))
+                    if native_socket:
+                        self.env(args, 'DOCKERFILES_DOCKER_ROUTING', 'auto')
+                        self.env(args, 'DOCKERFILES_NATIVE_SESSION', native_socket.parent.name)
+                if self.o.docker_backend == 'docker':
+                    self.env(args, 'WORKBENCH_DOCKER_BACKEND', 'docker')
                 if native_socket:
                     self.mount(args, native_socket, '/run/dockerfiles-native.sock')
                     args.extend(['--label', 'io.github.hinoshiba.native-session=' + native_socket.parent.name])
@@ -618,7 +682,10 @@ class Launcher:
     def attach(self):
         if self.runtime.container_state(self.o.name) == 'running':
             self.check_reuse()
-            self.runtime.exec(self.terminal_options() + [self.o.name] + self.command(attach=True))
+            options = self.terminal_options()
+            if self.o.target == 'workbench' and self.o.docker_backend == 'docker':
+                options += ['--env', 'WORKBENCH_DOCKER_BACKEND=docker']
+            self.runtime.exec(options + [self.o.name] + self.command(attach=True))
 
     def dispatch(self, action):
         if action in ('install', 'uninstall'):
@@ -632,9 +699,15 @@ class Launcher:
         if action not in ('allclean', 'allrm', 'allrmi', 'allrmo', 'check_health'):
             self.check_target()
         self.runtime.ensure()
-        if action == 'native-workbench' or (action == 'all' and os.environ.get('DF_NATIVE_IMAGES')):
+        if action == 'native-workbench' and self.o.docker_backend == 'docker':
+            if self.o.docker_socket in ('', 'n'):
+                raise ValueError('Docker-only native-workbench requires docker_socket=<path>; '
+                                 'make target=workbench docker_backend=docker uses the normal Docker socket')
+            action = 'all'
+        if self.o.docker_backend != 'docker' and (action == 'native-workbench' or
+                (action == 'all' and os.environ.get('DF_NATIVE_IMAGES'))):
             self.native_workbench(native_only=action == 'native-workbench')
-        elif os.environ.get('DF_NATIVE_IMAGES') and action in ('start', 'test'):
+        elif self.o.docker_backend != 'docker' and os.environ.get('DF_NATIVE_IMAGES') and action in ('start', 'test'):
             raise ValueError('Use make native-workbench for a foreground native session')
         elif action == 'all':
             self.start()

@@ -84,3 +84,5 @@ workbench の `cmd` は従来どおり Bash のコマンドとして評価しま
 配布物の SHA-256 とサイズを検証してから、`~/Library/Caches/dockerfiles/apple-rootfs-v1` に読み取り専用のテンプレートを保存します。APFS 上で起動ごとに独立した書き込み可能コピーを作成します。キャッシュ済みタグはレジストリの通信障害時にも利用できます。2つのイメージを使う場合、各テンプレートを別々に取得・保存します。WorkBench と AI イメージ間でレイヤーを共有する通常の OCI 配布とは、必要な帯域・ディスク量が異なります。
 
 名前付きコンテナは `make stop target=workbench cname=<名前>` で停止・削除できます。`make clean target=workbench engine=apple` は対応するテンプレートと通常イメージを削除します。起動中のコンテナは独立したコピーを使います。Apple のルートボリュームとテンプレートが同じ APFS ボリューム上にあり、クローンを作成できることが必要です。
+
+Apple workbench の Docker コマンドは `docker_backend=auto|docker` で切り替えます。[実行対象とコマンドごとの変更](container-runtimes.md#通常の-workbench-で-docker-コマンドの実行先を選ぶ)
