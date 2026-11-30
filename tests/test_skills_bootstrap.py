@@ -34,9 +34,9 @@ class SkillsBootstrapTests(unittest.TestCase):
         ((self.source / name).resolve()).mkdir()
         (self.source / name / 'SKILL.md').write_text(f'---\nname: {name}\ndescription: fixture\n---\n')
 
-    def run_bootstrap(self, **env):
-        result = subprocess.run(['bash', str(SCRIPT)], env=dict(self.env, **env), text=True, capture_output=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
+    def run_bootstrap(self, scope="all", status=0, **env):
+        result = subprocess.run(['bash', str(SCRIPT), scope], env=dict(self.env, **env), text=True, capture_output=True)
+        self.assertEqual(result.returncode, status, result.stderr)
         return result
 
     def test_repo_aliases_resolve_to_same_skills_without_template(self):
@@ -89,3 +89,19 @@ class SkillsBootstrapTests(unittest.TestCase):
         self.run_bootstrap(SKILLS_BOOTSTRAP='0')
         self.assertFalse(self.log.exists())
         self.assertEqual(list(self.home.iterdir()), [])
+
+    def test_on_demand_scopes_prepare_only_the_requested_tool(self):
+        self.run_bootstrap('local')
+        self.assertFalse(self.log.exists())
+        self.assertTrue((self.home / '.claude/skills/one/SKILL.md').is_file())
+        self.run_bootstrap('codex', FAIL_INSTALL='1', status=1)
+        self.assertFalse((self.home / '.codex/.cc-plugin-codex.bootstrap').exists())
+        self.run_bootstrap('codex')
+        self.assertNotIn('plugin marketplace add', self.log.read_text())
+        self.assertTrue((self.home / '.codex/.cc-plugin-codex.bootstrap').exists())
+        self.log.unlink()
+        self.run_bootstrap('claude', FAIL_INSTALL='1', status=1)
+        self.assertFalse((self.home / '.claude/.standard-skills.bootstrap').exists())
+        self.run_bootstrap('claude')
+        self.assertNotIn('cc-plugin-codex@latest', self.log.read_text())
+        self.assertTrue((self.home / '.claude/.standard-skills.bootstrap').is_file())

@@ -28,8 +28,8 @@
 #   SKILLS_BOOTSTRAP=0   Disable this bootstrap entirely.
 #   SKILLS_REFRESH=1     Force re-install / "plugin update" even if already set up.
 #
-# This script is best-effort: it must never abort the container start, so it
-# always exits 0.
+# Container startup is best-effort. A single-tool call reports installation
+# failures so a later invocation can retry.
 
 set -u
 
@@ -113,7 +113,7 @@ setup_codex() {
 	log "Installing cc-plugin-codex (use Claude Code from inside Codex)..."
 	run npx -y cc-plugin-codex@latest install || { rm -f "${sentinel}"; return 1; }
 
-	: > "${sentinel}" 2>/dev/null || true
+	: > "${sentinel}" 2>/dev/null || return 1
 	log "Codex plugin installed; run '\$cc:setup' once inside Codex to finish wiring."
 }
 
@@ -154,14 +154,30 @@ setup_coding_skills() {
 	return "$failed"
 }
 
-# Local skills do not depend on the network or external plugin installation.
-setup_coding_skills || warn "Some local skills could not be linked."
-setup_claude || warn "Claude plugins incomplete; retrying on next start."
-setup_codex || warn "Codex plugin incomplete; retrying on next start."
-ecc_helper="$(dirname "${BASH_SOURCE[0]}")/setup_ecc.sh"
-if [ -f "$ecc_helper" ]; then
-	bash "$ecc_helper" || warn "ECC setup incomplete; retrying on next start."
-fi
+setup_claude_plugins() {
+	local failed=0
+	setup_claude || failed=1
+	local ecc_helper="$(dirname "${BASH_SOURCE[0]}")/setup_ecc.sh"
+	if [ -f "$ecc_helper" ]; then
+		bash "$ecc_helper" || failed=1
+	fi
+	return "$failed"
+}
 
+# The on-demand stager needs a failure status to keep its retry link active.
+case "${1:-all}" in
+	local) setup_coding_skills; exit $? ;;
+	codex) setup_codex; exit $? ;;
+	claude) setup_claude_plugins; exit $? ;;
+	all) ;;
+	*) echo "Unknown skills scope: $1" >&2; exit 2 ;;
+esac
+
+setup_coding_skills || warn "Some local skills could not be linked."
+# Codex writes its own configuration. Claude and ECC share a plugin registry.
+setup_codex &
+codex_bootstrap=$!
+setup_claude_plugins || warn "Claude plugins incomplete; retrying on next start."
+wait "$codex_bootstrap" || warn "Codex plugin incomplete; retrying on next start."
 log "Standard skills bootstrap complete."
 exit 0
