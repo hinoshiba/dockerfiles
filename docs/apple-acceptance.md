@@ -154,3 +154,9 @@ python3 tests/benchmark-workbench-cold.py --engine apple --samples 5 \
 AI セッションでは `go`、`rustc`、`cargo`、`rustup` を直接呼べます。`cargo install` の保存先は作業ユーザーの `~/.cargo/bin` です。`~/.rustup` に既存の設定やツールチェーンがあればそれを優先し、空のディレクトリではイメージ同梱版を読み取り専用で使います。別の Rust を追加したいセッションでは `export RUSTUP_HOME="$HOME/.rustup"` で個人用の保存先を選べます。
 
 workbench を新しい端末に導入し、その後 AI イメージを追加する場合の転送・展開は、独立した Apple ImageStore で確認できます。[Apple Silicon でのイメージ取得・展開](apple-cold-delivery.md)
+
+## 統合版の実機結果
+
+2026 年 12 月 1 日の Apple Silicon 端末で、`make check` の 208 件と、Apple container・Docker Desktop を対象とする `make check-apple` が成功しました。生成した Go、Rust、Node、Python の各プロジェクトで、通常の Docker 実行と SSH Agent による署名、Apple のオフラインテストを確認しました。通常の Docker 試験では、共有 Makefile の更新時刻がゲストの時計より 0.31〜0.32 秒先だったため GNU Make が警告を出しました。ビルド、出力、実行 UID、各テストの期待値はすべて一致しました。
+
+Docker Desktop を動かしたまま、Mac の PATH から Docker CLI を外し、Docker ソケットを共有しない workbench でも `native-workbench-smoke.py` が成功しました。Apple の子 VM の生成、標準入出力、終了コード、読み取り専用マウント、セッション終了時の片付けを確認しました。
