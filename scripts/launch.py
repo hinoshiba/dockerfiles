@@ -314,7 +314,7 @@ class Launcher:
         if gitconfig.exists():
             self.mount(args, gitconfig, home / '.gitconfig', readonly=True)
         self.env(args, 'WORK_DIR', self.o.work_dir)
-        for key in ('SKILLS_BOOTSTRAP', 'SKILLS_REFRESH', 'ECC_BOOTSTRAP'):
+        for key in ('AI_TOOLS', 'SKILLS_BOOTSTRAP', 'SKILLS_REFRESH', 'ECC_BOOTSTRAP'):
             self.env(args, key, os.environ.get(key, ''))
         self.docker_socket(args)
 

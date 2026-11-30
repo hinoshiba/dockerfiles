@@ -5,7 +5,7 @@ if [ "$#" -eq 0 ]; then
 	set -- /bin/bash
 fi
 
-function update_startup_tools() {
+function update_latest_tools() {
 	command -v npm > /dev/null || {
 		echo "ERROR: npm not found; cannot update codex" >&2
 		exit 1
@@ -16,14 +16,28 @@ function update_startup_tools() {
 
 	echo "Updating claude..."
 	sudo -iu "${LOCAL_WHOAMI}" bash -o pipefail -c "curl -fsSL https://claude.ai/install.sh | bash"
+}
+
+function setup_startup_tools() {
+	local profile
+	case "${AI_TOOLS:-latest}" in
+		latest) update_latest_tools ;;
+		cached|refresh)
+			command -v codex >/dev/null || { echo "The AI image must contain codex." >&2; exit 1; }
+			sudo -H -u "${LOCAL_WHOAMI}" python3 /usr/local/bin/setup_cached_claude.py "${AI_TOOLS}"
+			tool_env=(DISABLE_AUTOUPDATER=1)
+			;;
+		*) echo 'AI_TOOLS must be latest, cached, or refresh.' >&2; exit 1 ;;
+	esac
 	for profile in "${user_home}/.bashrc" "${user_home}/.profile"; do
-		grep -qxF 'export PATH="${HOME}/.local/bin:$PATH"' "${profile}" 2>/dev/null || \
-			printf '%s\n' 'export PATH="${HOME}/.local/bin:$PATH"' | sudo -u "${LOCAL_WHOAMI}" tee -a "${profile}" >/dev/null
+		grep -qxF 'export PATH="${HOME}/.local/bin:$PATH"' "$profile" 2>/dev/null || \
+			printf '%s\n' 'export PATH="${HOME}/.local/bin:$PATH"' | sudo -u "${LOCAL_WHOAMI}" tee -a "$profile" >/dev/null
 	done
 
 	echo "Setting up standard skills (claude/codex plugins)..."
 	sudo -iu "${LOCAL_WHOAMI}" env \
 		HOME="/home/${LOCAL_WHOAMI}" \
+		PATH="$guest_path" "${tool_env[@]}" \
 		SKILLS_BOOTSTRAP="${SKILLS_BOOTSTRAP:-}" \
 		SKILLS_REFRESH="${SKILLS_REFRESH:-}" \
 		ECC_BOOTSTRAP="${ECC_BOOTSTRAP:-}" \
@@ -39,7 +53,7 @@ function exec_usershell() {
 		SSH_AUTH_SOCK="${SSH_AUTH_SOCK:-}" \
 		DOCKERFILES_SSH_AGENT_DISABLED="${DOCKERFILES_SSH_AGENT_DISABLED:-}" \
 		DOCKERFILES_DOCKER_SSH_SOCK="${DOCKERFILES_DOCKER_SSH_SOCK:-}" \
-		PATH="/home/${LOCAL_WHOAMI}/.local/bin:${PATH}" \
+		PATH="$guest_path" "${tool_env[@]}" \
 		bash -c 'cd "$1" || exit 1; shift; exec "$@"' bash "${WORK_DIR}" "$@"
 }
 
@@ -168,7 +182,9 @@ if [ -d "${user_home}/.host.ssh" ] && [ ! -e "${user_home}/.ssh" ]; then
 	sudo -u "${LOCAL_WHOAMI}" ln -s "${user_home}/.host.ssh" "${user_home}/.ssh"
 fi
 
-update_startup_tools
+guest_path="${user_home}/.local/bin:${PATH}"
+tool_env=()
+setup_startup_tools
 
 notice_codex_setup "$@"
 exec_usershell "$@"

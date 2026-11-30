@@ -531,10 +531,10 @@ elif argv[:1] == ["run"]:
         self.assertIn("localhost/workbench:latest", self.run_call())
 
     def test_ai_skill_bootstrap_controls_are_forwarded(self):
-        self.env.update(SKILLS_BOOTSTRAP="1", SKILLS_REFRESH="1", ECC_BOOTSTRAP="0")
+        self.env.update(AI_TOOLS="cached", SKILLS_BOOTSTRAP="1", SKILLS_REFRESH="1", ECC_BOOTSTRAP="0")
         self.invoke(target="claude")
         call = self.run_call()
-        for value in ("SKILLS_BOOTSTRAP=1", "SKILLS_REFRESH=1", "ECC_BOOTSTRAP=0"):
+        for value in ("AI_TOOLS=cached", "SKILLS_BOOTSTRAP=1", "SKILLS_REFRESH=1", "ECC_BOOTSTRAP=0"):
             self.assertIn(value, call)
 
     def test_ai_aliases_use_composite_image_and_forward_args(self):

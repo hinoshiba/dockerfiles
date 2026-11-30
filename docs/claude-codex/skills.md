@@ -11,7 +11,7 @@ claude-codex 標準skills (plugins)
 
 ## 何が入るか
 
-コンテナ起動時 (`exec_user.sh` の `update_startup_tools`) に
+コンテナ起動時 (`exec_user.sh` の `setup_startup_tools`) に
 [`setup_skills.sh`](../../dockerfiles/claude-codex/setup_skills.sh) が実行され、
 以下を **冪等 (idempotent) かつ best-effort** で導入します。
 
@@ -46,10 +46,41 @@ claude-codex 標準skills (plugins)
 	* host のデフォルトの `~/.claude*` / `~/.codex*` は使わないので、ホスト直の設定には影響しません。
 * 起動のたびに `setup_skills.sh` を流すことで、plugin 集合を常に収束させます
   (導入済みなら高速に no-op)。
-* イメージ自体は週次で再ビルドされ、`@openai/codex` と `claude` 本体は起動毎に更新されるため、
+* イメージ自体は週次で再ビルドされ、`@openai/codex` と `claude` 本体は既定で起動毎に更新されるため、
   基盤CLIも新しい状態を保てます。
 
 これにより「公式の更新に追従しやすい形」で plugin を追加・維持できます。
+
+## 繰り返し使う CLI のインストール
+
+`AI_TOOLS=latest` が既定です。各起動で Codex と Claude を更新します。同じ Mac で何度も起動する場合は、両方のターゲットで次の設定を利用できます。
+
+```sh
+make target=codex AI_TOOLS=cached
+make target=claude AI_TOOLS=refresh
+```
+
+`cached` はイメージ内の Codex を使い、Claude は初回に公式 npm パッケージからゲストユーザー権限で取得します。動作確認した Linux 実行ファイルをホストの `~/.shared_ai_cache/.claude/.dockerfiles-tools/<arch>/claude` に保存します。次回から CLI インストーラーへの通信を省略します。Codex は AI イメージを更新すると切り替わります。[Claude の npm 配布](https://code.claude.com/docs/en/setup#install-with-npm)
+
+`refresh` は Claude を再取得します。新版の `--version` が成功してから保存先を切り替えるため、取得に失敗した場合も `cached` で直前の版を起動できます。異なる VM の初回起動が重なるとそれぞれダウンロードすることがあります。中断後も同じコマンドを再実行できます。キャッシュ利用時は Claude の自動更新を抑止します。
+
+プラグインとローカル skills はすべてのモードで既存の設定に従って初期化します。イメージ取得、プラグイン導入、AI サービスの利用に必要な通信はそれぞれの設定に従います。
+
+### Apple ホストでの実測
+
+macOS 26.5.2 / arm64、Apple container 1.0.0 で候補の Linux arm64 イメージをロードし、`make test target=codex` の開始から両 CLI の `--version` とローカル skills の確認、VM の終了まで測定しました。ホストの認証情報を使わず、外部プラグインには導入済みのテスト状態を用意しました。
+
+| 条件 | 実時間 | 起動時に実行した CLI インストール |
+| --- | ---: | --- |
+| `latest`（3 回の中央値） | 17.92 秒 | 毎回 Codex と Claude |
+| `cached` 初回 | 6.94 秒 | Claude のみ |
+| `cached` 2 回目以降（3 回の中央値） | 1.96 秒 | 0 回 |
+
+繰り返し起動の所要時間は 89.1% 減りました。Claude はどちらも 2.1.332、Codex は `latest` が 0.172.0、イメージ同梱版が 0.169.0 でした。ダウンロード済みの対応イメージで再計測できます。
+
+```sh
+python3 tests/benchmark-ai-tools.py --creater hinoshiba --tag latest
+```
 
 ## 制御 (環境変数)
 
