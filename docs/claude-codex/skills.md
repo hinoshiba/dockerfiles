@@ -134,8 +134,3 @@ ECC の状態・初期 hook 設定は [ECC の説明](everything-claude-code.md)
 * openai/codex-plugin-cc: <https://github.com/openai/codex-plugin-cc>
 * sendbird/cc-plugin-codex: <https://github.com/sendbird/cc-plugin-codex>
 * anthropics/claude-plugins-official: <https://github.com/anthropics/claude-plugins-official>
-
-
-## 空のホームでの ECC 取得
-
-最初の Claude 起動では、標準マーケットプレイスの登録中に ECC の固定リリースをコンテナ内の一時ディレクトリへ浅く取得します。タグのコミットがレビュー済み SHA と一致したときだけ、Claude の通常のプラグインインストーラーがこのコピーを使います。インストール元として記録される URL と SHA、導入後の依存ロック確認、フックの設定は従来と同じです。既存の設定・独自の Git URL 書き換えや通信・認証ポリシー・ECC 無効指定がある場合は先行取得を省きます。先行取得に失敗した場合は従来の固定 SHA からインストールします。
