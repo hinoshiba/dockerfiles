@@ -43,6 +43,8 @@ python3 tests/benchmark-cold-first-command.py --official-bootstrap \
 
 `--direct-product` は各試行で新しい HOME と Apple のデータディレクトリを割り当て、通常の公開タグに対する `make test target=workbench engine=apple` を 1 回実行します。サービス起動から最初のコマンドまで同じタイマーで測ります。通常条件は `apple_rootfs=n`、準備済み条件は `apple_rootfs=y` です。準備済み条件では、製品の起動メッセージで公式 Kata コンポーネントの検証とインストール完了を確認します。Apple CLI の呼び出しは、一時ストアを明示する `--app-root` を検査してから実バイナリに同じ引数を渡します。
 
+補助アーカイブ公開前の index `05ac22d47714` で、通常の Make から全て直接取得する条件を 1 回確認しました。初回コマンドは 64.53 秒、サービス起動と標準カーネルの準備は 14.91 秒でした。vminit は VM 作成時に取得され、インストールされたカーネルと arm64 イメージは前節と同一でした。[公開前の単一 Make コマンド](benchmarks/apple-first-command/public-direct-before-workbench.json)
+
 アプリも基盤も配布元から直接取得します。各回の前後に公開タグが同じ index digest を指すこと、通常条件の Apple ストアに当該 arm64 レイヤーがあること、準備済み条件に正しい archive digest のテンプレートがあり通常レイヤーを保存していないことを照合します。この経路のアプリ・基盤の実通信量は `null` です。比較には対象の GHCR・Docker Hub のログイン情報を登録していない専用の macOS ログインを使います。
 
 ```sh
