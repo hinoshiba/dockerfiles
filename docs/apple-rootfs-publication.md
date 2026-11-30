@@ -48,3 +48,25 @@ gh workflow run repair_apple_rootfs.yml --ref master \
 ```
 
 Workbench だけを配布した回は `-f ai_digest=...` を省きます。通常配布と同じキューに入り、選んだ全イメージの `latest` と元の週タグを検証してからディスクの配布を開始します。同じ index・ディスクで一部のタグまで更新できていれば続きから処理します。新しい公開によってタグが別の index に進んでいれば停止します。その場合は現在の配布に対応する Bake の記録を確認してください。
+
+## 新しい Mac ストアで VM 初期化イメージの取得を重ねる
+
+`apple_rootfs=y` または `auto` で公式イメージを起動するとき、新規ストアに公式 Kata カーネルを検証して設定したプロセスは、展開済みディスクの初回ダウンロード中に Apple の VM 初期化イメージも準備します。Apple CLI の有効設定にある `ghcr.io/apple/containerization/vminit:<数値版>` が未取得であることを確認し、同じストアに `container image pull --platform linux/arm64` で取得・展開します。ディスク取得後も初期化イメージを15秒待って完了しない場合や、先読みが失敗した場合は、通常の `container run` が取得を再試行します。[Apple CLI の pull](https://github.com/apple/container/blob/1.0.0/Sources/ContainerCommands/Image/ImagePull.swift)・[コンテナ起動時の取得順](https://github.com/apple/container/blob/1.0.0/Sources/Services/ContainerAPIService/Client/Utility.swift)
+
+M1 Pro、macOS 26.5.2、Apple container 1.0.0 で、同じ公開 Workbench と空のホーム・ストアを使いました。両方式とも公式 Kata カーネルと展開済みディスクを取得し、`make test` からゲストの `cargo --version` と `rustfmt --version` の確認完了までを計測しています。
+
+| 試行順 | 順次取得 | 同時取得 | 短縮 |
+| --- | ---: | ---: | ---: |
+| 同時 → 順次 | 35.991 秒 | 29.354 秒 | 6.637 秒 |
+| 順次 → 同時 | 31.693 秒 | 27.885 秒 | 3.808 秒 |
+| 中央値（各2回） | 33.842 秒 | 28.620 秒 | 15.4% |
+
+同時取得で Apple CLI が VM 初期化イメージを取得・展開した時間は 11.780 秒、5.384 秒で、どちらもゲスト起動前に完了しました。4回とも初期化直後の Apple ストアには対象が存在せず、実行後に公式 vminit の内容、カーネルの SHA-256、専用サービスの終了とストアの削除を確認しました。測定対象は `hinoshiba/workbench:202648` の index `sha256:ba4f54d673882ee8e5c4b493f78ed1cf7708dca362dcbc29cd654815805230c4` です。公開回線での2組の測定であり、転送速度によって短縮幅は変わります。
+
+再計測では、専用の空いている Mac ログインで対象のタグと index digest を固定し、2つの checkout を入れ替えて次のコマンドを実行します。上の測定では順次版 `ceb2a87`、同時版 `4af5293`、公開計測スクリプト `dd3ab1a` を使いました。
+
+```sh
+python3 tests/benchmark-cold-first-command.py --direct-product --samples 1 \
+  --case prepared workbench "$IMAGE" --public prepared --prepared prepared \
+  --public-index "$IMAGE" "$INDEX" --checkout "$CHECKOUT" --output "$RESULT"
+```
