@@ -49,7 +49,7 @@ for tool in (target, 'claude' if target == 'codex' else 'codex'):
     version = subprocess.check_output([tool, '--version'], text=True).strip()
     verify_plugins(tool)
     received = sum(int((device / 'statistics/rx_bytes').read_text())
-                   for device in Path('/sys/class/net').iterdir() if device.name != 'lo')
+                   for device in Path('/sys/class/net').iterdir() if device.name != 'lo' and device.is_dir())
     print('DF_AI_RESULT ' + json.dumps(dict(tool=tool, version=version, rx=received)), flush=True)
 '''
 
@@ -116,7 +116,7 @@ def main():
     parser.add_argument('--tag', required=True, help='locally loaded Linux arm64 claude-codex tag')
     parser.add_argument('--namespace', default='localhost', help='image repository namespace')
     parser.add_argument('--checkout', type=Path, default=REPO, help='launcher checkout matching the image')
-    parser.add_argument('--mode', choices=('latest', 'cached', 'on-demand'), default='latest')
+    parser.add_argument('--mode', choices=('latest', 'cached', 'on-demand', 'on-demand-latest'), default='latest')
     parser.add_argument('--target', choices=('codex', 'claude', 'both'), default='both')
     parser.add_argument('--skills', choices=('minimal', 'full', 'both'), default='both')
     parser.add_argument('--samples', type=int, default=3)

@@ -10,6 +10,10 @@ Apple silicon / macOS 26 以降では Apple container を優先します。
 
 Apple workbench、子コンテナ、SSH Agent、共有ファイルの検証手順は [Mac の受け入れテスト](./apple-acceptance.md) を参照してください。
 
+Apple workbench 内の `docker` は、両エンジンで同じ arm64 イメージを確認できた短いオフラインコマンドを Apple container に振り分けます。Compose や通常のネットワークを使うコマンドは Docker を使います。Mac から `make target=workbench docker_backend=docker` で起動すると、そのセッションの `docker` を Docker に固定できます。開いているシェルでは `WORKBENCH_DOCKER_BACKEND=docker docker run …` で 1 回だけ切り替えられます。[対象コマンドと実行条件](container-runtimes.md#通常の-workbench-で-docker-コマンドの実行先を選ぶ)
+
+イメージを初めて取得する Mac で展開済みディスクを使うには、`make target=workbench apple_rootfs=auto` を実行します。Claude と Codex の起動にも同じ指定が使えます。[起動オプション](options.md)・[配布サイズと検証手順](apple-rootfs-publication.md)
+
 ## 基本的な使い方
 
 1. `<repository>/dockerfiles/<image name>/Dockerfile` を作成する

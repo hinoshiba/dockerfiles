@@ -62,3 +62,5 @@ Issue #362 では通常の Make で作成した arm64 イメージの各 gzip �
 | 無圧縮 | 3,316,441,088 B | 30.80 秒 |
 
 Apple ライブラリの新規ストアで、1 回目は gzip → zstd、2 回目は無圧縮 → zstd → gzip の順で計測しました。zstd は転送バイト数を 13.2% 削減しました。Apple container 1.0.0 の展開処理は zstd レイヤーを一時ファイルに展開し、進捗計算と EXT4 作成がそのファイルをそれぞれ読みます。展開完了までの短縮がこの比較で再現しなかったため、通常の OCI リリースは gzip を使用します。[Apple の EXT4 展開実装](https://github.com/apple/containerization/blob/0.33.3/Sources/Containerization/Image/Unpacker/EXT4Unpacker.swift)
+
+リリース側で展開済み EXT4 を生成する手順と追加容量は、[Apple 向けルートファイルシステムの配布](apple-rootfs-publication.md) を参照してください。

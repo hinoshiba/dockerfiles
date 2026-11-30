@@ -12,6 +12,7 @@ import re
 import shlex
 import shutil
 import signal
+import socket
 import stat
 import subprocess
 import sys
@@ -31,6 +32,10 @@ class Options:
         self.repo = Path(os.environ.get('DF_REPO') or Path(__file__).resolve().parents[1])
         self.home = Path.home()
         self.engine = os.environ.get('DF_ENGINE') or 'auto'
+        self.apple_rootfs = os.environ.get('DF_APPLE_ROOTFS') or 'n'
+        self.docker_backend = os.environ.get('DF_DOCKER_BACKEND') or 'auto'
+        if self.docker_backend not in ('auto', 'docker'):
+            raise ValueError('docker_backend must be auto or docker')
         self.ssh_files_disabled = (os.environ.get('DF_SSH_FILES') == 'n'
                                    or os.environ.get('DOCKERFILES_SSH_FILES_DISABLED') == '1')
         self.auto_install = os.environ.get('DF_AUTO_INSTALL', 'y') != 'n'
@@ -457,6 +462,56 @@ class Launcher:
             self.runtime.require_disabled_integrations(self.o.name, ssh_agent=ssh_disabled, docker_socket=docker_disabled,
                                                        ssh_files=self.o.ssh_files_disabled)
 
+    @contextlib.contextmanager
+    def automatic_socket(self, detached):
+        binary = shutil.which(self.runtime.binary)
+        if not binary:
+            yield None
+            return
+        images = ['alpine:3.22']
+        for name in ('golang', 'node', 'python', 'rust'):
+            version = (self.o.repo / 'version' / name / 'strict').read_text().strip()
+            if re.fullmatch(r'[0-9]+(?:\.[0-9]+)*', version):
+                images.append(f'{name}:{version}')
+        helper = Path(__file__).with_name('native_workbench.py')
+        parent, child = socket.socketpair()
+        with parent, child:
+            try:
+                process = subprocess.Popen([sys.executable, '-I', str(helper), str(child.fileno()), binary,
+                                            self.o.name, *images], pass_fds=(child.fileno(),), start_new_session=True,
+                                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                yield None
+                return
+            child.close()
+            handed_off = False
+            try:
+                parent.settimeout(5)
+                try:
+                    with parent.makefile('rb') as stream:
+                        line = stream.readline(128)
+                except OSError:
+                    line = b''
+                if not line.endswith(b'\n'):
+                    yield None
+                    return
+                path = Path(os.fsdecode(line.rstrip(b'\n')))
+                yield path
+                if detached:
+                    try:
+                        parent.sendall(b'detached\n')
+                        handed_off = True
+                    except BrokenPipeError:
+                        pass
+            finally:
+                parent.close()
+                if not handed_off:
+                    try:
+                        process.wait(timeout=15)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+
     def start(self, testing=False, native_socket=None):
         if not testing and not self.o.ai:
             state = self.runtime.container_state(self.o.name)
@@ -467,12 +522,57 @@ class Launcher:
                 if state != 'running':
                     self.runtime.start(self.o.name)
                 return
-        if not testing:
+        with contextlib.ExitStack() as resources:
+            prepared = self.prepared_root(resources)
+            self.launch_guest(testing, native_socket, prepared)
+
+    def prepared_root(self, resources):
+        mode = getattr(self.o, 'apple_rootfs', 'n')
+        if mode not in ('y', 'n', 'auto'):
+            raise ValueError('apple_rootfs must be y, n or auto')
+        if (mode == 'n' or self.runtime.engine != 'apple' or self.o.localimg
+                or self.o.image_target not in ('workbench', 'claude-codex')):
+            return None
+        from apple_rootfs import Delivery, PreparedGuest, cache_lock, cache_path, guest_volume, reclaim
+        from http.client import HTTPException
+        if mode == 'auto' and self.runtime.image_exists(self.o.image):
+            return None
+        try:
+            if os.environ.get('CONTAINER_DEFAULT_PLATFORM') not in (None, '', 'linux/arm64'):
+                raise ValueError('A prepared release requires the native linux/arm64 platform')
+            cache = cache_path(self.o.home)
+            with cache_lock(cache):
+                delivery = Delivery.for_image(self.o.image, cache)
+                if delivery is None:
+                    if mode == 'auto':
+                        return None
+                    raise ValueError('This release has no verified Apple root filesystem')
+                if self.o.mount:
+                    mount = Path(os.path.normpath(self.o.mount))
+                    if any(path == mount or mount in path.parents for path in
+                           (Path('/etc/hosts'), Path('/etc/resolv.conf'), Path('/usr/local/bin/python3'))):
+                        raise ValueError('An explicit mount overlaps prepared root initialization')
+                domain = delivery.network_domain(self.runtime)
+                shim = delivery.shim(self.runtime, cache)
+                volume = resources.enter_context(guest_volume(self.runtime, cache, delivery))
+                delivery.remember(self.o.image, cache)
+            reclaim(cache)
+            return PreparedGuest(shim, volume, delivery, domain)
+        except (OSError, ValueError, HTTPException, subprocess.CalledProcessError) as error:
+            if mode != 'auto':
+                raise
+            print(f'[runtime] Using the canonical OCI image after Apple root filesystem preparation failed ({error})',
+                  file=sys.stderr)
+            return None
+
+    def launch_guest(self, testing, native_socket, prepared):
+        if not testing and not prepared:
             if self.o.localimg:
                 self.build()
             elif not native_socket or not self.runtime.image_exists(self.o.image):
                 self.pull()
-        args = []
+        image = prepared.image if prepared else self.o.image
+        args = ['--volume', prepared.volume + ':/'] if prepared else []
         self.mount_sources.clear()
         if not testing and (not self.o.ai or self.o.cname):
             args += ['--name', self.o.name]
@@ -493,9 +593,19 @@ class Launcher:
             # inside Apple workbench, only this shared absolute path (not the
             # guest's /tmp) exists on the host too.
             temporary_parent = str(self.o.home / '.shared_cache')
-        with tempfile.TemporaryDirectory(prefix='dockerfiles-ai-', dir=temporary_parent) as temporary:
+        with contextlib.ExitStack() as resources:
+            temporary = resources.enter_context(tempfile.TemporaryDirectory(prefix='dockerfiles-ai-', dir=temporary_parent))
             if self.o.target == 'workbench':
                 self.workbench_options(args)
+                if (not native_socket and self.runtime.engine == 'apple' and self.o.docker_backend == 'auto'
+                        and self.o.docker_socket != 'n' and not self.o.autorm
+                        and not os.environ.get('DOCKER_HOST') and not os.environ.get('DOCKER_CONTEXT')):
+                    native_socket = resources.enter_context(self.automatic_socket('--detach' in args))
+                    if native_socket:
+                        self.env(args, 'DOCKERFILES_DOCKER_ROUTING', 'auto')
+                        self.env(args, 'DOCKERFILES_NATIVE_SESSION', native_socket.parent.name)
+                if self.o.docker_backend == 'docker':
+                    self.env(args, 'WORKBENCH_DOCKER_BACKEND', 'docker')
                 if native_socket:
                     self.mount(args, native_socket, '/run/dockerfiles-native.sock')
                     args.extend(['--label', 'io.github.hinoshiba.native-session=' + native_socket.parent.name])
@@ -521,12 +631,14 @@ class Launcher:
                 command += shlex.split(self.o.args)
                 build_file = '.' + self.o.target + '-build'
                 if self.o.ai_build != 'n' and (Path(self.o.work_dir) / build_file).is_file():
-                    entrypoint = self.runtime.inspect_image_entrypoint(self.o.image)
+                    entrypoint = self.runtime.inspect_image_entrypoint(image)
                     args.extend(['--entrypoint', '/bin/bash'])
                     command = ['-lc', 'set -euo pipefail; build_file="$1"; shift; bash "$build_file"; exec "$@"', '--', build_file] + entrypoint + command
             else:
                 command = self.command()
-            self.runtime.run(args, self.o.image, command)
+            if prepared:
+                command = prepared.delivery.guest_command(args, command, prepared.domain)
+            self.runtime.run(args, image, command)
 
     def native_workbench(self, native_only):
         import sysconfig
@@ -546,6 +658,9 @@ class Launcher:
             raise SystemExit(128 + signum)
 
         previous = signal.signal(signal.SIGTERM, terminate)
+        if getattr(self.o, 'apple_rootfs', 'n') != 'n':
+            import apple_rootfs  # Load trusted repository code before constraining the import path.
+
         # All repository modules are loaded. Late stdlib imports while the guest
         # is running must only consult the host's Python installation.
         original_binary = self.runtime.binary
@@ -574,7 +689,10 @@ class Launcher:
     def attach(self):
         if self.runtime.container_state(self.o.name) == 'running':
             self.check_reuse()
-            self.runtime.exec(self.terminal_options() + [self.o.name] + self.command(attach=True))
+            options = self.terminal_options()
+            if self.o.target == 'workbench' and self.o.docker_backend == 'docker':
+                options += ['--env', 'WORKBENCH_DOCKER_BACKEND=docker']
+            self.runtime.exec(options + [self.o.name] + self.command(attach=True))
 
     def dispatch(self, action):
         if action in ('install', 'uninstall'):
@@ -588,9 +706,15 @@ class Launcher:
         if action not in ('allclean', 'allrm', 'allrmi', 'allrmo', 'check_health'):
             self.check_target()
         self.runtime.ensure()
-        if action == 'native-workbench' or (action == 'all' and os.environ.get('DF_NATIVE_IMAGES')):
+        if action == 'native-workbench' and self.o.docker_backend == 'docker':
+            if self.o.docker_socket in ('', 'n'):
+                raise ValueError('Docker-only native-workbench requires docker_socket=<path>; '
+                                 'make target=workbench docker_backend=docker uses the normal Docker socket')
+            action = 'all'
+        if self.o.docker_backend != 'docker' and (action == 'native-workbench' or
+                (action == 'all' and os.environ.get('DF_NATIVE_IMAGES'))):
             self.native_workbench(native_only=action == 'native-workbench')
-        elif os.environ.get('DF_NATIVE_IMAGES') and action in ('start', 'test'):
+        elif self.o.docker_backend != 'docker' and os.environ.get('DF_NATIVE_IMAGES') and action in ('start', 'test'):
             raise ValueError('Use make native-workbench for a foreground native session')
         elif action == 'all':
             self.start()
@@ -603,7 +727,15 @@ class Launcher:
         elif action == 'stop':
             if self.runtime.container_state(self.o.name):
                 self.runtime.remove(self.o.name)
+            if self.runtime.engine == 'apple':
+                from apple_rootfs import cache_path, reap
+                reap(self.runtime, cache_path(self.o.home))
         elif action == 'clean':
+            if self.runtime.engine == 'apple':
+                from apple_rootfs import cache_path, reap, reclaim
+                cache = cache_path(self.o.home)
+                reap(self.runtime, cache)
+                reclaim(cache, self.o.image)
             self.runtime.remove_images(self.o.creater + '/' + self.o.image_target)
             for p in (self.o.repo / '.mtx').glob(self.runtime.engine + '.' + self.o.image_target + '.' + self.o.creater.replace('/', '_') + '.*'):
                 p.unlink()
@@ -614,6 +746,12 @@ class Launcher:
                 self.runtime.prune_images()
             if action in ('allrmo', 'allclean'):
                 self.runtime.prune_system()
+            if self.runtime.engine == 'apple':
+                from apple_rootfs import cache_path, reap, reclaim
+                cache = cache_path(self.o.home)
+                reap(self.runtime, cache)
+                if action in ('allrmi', 'allclean'):
+                    reclaim(cache, all_images=True)
         elif action != 'check_health':
             raise RuntimeError('Unknown operation: ' + action)
 

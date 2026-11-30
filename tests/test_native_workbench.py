@@ -1,6 +1,8 @@
 from pathlib import Path
 import sys
 import contextlib
+import concurrent.futures
+import os
 import importlib.util
 import json
 import subprocess
@@ -12,7 +14,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from native_workbench import Project, Session, native_command
+from native_workbench import Project, Session, automatic_probe, native_command
 
 
 class NativeCommandTests(unittest.TestCase):
@@ -22,6 +24,14 @@ class NativeCommandTests(unittest.TestCase):
 
     def parse(self, args, **kwargs):
         return native_command(args, self.images, self.project, **kwargs)
+
+    def test_automatic_probes_are_bounded(self):
+        for command in (['true'], ['echo', 'word with spaces'], ['sleep', '2'], ['go', 'version']):
+            self.assertTrue(automatic_probe(command), command)
+        for command in ([], ['sh', '-c', 'echo test'], ['sleep', '200'], ['cat', '/workspace/data']):
+            self.assertFalse(automatic_probe(command), command)
+        self.assertIsNotNone(self.parse([*self.prefix, '--pull=never', 'tool:1', 'true']))
+        self.assertIsNone(self.parse([*self.prefix, '--pull=always', 'tool:1', 'true']))
 
     def test_options_reconstructed_before_immutable_image_and_argv_boundary(self):
         args = ['--interactive', '-v', str(self.project.requested) + ':/workspace:ro', '-e', 'LABEL=$HOME',
@@ -82,6 +92,17 @@ class NativeSessionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'native_memory'):
             Session('true', ['tool:1'], memory='4G')
 
+    def test_automatic_route_declines_an_ambiguous_arm64_index_before_pinning(self):
+        digest = 'sha256:' + 'd' * 64
+        variants = [dict(platform=dict(os='linux', architecture='arm64', variant=v),
+                         digest='sha256:' + suffix * 64) for v, suffix in [('v8', 'a'), ('v9', 'b')]]
+        image = [{'configuration': {'descriptor': {'digest': digest}}, 'variants': variants}]
+        session = Session('true', ['tool:1'], automatic=True)
+        with mock.patch.object(session, 'cli', return_value=subprocess.CompletedProcess([], 0, json.dumps(image))) as cli:
+            with self.assertRaisesRegex(ValueError, 'Ambiguous'):
+                session.pin('tool:1')
+            cli.assert_called_once_with('image', 'inspect', 'tool:1')
+
     def test_private_image_reference_accepts_all_tempdir_characters(self):
         digest = 'sha256:' + 'a' * 64
         metadata = [{'configuration': {'descriptor': {'digest': digest}},
@@ -117,12 +138,77 @@ class NativeClientTests(unittest.TestCase):
     def reply(self, frames):
         def server():
             with self.listener.accept()[0] as connection, connection.makefile('rb') as stream:
-                self.client.receive(stream)
+                self.client.receive(stream.read)
                 for kind, data in frames:
                     connection.sendall(self.client.HEADER.pack(kind, len(data)) + data)
         thread = threading.Thread(target=server)
         thread.start()
         self.addCleanup(thread.join, 2)
+
+    def test_automatic_uses_matching_local_arm64_digest_and_default_context(self):
+        digest = 'sha256:' + 'b' * 64
+        with tempfile.TemporaryDirectory() as home, mock.patch.object(Path, 'home', return_value=Path(home)), \
+                mock.patch.object(self.client.subprocess, 'run') as inspect:
+            inspect.return_value = subprocess.CompletedProcess([], 0, f'linux/arm64 ["tool@{digest}"]')
+            self.assertTrue(self.client.matches_docker('tool:1', digest, ''))
+            self.assertFalse(self.client.matches_docker('tool:1', 'sha256:other', ''))
+            inspect.return_value = subprocess.CompletedProcess([], 0, f'linux/amd64 ["tool@{digest}"]')
+            self.assertFalse(self.client.matches_docker('tool:1', digest, ''))
+            (Path(home) / '.docker').mkdir()
+            for settings in ({'currentContext': 'lab'}, {'proxies': {'default': {'httpProxy': 'local'}}}):
+                (Path(home) / '.docker/config.json').write_text(json.dumps(settings))
+                inspect.reset_mock()
+                self.assertFalse(self.client.matches_docker('tool:1', digest, ''))
+                inspect.assert_not_called()
+
+    def test_docker_request_headers_always_use_the_real_client(self):
+        with tempfile.TemporaryDirectory() as home, mock.patch.object(Path, 'home', return_value=Path(home)), \
+                mock.patch.object(self.client.subprocess, 'run') as inspect:
+            config = Path(home) / '.docker/config.json'
+            config.parent.mkdir()
+            for key in ('HttpHeaders', 'httpHeaders'):
+                config.write_text(json.dumps({key: {'X-Audit': 'fixture'}}))
+                self.assertFalse(self.client.matches_docker('tool:1', 'index', 'variant'))
+            inspect.assert_not_called()
+
+    def test_automatic_disconnect_before_offer_falls_back(self):
+        self.reply([])
+        with mock.patch.dict(os.environ, DOCKERFILES_DOCKER_ROUTING='auto'), self.assertRaises(SystemExit):
+            self.client.main()
+        self.fallback.assert_called_once()
+
+    def test_unresponsive_offer_times_out_before_native_commit(self):
+        with mock.patch.dict(os.environ, DOCKERFILES_DOCKER_ROUTING='auto'), \
+                mock.patch.object(self.client, 'HANDSHAKE_SECONDS', 0.1), self.assertRaises(SystemExit):
+            # The listening socket accepts the request into its backlog, with no reply.
+            self.client.main()
+        self.fallback.assert_called_once()
+
+    def test_automatic_never_replays_after_sending_match(self):
+        def server(response):
+            with self.listener.accept()[0] as connection, connection.makefile('rb') as stream:
+                self.assertEqual(self.client.receive(stream.read)[0], b'D')
+                offer = json.dumps(['fixture', 'sha256:index', 'sha256:variant']).encode()
+                connection.sendall(self.client.HEADER.pack(b'V', len(offer)) + offer)
+                self.assertEqual(self.client.receive(stream.read), (b'M', b''))
+                if response == 'declined':
+                    connection.sendall(self.client.HEADER.pack(b'F', 0))
+                if response == 'executed':
+                    connection.sendall(self.client.HEADER.pack(b'A', 0) + self.client.HEADER.pack(b'X', 1) + bytes([17]))
+
+        with mock.patch.dict(os.environ, DOCKERFILES_DOCKER_ROUTING='auto'), \
+                mock.patch.object(self.client, 'matches_docker', return_value=True), \
+                concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            for response in ('disconnected', 'declined', 'executed'):
+                with self.subTest(response=response):
+                    completed = pool.submit(server, response)
+                    if response == 'executed':
+                        self.assertEqual(self.client.main(), 17)
+                    else:
+                        with self.assertRaises(OSError):
+                            self.client.main()
+                    completed.result(timeout=2)
+                    self.fallback.assert_not_called()
 
     def test_server_declines_before_acceptance(self):
         self.reply([(b'F', b'')])

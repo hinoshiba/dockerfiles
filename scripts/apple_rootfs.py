@@ -1,0 +1,485 @@
+"""Use an image publisher's sparse EXT4 artifact as a private Apple guest root."""
+import contextlib
+import ctypes
+import fcntl
+import gzip
+from http.client import HTTPException
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import struct
+import tarfile
+import tempfile
+import uuid
+import zlib
+from typing import NamedTuple
+from urllib.error import HTTPError, URLError
+
+from apple_rootfs_gzip import open_rootfs_gzip
+from oci_registry import INDEX, MANIFEST, Registry, digest
+from container_runtime import image_repository
+
+
+TYPE = 'application/vnd.hinoshiba.apple-rootfs.v1'
+LAYER = TYPE + '.ext4.tar+gzip'
+SUBJECT = 'io.hinoshiba.apple-rootfs.subject'
+PREFIX = 'dockerfiles-rootfs-'
+LABEL = 'io.hinoshiba.apple-rootfs.volume'
+
+
+def encoded(data):
+    return json.dumps(data, separators=(',', ':'), sort_keys=True).encode()
+
+
+def descriptor(data, media_type):
+    return dict(mediaType=media_type, digest='sha256:' + hashlib.sha256(data).hexdigest(), size=len(data))
+
+
+def ref(entry):
+    if not isinstance(entry, dict) or not {'mediaType', 'digest', 'size'} <= entry.keys():
+        raise ValueError('Incomplete OCI descriptor')
+    return {k: entry[k] for k in ('mediaType', 'digest', 'size')}
+
+
+def arm64(entry):
+    platform = entry.get('platform', {})
+    return platform.get('os') == 'linux' and platform.get('architecture') == 'arm64'
+
+
+def reference_path(cache, image):
+    return cache / 'references' / hashlib.sha256(image.encode()).hexdigest()
+
+
+class Delivery:
+    def __init__(self, registry, layer, logical_size, allocated_size, config):
+        self.registry = registry
+        self.layer = layer
+        self.logical_size = logical_size
+        self.allocated_size = allocated_size
+        self.config = config
+
+    @classmethod
+    def resolve(cls, image):
+        registry = Registry(image)
+        index = registry.tagged_index()
+        candidates = [d for d in index.get('manifests', []) if d.get('artifactType') == TYPE]
+        if not candidates:
+            return None
+        if index.get('schemaVersion') != 2 or index.get('mediaType') != INDEX:
+            raise ValueError('Invalid canonical OCI index')
+        variants = [d for d in index['manifests'] if arm64(d)]
+        if len(variants) != 1:
+            raise ValueError('Expected one canonical arm64 manifest')
+        canonical = variants[0]
+        matches = [d for d in candidates if d.get('annotations', {}).get(SUBJECT) == canonical['digest']]
+        if len(matches) != 1:
+            raise ValueError('Apple root filesystem is ambiguous or references a different release')
+        artifact = registry.json('manifests', matches[0])
+        if (matches[0].get('mediaType') != MANIFEST or canonical.get('mediaType') != MANIFEST
+                or ref(artifact.get('config', {})) != descriptor(b'{}', 'application/vnd.oci.empty.v1+json')
+                or artifact.get('schemaVersion') != 2 or artifact.get('mediaType') != MANIFEST or artifact.get('artifactType') != TYPE
+                or ref(artifact['subject']) != ref(canonical) or len(artifact.get('layers', [])) != 1):
+            raise ValueError('Invalid Apple root filesystem artifact')
+        layer = artifact['layers'][0]
+        annotations = layer.get('annotations', {})
+        if layer.get('mediaType') != LAYER or annotations.get('org.opencontainers.image.title') != 'snapshot.tar.gz':
+            raise ValueError('Unrecognized Apple root filesystem format')
+        logical = int(annotations['io.hinoshiba.apple-rootfs.logical-bytes'])
+        allocated = int(annotations['io.hinoshiba.apple-rootfs.allocated-bytes'])
+        if not 1024**2 <= allocated <= 16 * 1024**3 or not allocated <= logical <= 1024**4:
+            raise ValueError('Unsafe Apple root filesystem geometry')
+        manifest = registry.json('manifests', canonical)
+        config = registry.json('blobs', manifest['config'])
+        if config.get('os') != 'linux' or config.get('architecture') != 'arm64':
+            raise ValueError('Incorrect canonical image platform')
+        return cls(registry, layer, logical, allocated, config)
+
+    @classmethod
+    def for_image(cls, image, cache):
+        # Match normal pull's offline behavior for a previously verified tag.
+        saved = reference_path(cache, image)
+        try:
+            delivery = cls.resolve(image)
+        except (TypeError, KeyError, AttributeError, IndexError) as error:
+            raise ValueError('Malformed OCI root filesystem release') from error
+        except (URLError, TimeoutError, HTTPException) as error:
+            if isinstance(error, HTTPError) and error.code < 500:
+                raise
+            if not saved.is_file():
+                raise
+            record = json.loads(saved.read_bytes())
+            delivery = cls(Registry(image), record['layer'], record['logical'], record['allocated'], record['config'])
+            template = cache / 'images' / digest(delivery.layer['digest'])[7:] / 'snapshot'
+            if not template.is_file():
+                raise
+            return delivery
+        if delivery is None:
+            saved.unlink(missing_ok=True)
+            return None
+        return delivery
+
+    def remember(self, image, cache):
+        # Keep the previous offline reference if replacing it fails to download,
+        # decode, verify, or clone. Publish only a completely usable template.
+        saved = reference_path(cache, image)
+        saved.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+        record = dict(image=image, layer=self.layer, logical=self.logical_size, allocated=self.allocated_size,
+                      config=self.config)
+        with tempfile.NamedTemporaryFile(dir=saved.parent, delete=False) as f:
+            f.write(encoded(record))
+        Path(f.name).replace(saved)
+
+    def network_domain(self, runtime):
+        process = self.config.get('config', {})
+        if process.get('User') not in (None, '', '0', 'root', '0:0', 'root:root'):
+            raise ValueError('Prepared composite images require their normal root setup entrypoint')
+        settings = json.loads(runtime.call(['system', 'property', 'list', '--format', 'json'], capture=True).stdout)
+        domain = settings['dns'].get('domain') or ''
+        if domain and (len(domain) > 254 or not re.fullmatch(r'[a-zA-Z0-9._-]+', domain)):
+            raise ValueError('Unsupported Apple DNS domain for prepared launch')
+        return domain
+
+    def guest_command(self, args, command, domain):
+        config = self.config.get('config', {})
+        entrypoint = config.get('Entrypoint') or []
+        if '--entrypoint' in args:
+            position = args.index('--entrypoint')
+            entrypoint = [args[position + 1]]
+            del args[position:position + 2]
+        argv = entrypoint + (command or config.get('Cmd') or [])
+        if not argv:
+            raise ValueError('Prepared image has no command')
+        # -I -S keeps user-controlled modules and site overrides out of this
+        # short root initialization, even if the workdir is a writable share.
+        script = Path(__file__).with_name('apple_guest_network.py').read_text()
+        args.extend(['--entrypoint', '/usr/local/bin/python3'])
+        return ['-ISc', script, domain, *argv]
+
+    def template(self, cache):
+        key = digest(self.layer['digest'])[7:]
+        directory = cache / 'images' / key
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with (directory / 'lock').open('a+b') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            # A killed download can leave a private staging directory behind.
+            for partial in directory.glob('partial-*'):
+                if partial.is_dir() and not partial.is_symlink():
+                    shutil.rmtree(partial)
+            target = directory / 'snapshot'
+            if target.exists():
+                self.check_snapshot(target)
+                return target
+            if shutil.disk_usage(directory).free < self.allocated_size + 512 * 1024**2:
+                raise OSError('Insufficient free space for the Apple root filesystem')
+            with tempfile.TemporaryDirectory(dir=directory, prefix='partial-') as work:
+                disk = Path(work) / 'snapshot'
+                # Decode only into unshared temporary storage. A failed digest,
+                # even after valid decompression, discards the entire disk.
+                with self.registry.stream('blobs', self.layer, 4 * 1024**3) as compressed:
+                    with open_rootfs_gzip(compressed) as source:
+                        try:
+                            unpack_from_stream(source, disk, self.logical_size, self.allocated_size)
+                        except (EOFError, zlib.error) as error:
+                            raise ValueError('Incomplete or invalid compressed Apple root filesystem') from error
+                self.check_snapshot(disk)
+                disk.chmod(0o400)
+                disk.replace(target)
+            return target
+
+    def check_snapshot(self, snapshot):
+        st = snapshot.lstat()
+        if (not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_uid != os.getuid()
+                or st.st_size != self.logical_size):
+            raise ValueError('Invalid prepared root filesystem file')
+        with snapshot.open('rb') as f:
+            f.seek(1024)
+            superblock = f.read(512)
+        if len(superblock) != 512 or superblock[56:58] != b'\x53\xef':
+            raise ValueError('Prepared filesystem has no EXT4 superblock')
+        inode_count, block_count = struct.unpack_from('<II', superblock, 0)
+        block_shift = struct.unpack_from('<I', superblock, 24)[0]
+        features = struct.unpack_from('<I', superblock, 96)[0]
+        if features & 0x80:  # EXT4_FEATURE_INCOMPAT_64BIT
+            block_count |= struct.unpack_from('<I', superblock, 336)[0] << 32
+        if (not inode_count or not features & 0x40 or block_shift > 6
+                or block_count * (1024 << block_shift) != self.logical_size):
+            raise ValueError('Prepared EXT4 geometry does not match its descriptor')
+
+    def shim(self, runtime, cache):
+        # The volume supplies every executable. OCI metadata still controls the
+        # command, environment, entrypoint, user, workdir and image labels.
+        layer = io.BytesIO()
+        with tarfile.open(fileobj=layer, mode='w') as tar:
+            for name in ('dev', 'etc', 'proc', 'run', 'sys', 'tmp'):
+                member = tarfile.TarInfo(name)
+                member.type = tarfile.DIRTYPE
+                member.mode = 0o1777 if name == 'tmp' else 0o755
+                tar.addfile(member)
+        raw = layer.getvalue()
+        ld = descriptor(raw, 'application/vnd.oci.image.layer.v1.tar')
+        config = {key: self.config[key] for key in ('os', 'architecture', 'variant', 'os.version', 'os.features', 'config')
+                  if key in self.config}
+        config['rootfs'] = {'type': 'layers', 'diff_ids': [ld['digest']]}
+        c = encoded(config)
+        cd = descriptor(c, 'application/vnd.oci.image.config.v1+json')
+        m = encoded(dict(schemaVersion=2, mediaType=MANIFEST, config=cd, layers=[ld]))
+        md = descriptor(m, MANIFEST)
+        tag = 'localhost/dockerfiles-rootfs-shim:' + md['digest'][7:]
+        locks = cache / 'shims'
+        locks.mkdir(exist_ok=True)
+        with (locks / md['digest'][7:]).open('a+b') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            current = runtime.call(['image', 'inspect', tag], capture=True, check=False)
+            if current.returncode == 0:
+                variants = json.loads(current.stdout)[0]['variants']
+                if any(v['digest'] == md['digest'] and arm64(v) for v in variants):
+                    return tag
+                raise ValueError('A different image occupies the prepared root shim tag')
+            index = encoded(dict(schemaVersion=2, mediaType=INDEX, manifests=[
+                dict(md, platform={'os': 'linux', 'architecture': 'arm64'},
+                     annotations={'org.opencontainers.image.ref.name': tag, 'io.containerd.image.name': tag})]))
+            with tempfile.TemporaryDirectory() as work:
+                path = Path(work) / 'shim.tar'
+                with tarfile.open(path, 'w') as tar:
+                    members = {'index.json': index, 'oci-layout': b'{"imageLayoutVersion":"1.0.0"}'}
+                    for desc, data in ((cd, c), (ld, raw), (md, m)):
+                        members['blobs/sha256/' + desc['digest'][7:]] = data
+                    for name, data in members.items():
+                        member = tarfile.TarInfo(name)
+                        member.size = len(data)
+                        tar.addfile(member, io.BytesIO(data))
+                runtime.call(['image', 'load', '--input', str(path)], capture=True)
+            return tag
+
+
+class PreparedGuest(NamedTuple):
+    image: str
+    volume: str
+    delivery: Delivery
+    domain: str
+
+
+def tar_header(stream):
+    try:
+        return tarfile.TarInfo.frombuf(stream.read(512), 'utf-8', 'strict')
+    except (tarfile.HeaderError, UnicodeError) as error:
+        raise ValueError('Invalid sparse tar header') from error
+
+
+def pax_fields(stream):
+    header = tar_header(stream)
+    if header.type != tarfile.XHDTYPE or not 0 < header.size <= 64 * 1024:
+        raise ValueError('Expected a bounded sparse PAX header')
+    data = stream.read(header.size)
+    if len(data) != header.size or stream.read(-header.size % 512).strip(b'\0'):
+        raise ValueError('Truncated or malformed sparse PAX header')
+    fields = {}
+    position = 0
+    while position < len(data):
+        space = data.find(b' ', position, position + 12)
+        if space == -1 or not data[position:space].isdigit() or len(fields) >= 64:
+            raise ValueError('Invalid PAX field')
+        end = position + int(data[position:space])
+        if not space + 2 < end <= len(data) or data[end - 1:end] != b'\n':
+            raise ValueError('Invalid PAX field length')
+        name, sep, value = data[space + 1:end - 1].partition(b'=')
+        if not sep or name in fields:
+            raise ValueError('Invalid or duplicate PAX key')
+        fields[name] = value
+        position = end
+    return fields
+
+
+def sparse_number(stream):
+    line = stream.readline(24)
+    if not re.fullmatch(rb'[0-9]{1,18}\n', line):
+        raise ValueError('Malformed sparse extent map')
+    return int(line), len(line)
+
+
+def unpack_snapshot(archive, output, logical, allocated):
+    with gzip.open(archive, 'rb') as source:
+        unpack_from_stream(source, output, logical, allocated)
+
+
+def unpack_from_stream(source, output, logical, allocated):
+    # GNU sparse PAX 1.0 stores a bounded decimal map before the file data.
+    # Only write into our new file; archive paths, hardlinks, modes and xattrs
+    # never control host filesystem operations.
+    fields = pax_fields(source)
+    if (fields.get(b'GNU.sparse.major') != b'1' or fields.get(b'GNU.sparse.minor') != b'0'
+            or fields.get(b'GNU.sparse.name') != b'snapshot'
+            or fields.get(b'GNU.sparse.realsize') != str(logical).encode()
+            or fields.get(b'path', b'snapshot') != b'snapshot' or b'linkpath' in fields):
+        raise ValueError('Expected one sparse regular file named snapshot')
+    member = tar_header(source)
+    if (member.type != tarfile.REGTYPE or member.linkname or Path(member.name).is_absolute()
+            or '..' in Path(member.name).parts or Path(member.name).name != 'snapshot'):
+        raise ValueError('Invalid sparse file member')
+    count, map_bytes = sparse_number(source)
+    if not 0 < count <= 131072:
+        raise ValueError('Unexpected number of disk extents')
+    extents = []
+    previous = written = 0
+    for _ in range(count):
+        offset, a = sparse_number(source)
+        length, b = sparse_number(source)
+        map_bytes += a + b
+        if offset < previous or offset + length > logical or written + length > allocated:
+            raise ValueError('Invalid prepared root filesystem extent')
+        previous = offset + length
+        written += length
+        extents.append((offset, length))
+    map_padding = -map_bytes % 512
+    if (member.size != map_bytes + map_padding + written
+            or fields.get(b'size', str(member.size).encode()) != str(member.size).encode()
+            or source.read(map_padding).strip(b'\0')):
+        raise ValueError('Sparse archive sizes disagree')
+    with output.open('xb') as disk:
+        for offset, remaining in extents:
+            disk.seek(offset)
+            while remaining:
+                block = source.read(min(1024**2, remaining))
+                if not block:
+                    raise ValueError('Truncated prepared root filesystem extent')
+                disk.write(block)
+                remaining -= len(block)
+        disk.truncate(logical)
+    trailer = source.read(32769)
+    if not 1024 + (-member.size % 512) <= len(trailer) <= 32768 or trailer.strip(b'\0'):
+        raise ValueError('Unexpected data after the prepared root filesystem')
+
+
+def cache_path(home):
+    return home / 'Library/Caches/dockerfiles/apple-rootfs-v1'
+
+
+@contextlib.contextmanager
+def cache_lock(cache, exclusive=False):
+    cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+    st = cache.lstat()
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077:
+        raise ValueError('The prepared root filesystem cache must be private to this user')
+    with (cache / 'index.lock').open('a+b') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+        yield
+
+
+def reclaim(cache, repository=None, *, all_images=False):
+    if not cache.is_dir():
+        return
+    # At this point every in-flight consumer holds an independent volume clone.
+    # During acquisition/clone consumers instead take a shared cache lock.
+    with cache_lock(cache, exclusive=True):
+        referenced = set()
+        for item in (cache / 'references').glob('*'):
+            if not re.fullmatch(r'[0-9a-f]{64}', item.name):
+                continue
+            record = json.loads(item.read_bytes())
+            if all_images or (repository and image_repository(record['image']) == image_repository(repository)):
+                item.unlink()
+            else:
+                referenced.add(digest(record['layer']['digest'])[7:])
+        for directory in (cache / 'images').glob('*'):
+            if not re.fullmatch(r'[0-9a-f]{64}', directory.name) or directory.name in referenced:
+                continue
+            # The directory name is a validated content digest under a private
+            # cache and may include staging files left by an interrupted run.
+            if not directory.is_symlink():
+                shutil.rmtree(directory)
+
+
+def inspect_volume(runtime, name):
+    result = runtime.call(['volume', 'inspect', name], capture=True, check=False)
+    if result.returncode:
+        if 'not found' in (result.stderr or '').lower():
+            return None
+        raise OSError('Could not inspect Apple root volume ' + name)
+    records = json.loads(result.stdout)
+    config = records[0]['configuration'] if len(records) == 1 else {}
+    if config.get('name') != name or config.get('labels', {}).get(LABEL) != name or config.get('format') != 'ext4':
+        raise ValueError('Unexpected Apple volume identity')
+    return config
+
+
+def delete_lease(runtime, lease):
+    if not inspect_volume(runtime, lease.name):
+        lease.unlink(missing_ok=True)
+        return
+    if runtime.call(['volume', 'delete', lease.name], capture=True, check=False).returncode == 0:
+        lease.unlink(missing_ok=True)
+
+
+def lease_directory(runtime, cache):
+    status = json.loads(runtime.call(['system', 'status', '--format', 'json'], capture=True).stdout)
+    app = status.get('appRoot', '')
+    if status.get('status') != 'running' or not os.path.isabs(app):
+        raise ValueError('Cannot identify the active Apple container service')
+    return cache / 'leases' / hashlib.sha256(os.fsencode(os.path.realpath(app))).hexdigest()
+
+
+def reap(runtime, cache):
+    # Apple checks references atomically before deletion. The host lock covers
+    # the earlier interval between creating a volume and starting its guest.
+    if not (cache / 'leases').is_dir():
+        return
+    for path in lease_directory(runtime, cache).glob(PREFIX + '*'):
+        if not re.fullmatch(PREFIX + r'[0-9a-f]{32}', path.name):
+            continue
+        try:
+            with path.open('rb') as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                delete_lease(runtime, path)
+        except (BlockingIOError, FileNotFoundError):
+            continue
+
+
+def clone_disk(source, destination):
+    # clonefile must succeed: falling back to a dense copy of a 512 GiB
+    # logical disk can exhaust the host filesystem.
+    libc = ctypes.CDLL(None, use_errno=True)
+    clone = libc.clonefile
+    clone.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint)
+    clone.restype = ctypes.c_int
+    if clone(os.fsencode(source), os.fsencode(destination), 0):
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code), str(destination))
+
+
+@contextlib.contextmanager
+def guest_volume(runtime, cache, delivery):
+    template = delivery.template(cache)
+    leases = lease_directory(runtime, cache)
+    leases.mkdir(mode=0o700, parents=True, exist_ok=True)
+    reap(runtime, cache)
+    name = PREFIX + uuid.uuid4().hex
+    lease = leases / name
+    with tempfile.NamedTemporaryFile(dir=leases, prefix='.new-', delete=False) as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        Path(lock.name).replace(lease)
+        try:
+            runtime.call(['volume', 'create', '--label', LABEL + '=' + name, '-s', str(delivery.logical_size), name],
+                         capture=True)
+            config = inspect_volume(runtime, name)
+            if not config:
+                raise ValueError('The new Apple volume was not found')
+            block = Path(config['source'])
+            st = block.lstat()
+            if (not block.is_absolute() or block.parent.name != name or not stat.S_ISREG(st.st_mode)
+                    or st.st_nlink != 1 or st.st_uid != os.getuid() or st.st_size != delivery.logical_size):
+                raise ValueError('Unexpected Apple volume backing file')
+            clone = block.with_name('prepared-' + uuid.uuid4().hex)
+            try:
+                clone_disk(template, clone)
+                clone.chmod(0o600)
+                clone.replace(block)
+            finally:
+                clone.unlink(missing_ok=True)
+            yield name
+        finally:
+            delete_lease(runtime, lease)

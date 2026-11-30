@@ -31,6 +31,12 @@ jobs:
         run: python3 scripts/image_build.py "${{ matrix.IMGNAME }}" >> "$GITHUB_OUTPUT"
       - name: Set up Docker Buildx.
         uses: docker/setup-buildx-action@v3
+      - name: Verify ownership, capabilities and whiteouts in a prepared Apple disk
+        if: matrix.IMGNAME == 'workbench'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends e2fsprogs tabix umoci
+          sudo python3 tests/apple-rootfs-metadata-smoke.py
       - name: Prepare the composite release plan
         if: matrix.IMGNAME == 'workbench'
         run: python3 scripts/release_images.py --images '["workbench","claude-codex"]' > "$RUNNER_TEMP/image-release.json"

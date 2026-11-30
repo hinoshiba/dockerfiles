@@ -8,6 +8,7 @@ import re
 import shutil
 import socket
 import struct
+import sys
 import subprocess
 import tempfile
 import threading
@@ -72,6 +73,8 @@ def native_command(argv, images, project, writable=False):
         if option in ('--rm', '--read-only', '-i', '--interactive') and not equal:
             flags.add('--interactive' if option == '-i' else option)
             continue
+        if option == '--pull' and equal and value == 'never':
+            continue
         if option not in ('--network', '-v', '--volume', '-w', '--workdir', '-e', '--env'):
             return None
         if not equal:
@@ -104,6 +107,18 @@ def native_command(argv, images, project, writable=False):
     return interactive, [*options, '--', image, *argv[index + 1:]]
 
 
+def automatic_probe(command):
+    # A generic script can exceed the bridge's output, memory or time bounds.
+    # Use Docker for those commands unless the host chose an explicit session.
+    if command[:1] == ['echo']:
+        return True
+    if len(command) == 2 and command[0] == 'sleep':
+        return command[1] in ('1', '2', '3', '4', '5')
+    return command in (['pwd'], ['true'], ['false'], ['uname', '-m'], ['arch'], ['cat', '/etc/os-release'],
+                       ['go', 'version'], ['rustc', '--version'], ['cargo', '--version'],
+                       ['python', '--version'], ['python3', '--version'], ['node', '--version'])
+
+
 def send(writer, kind, data=b''):
     writer.write(HEADER.pack(kind, len(data)) + data)
 
@@ -116,7 +131,9 @@ async def receive(reader):
 
 
 class Session:
-    def __init__(self, binary, images, project=None, *, writable=False, memory='256M'):
+    def __init__(self, binary, images, project=None, *, writable=False, memory='256M', automatic=False):
+        self.automatic = automatic
+        self.pinned = {}
         if memory not in ('256M', '512M', '1G'):
             raise ValueError('native_memory must be 256M, 512M or 1G')
         self.memory = memory
@@ -139,6 +156,31 @@ class Session:
     def cli(self, *args, **kwargs):
         return subprocess.run([self.binary, *args], timeout=20, capture_output=True, check=True, **kwargs)
 
+    def pin(self, source):
+        if source in self.pinned:
+            return self.pinned[source]
+        if source.startswith('-') or not source:
+            raise ValueError('Invalid native image reference')
+        try:
+            image = json.loads(self.cli('image', 'inspect', source).stdout)[0]
+        except (IndexError, subprocess.CalledProcessError) as error:
+            raise ValueError(f'native image is not installed: {source}') from error
+        digest = image['configuration']['descriptor']['digest']
+        variants = [v for v in image['variants'] if v['platform']['os'] == 'linux'
+                    and v['platform']['architecture'] == 'arm64']
+        if self.automatic and len(variants) > 1:
+            raise ValueError(f'Ambiguous local linux/arm64 variants for automatic routing: {source}')
+        if not variants or not re.fullmatch('sha256:[a-f0-9]{64}', digest):
+            raise ValueError(f'native image requires a local linux/arm64 variant: {source}')
+        pinned = f'localhost/df-native-{self.session_id.encode().hex()}-{self.sources.index(source)}@{digest}'
+        self.cli('image', 'tag', source, pinned)
+        self.cleanup.callback(self.cli, 'image', 'delete', pinned)
+        actual = json.loads(self.cli('image', 'inspect', pinned).stdout)[0]['configuration']['descriptor']['digest']
+        if actual != digest:
+            raise ValueError(f'native image reference changed while pinning: {source}')
+        self.pinned[source] = pinned, digest, variants[0].get('digest', '')
+        return self.pinned[source]
+
     @contextlib.contextmanager
     def open(self):
         with contextlib.ExitStack() as cleanup:
@@ -160,26 +202,12 @@ class Session:
             # macOS sockaddr_un is limited to 104 bytes, including the terminator.
             directory = cleanup.enter_context(tempfile.TemporaryDirectory(prefix='df-native-', dir='/tmp'))
             self.session_id = Path(directory).name
-            for index, source in enumerate(self.sources):
-                if source.startswith('-') or not source:
-                    raise ValueError('Invalid native image reference')
-                try:
-                    image = json.loads(self.cli('image', 'inspect', source).stdout)[0]
-                except subprocess.CalledProcessError as error:
-                    raise ValueError(f'native image is not installed: {source}') from error
-                digest = image['configuration']['descriptor']['digest']
-                if not re.fullmatch('sha256:[a-f0-9]{64}', digest) or not any(
-                        item['platform']['os'] == 'linux' and item['platform']['architecture'] == 'arm64'
-                        for item in image['variants']):
-                    raise ValueError(f'native image requires a local linux/arm64 variant: {source}')
-                # mkdtemp can include adjacent separators that OCI names reject.
-                pinned = f'localhost/df-native-{self.session_id.encode().hex()}-{index}@{digest}'
-                self.cli('image', 'tag', source, pinned)
-                cleanup.callback(self.cli, 'image', 'delete', pinned)
-                installed = json.loads(self.cli('image', 'inspect', pinned).stdout)[0]
-                if installed['configuration']['descriptor']['digest'] != digest:
-                    raise ValueError(f'native image reference changed while pinning: {source}')
-                self.images[source] = pinned
+            self.cleanup = cleanup
+            if self.automatic:
+                self.images = {source: source for source in self.sources}
+            else:
+                for source in self.sources:
+                    self.images[source] = self.pin(source)[0]
 
             path = Path(directory) / 'bridge.sock'
             listener = cleanup.enter_context(socket.socket(socket.AF_UNIX))
@@ -215,17 +243,40 @@ class Session:
             if len(self.clients) > 4:
                 return
             kind, data = await asyncio.wait_for(receive(reader), 3)
-            if kind != b'Q':
+            if kind != (b'D' if self.automatic else b'Q'):
+                send(writer, b'F')
                 return
-            parsed = native_command(json.loads(data), self.images, self.project, self.writable)
+            parsed = native_command(json.loads(data), self.images, self.project, self.writable or self.automatic)
             if not parsed:
                 send(writer, b'F')
                 return
             if self.busy:
+                if self.automatic:
+                    send(writer, b'F')
+                    return
                 send(writer, b'B', b'Native session is busy')
                 return
             self.busy = owns_slot = True
             interactive, command = parsed
+            if self.automatic:
+                boundary = command.index('--') + 1
+                source = command[boundary]
+                options = command[:boundary - 1]
+                if interactive or options not in ([], ['--read-only']) or not automatic_probe(command[boundary + 1:]):
+                    send(writer, b'F')
+                    return
+                try:
+                    pinned, index, manifest = self.pin(source)
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    send(writer, b'F')
+                    return
+                send(writer, b'V', json.dumps([source, index, manifest]).encode())
+                await writer.drain()
+                reply, payload = await asyncio.wait_for(receive(reader), 6)
+                if (reply, payload) != (b'M', b''):
+                    send(writer, b'F')
+                    return
+                command[boundary] = pinned
             send(writer, b'A', b'i' if interactive else b'')
             await writer.drain()
             try:
@@ -319,3 +370,28 @@ class Session:
                 with contextlib.suppress(BrokenPipeError, ConnectionResetError):
                     await process.stdin.wait_closed()
             await asyncio.gather(incoming, streams, return_exceptions=True)
+
+
+def serve_workbench():
+    # The launcher's private control fd owns the listener until the VM exists.
+    # An exec waiting on the VM then keeps detached start/attach event-driven.
+    control_fd, binary, name, *images = sys.argv[1:]
+    with socket.socket(fileno=int(control_fd)) as control, control.makefile('rwb', buffering=0) as pipe:
+        session = Session(binary, images, automatic=True)
+        with session.open() as path:
+            pipe.write(os.fsencode(path) + b'\n')
+            if pipe.readline(32) != b'detached\n':
+                return
+            # The name can be reused. Only monitor the VM with our private label.
+            result = session.cli('inspect', name)
+            config = json.loads(result.stdout)[0]['configuration']
+            if config.get('labels', {}).get('io.github.hinoshiba.native-session') != session.session_id:
+                return
+            subprocess.run([session.binary, 'exec', '--user', '65534:65534', name, '/bin/sh', '-c',
+                            'test "$DOCKERFILES_NATIVE_SESSION" = "$1" && exec /bin/sleep infinity',
+                            'workbench', session.session_id], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+if __name__ == '__main__':
+    serve_workbench()

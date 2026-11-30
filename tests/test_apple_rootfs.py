@@ -1,0 +1,229 @@
+import fcntl
+import io
+import json
+from pathlib import Path
+import sys
+import struct
+import tarfile
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+from urllib.error import HTTPError, URLError
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+import apple_rootfs as rootfs
+from oci_registry import Registry
+
+
+def sparse_tar(path, *, name='snapshot', extents=((1000, 2), (8192, 2)), size=65536, extra=False):
+    # Both GNU tar and BSD tar use a PAX extended header and a newline-delimited
+    # offset map padded to a block boundary before the data.
+    offsets = [str(len(extents))]
+    for offset, length in extents:
+        offsets.extend((str(offset), str(length)))
+    block = ('\n'.join(offsets) + '\n').encode().ljust(512, b'\0')
+    data = block + b'x' * sum(length for _, length in extents)
+    member = tarfile.TarInfo('GNUSparseFile.0/' + name)
+    member.size = len(data)
+    member.pax_headers = {'GNU.sparse.major': '1', 'GNU.sparse.minor': '0',
+                          'GNU.sparse.name': name, 'GNU.sparse.realsize': str(size)}
+    with tarfile.open(path, 'w:gz', format=tarfile.PAX_FORMAT) as archive:
+        archive.addfile(member, io.BytesIO(data))
+        if extra:
+            archive.addfile(tarfile.TarInfo('another'))
+
+
+class SparseFilesystemTests(unittest.TestCase):
+    def test_exact_sparse_offsets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, target = Path(tmp) / 'archive', Path(tmp) / 'disk'
+            sparse_tar(source)
+            rootfs.unpack_snapshot(source, target, 65536, 4)
+            self.assertEqual(target.stat().st_size, 65536)
+            data = target.read_bytes()
+            self.assertEqual(data[998:1004], b'\0\0xx\0\0')
+            self.assertEqual(data[8191:8196], b'\0xx\0\0')
+
+    def test_untrusted_names_members_geometry_and_extents_are_rejected(self):
+        cases = [dict(name='../escape'), dict(extra=True), dict(size=2048),
+                 dict(extents=((2000, 1), (1999, 1))), dict(extents=((65536, 1),)), dict(extents=((1000, 5),))]
+        for case in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                source, target = Path(tmp) / 'archive', Path(tmp) / 'disk'
+                sparse_tar(source, **case)
+                with self.assertRaises(ValueError):
+                    rootfs.unpack_snapshot(source, target, 65536, 4)
+                self.assertFalse((Path(tmp) / 'escape').exists())
+
+    def test_ext4_capacity_must_match_the_sparse_file_descriptor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / 'disk'
+            data = bytearray(65536)
+            base = 1024
+            struct.pack_into('<II', data, base, 5, 16)
+            struct.pack_into('<I', data, base + 24, 2)
+            struct.pack_into('<H', data, base + 56, 0xef53)
+            struct.pack_into('<I', data, base + 96, 0x40)
+            target.write_bytes(data)
+            delivery = rootfs.Delivery(None, {}, len(data), 4096, {})
+            delivery.check_snapshot(target)
+            struct.pack_into('<I', data, base + 4, 32)
+            target.write_bytes(data)
+            with self.assertRaisesRegex(ValueError, 'geometry'):
+                delivery.check_snapshot(target)
+
+    def test_link_is_rejected(self):
+        for kind in (tarfile.SYMTYPE, tarfile.LNKTYPE):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as tmp:
+                source, target = Path(tmp) / 'archive', Path(tmp) / 'disk'
+                with tarfile.open(source, 'w:gz') as archive:
+                    member = tarfile.TarInfo('snapshot')
+                    member.type, member.linkname = kind, '/etc/passwd'
+                    archive.addfile(member)
+                with self.assertRaises(ValueError):
+                    rootfs.unpack_snapshot(source, target, 65536, 4)
+                self.assertFalse(target.exists())
+
+    def test_invalid_or_truncated_compressed_bytes_never_publish_a_template(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            archive = base / 'archive'
+            sparse_tar(archive)
+            raw = archive.read_bytes()
+            registry = Registry('hinoshiba/workbench:latest')
+            for incoming in (raw, raw[:-10]):
+                with self.subTest(length=len(incoming)):
+                    layer = rootfs.descriptor(raw + b'X', rootfs.LAYER)
+                    layer['size'] = len(raw)
+                    delivery = rootfs.Delivery(registry, layer, 65536, 4, {})
+                    with patch.object(registry, 'open', return_value=io.BytesIO(incoming)):
+                        with self.assertRaises((ValueError, EOFError)):
+                            delivery.template(base)
+                    self.assertFalse(list(base.rglob('snapshot')))
+                    self.assertFalse(list(base.rglob('partial-*')))
+
+    def test_process_arguments_and_dns_domain_are_preserved(self):
+        delivery = rootfs.Delivery(None, {}, 0, 0, {'config': {'Entrypoint': ['/init', '--flag'], 'Cmd': ['default']}})
+        runtime = Mock()
+        runtime.call.return_value.stdout = '{"dns":{"domain":"dev.example"}}'
+        self.assertEqual(delivery.network_domain(runtime), 'dev.example')
+        args = []
+        self.assertEqual(delivery.guest_command(args, [], 'x')[2:], ['x', '/init', '--flag', 'default'])
+        self.assertEqual(args, ['--entrypoint', '/usr/local/bin/python3'])
+        args = ['--entrypoint', '/bin/bash']
+        self.assertEqual(delivery.guest_command(args, ['-c', 'x'], '')[2:], ['', '/bin/bash', '-c', 'x'])
+        runtime.call.return_value.stdout = '{"dns":{"domain":"invalid domain"}}'
+        with self.assertRaises(ValueError):
+            delivery.network_domain(runtime)
+        delivery.config['config']['User'] = '123'
+        with self.assertRaises(ValueError):
+            delivery.network_domain(runtime)
+
+
+class CacheTests(unittest.TestCase):
+    def test_failed_release_update_preserves_prior_offline_template(self):
+        image = 'hinoshiba/workbench:latest'
+        original = rootfs.Delivery(None, rootfs.descriptor(b'old', rootfs.LAYER), 8192, 4096, {})
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            template = cache / 'images' / original.layer['digest'][7:] / 'snapshot'
+            template.parent.mkdir(parents=True)
+            template.touch()
+            original.remember(image, cache)
+            new = rootfs.Delivery(None, rootfs.descriptor(b'new', rootfs.LAYER), 8192, 4096, {})
+            with patch.object(rootfs.Delivery, 'resolve', return_value=new):
+                self.assertIs(rootfs.Delivery.for_image(image, cache), new)
+            with patch.object(rootfs.Delivery, 'resolve', side_effect=URLError('offline')):
+                self.assertEqual(rootfs.Delivery.for_image(image, cache).layer, original.layer)
+                template.unlink()
+                with self.assertRaises(URLError):
+                    rootfs.Delivery.for_image(image, cache)
+            with patch.object(rootfs.Delivery, 'resolve', side_effect=HTTPError('x', 403, 'denied', {}, None)):
+                with self.assertRaises(HTTPError):
+                    rootfs.Delivery.for_image(image, cache)
+
+    def test_reaping_is_endpoint_local_and_skips_active_spawners(self):
+        runtime = Mock()
+        status = runtime.call.return_value
+        status.stdout = json.dumps({'appRoot': '/private/a', 'status': 'running'})
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            leases = rootfs.lease_directory(runtime, cache)
+            leases.mkdir(parents=True)
+            a = leases / (rootfs.PREFIX + '1' * 32)
+            b = leases / (rootfs.PREFIX + '2' * 32)
+            b.touch()
+            status.stdout = json.dumps({'appRoot': '/private/b', 'status': 'running'})
+            other = rootfs.lease_directory(runtime, cache)
+            other.mkdir(parents=True)
+            (other / a.name).touch()
+            status.stdout = json.dumps({'appRoot': '/private/a', 'status': 'running'})
+            with a.open('wb') as starting, patch.object(rootfs, 'delete_lease') as delete:
+                fcntl.flock(starting, fcntl.LOCK_EX)
+                rootfs.reap(runtime, cache)
+            delete.assert_called_once_with(runtime, b)
+
+    def test_targeted_and_global_image_cleanup_preserve_live_leases(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            snapshots = []
+            for name in ('workbench', 'claude-codex'):
+                layer = rootfs.descriptor(name.encode(), rootfs.LAYER)
+                delivery = rootfs.Delivery(None, layer, 8192, 4096, {})
+                snapshot = cache / 'images' / layer['digest'][7:] / 'snapshot'
+                snapshot.parent.mkdir(parents=True)
+                snapshot.touch()
+                snapshots.append(snapshot)
+                delivery.remember('hinoshiba/' + name + ':latest', cache)
+            lease = cache / 'leases' / 'example'
+            lease.parent.mkdir()
+            lease.touch()
+            rootfs.reclaim(cache, 'hinoshiba/workbench')
+            self.assertFalse(snapshots[0].exists())
+            self.assertTrue(snapshots[1].exists())
+            rootfs.reclaim(cache, all_images=True)
+            self.assertFalse(snapshots[1].exists())
+            self.assertTrue(lease.exists())
+
+    def test_unowned_or_unlabeled_volume_is_never_deleted(self):
+        runtime = Mock()
+        name = rootfs.PREFIX + '3' * 32
+        record = {'configuration': {'name': name, 'format': 'ext4', 'labels': {}}}
+        runtime.call.return_value.returncode = 0
+        runtime.call.return_value.stdout = json.dumps([record])
+        with self.assertRaises(ValueError):
+            rootfs.delete_lease(runtime, Path(name))
+        runtime.call.assert_called_once_with(['volume', 'inspect', name], capture=True, check=False)
+
+
+
+class RegistryTests(unittest.TestCase):
+    def test_descriptor_size_and_sha_are_checked(self):
+        registry = Registry('127.0.0.1:1234/project/workbench:verified')
+        self.assertEqual(registry.prefix, 'http://127.0.0.1:1234/v2/project/workbench/')
+        desc = rootfs.descriptor(b'abc', 'test')
+        for data in (b'ab', b'xbc', b'abcd'):
+            with self.subTest(data=data), patch.object(registry, 'open', return_value=io.BytesIO(data)):
+                with self.assertRaises(ValueError):
+                    registry.copy('blobs', desc, io.BytesIO(), 100)
+        with patch.object(registry, 'open', return_value=io.BytesIO(b'abc')):
+            out = io.BytesIO()
+            registry.copy('blobs', desc, out, 100)
+            self.assertEqual(out.getvalue(), b'abc')
+
+    def test_only_index_bound_matching_subject_is_accepted(self):
+        original = rootfs.descriptor(b'original', rootfs.MANIFEST)
+        candidate = dict(rootfs.descriptor(b'artifact', rootfs.MANIFEST), artifactType=rootfs.TYPE,
+                         annotations={rootfs.SUBJECT: original['digest']})
+        selected = dict(original, platform={'architecture': 'arm64', 'os': 'linux'})
+        with patch.object(Registry, 'tagged_index', return_value={'manifests': [selected]}):
+            self.assertIsNone(rootfs.Delivery.resolve('example/workbench:latest'))
+        with patch.object(Registry, 'tagged_index', return_value={'schemaVersion': 2, 'mediaType': rootfs.INDEX, 'manifests': [selected, candidate]}):
+            with patch.object(Registry, 'json', return_value={'mediaType': rootfs.MANIFEST, 'schemaVersion': 2,
+                              'artifactType': rootfs.TYPE, 'subject': candidate, 'config': rootfs.descriptor(b'{}', 'application/vnd.oci.empty.v1+json'), 'layers': [{}]}):
+                with self.assertRaises(ValueError):
+                    rootfs.Delivery.resolve('example/workbench:latest')
+
+
+if __name__ == '__main__':
+    unittest.main()
