@@ -6,6 +6,8 @@ on:
         required: true
         type: string
     outputs:
+      publish_groups:
+        value: ${{ jobs.plan.outputs.publish_groups }}
       images:
         value: ${{ jobs.plan.outputs.images }}
 jobs:
@@ -13,6 +15,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       images: ${{ steps.select.outputs.images }}
+      publish_groups: ${{ steps.select.outputs.publish_groups }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,4 +25,4 @@ jobs:
         name: Select images affected by this change
         env:
           BASE: ${{ inputs.base }}
-        run: python3 scripts/image_build.py --plan --base "$BASE" >> "$GITHUB_OUTPUT"
+        run: python3 scripts/image_build.py --plan --publish-groups --base "$BASE" >> "$GITHUB_OUTPUT"

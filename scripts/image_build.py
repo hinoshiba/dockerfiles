@@ -56,7 +56,8 @@ def affected(repo, image, paths):
     versions = {f'version/{language}/{kind}' for language, kind in version_inputs(repo, image).values()}
     shared = {'scripts/image_build.py', '.github/workflows/build_test.yml',
               '.github/workflows/build_pr.yml', '.github/workflows/build_cron.yml',
-              '.github/workflows/image_plan.yml'}
+              '.github/workflows/image_plan.yml', '.github/workflows/publish_group.yml',
+              'scripts/release_images.py'}
     if image in COMPOSITES:
         if any(path.startswith('dockerfiles/shared/') for path in paths):
             return True
@@ -70,6 +71,13 @@ def affected(repo, image, paths):
     if image == 'claude-codex':
         shared.update(('tests/ai-user-smoke.sh', 'tests/ai-on-demand-smoke.sh', 'tests/ai-toolchains-smoke.sh'))
     return any(path.startswith(f'dockerfiles/{image}/') or path in versions | shared for path in paths)
+
+
+def publish_groups(images):
+    composites = [image for image in images if image in COMPOSITES]
+    groups = [{'lock': 'composites', 'images': composites}] if composites else []
+    groups.extend({'lock': image, 'images': [image]} for image in images if image not in COMPOSITES)
+    return groups
 
 
 def changed_paths(repo, base):
@@ -90,6 +98,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('image', nargs='?')
     parser.add_argument('--plan', action='store_true', help='Emit the CI matrix as a JSON image list')
+    parser.add_argument('--publish-groups', action='store_true', help='Also group the selected images by release builder')
     parser.add_argument('--base', help='Git revision to compare with HEAD; omit to build unconditionally')
     options = parser.parse_args()
     if bool(options.image) == options.plan:
@@ -99,6 +108,8 @@ def main():
     if options.plan:
         images = [image for image in IMAGES if paths is None or affected(repo, image, paths)]
         print('images=' + json.dumps(images, separators=(',', ':')))
+        if options.publish_groups:
+            print('publish_groups=' + json.dumps(publish_groups(images), separators=(',', ':')))
         return
     context, dockerfile, target = build_layout(repo, options.image)
     print('context=' + str(context.relative_to(repo)))

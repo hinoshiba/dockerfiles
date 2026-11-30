@@ -72,3 +72,12 @@ Ubuntu と各言語のバージョンを渡します。PR でも同じ値でビ�
 Go / Rust / Node / Python のバージョン変更は workbench と claude-codex の再ビルドにも反映されます。
 Dockerfile を直接使う場合は `scripts/image_build.py <image>` が出力する `build_args` を
 各 `--build-arg` に渡してください。
+
+週次配布と master への push では、配布対象に workbench と claude-codex の両方が含まれると、同じ Buildx ビルダーで両ターゲットを解決します。各アーキテクチャの共通ステージを 1 回ビルドし、両方のイメージに同じレイヤーを使えます。片方だけに関係する変更は、そのイメージだけを配布します。週次と push が重なったときは同じ配布先のジョブをキューで順に実行します。[Docker Buildx Bake](https://docs.docker.com/build/bake/targets/)・[GitHub Actions のキュー](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
+
+リポジトリのルートから配布予定のアーキテクチャ、タグ、バージョン引数を確認できます。
+
+```sh
+python3 scripts/image_build.py --plan --publish-groups --base origin/master
+python3 scripts/release_images.py --images '["workbench","claude-codex"]' | docker buildx bake -f - --print
+```
