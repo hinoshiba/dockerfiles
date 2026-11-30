@@ -135,7 +135,7 @@ def main():
             raise RuntimeError('foreground workbench survived session exit')
         assert not (Path('/tmp') / session).exists()
         images = json.loads(subprocess.check_output(['container', 'image', 'ls', '--format', 'json']))
-        assert not any('localhost/' + session + '-' in row['configuration']['name'] for row in images)
+        assert not any('localhost/df-native-' + session.encode().hex() + '-' in row['configuration']['name'] for row in images)
         containers = json.loads(subprocess.check_output(['container', 'list', '--all', '--format', 'json']))
         assert not any(row['configuration'].get('labels', {}).get('io.github.hinoshiba.native-session') == session
                        for row in containers)

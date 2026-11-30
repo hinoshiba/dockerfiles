@@ -2,6 +2,8 @@ from pathlib import Path
 import sys
 import contextlib
 import importlib.util
+import json
+import subprocess
 import socket
 import tempfile
 import threading
@@ -10,7 +12,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from native_workbench import Project, native_command
+from native_workbench import Project, Session, native_command
 
 
 class NativeCommandTests(unittest.TestCase):
@@ -48,6 +50,24 @@ class NativeCommandTests(unittest.TestCase):
         self.assertIn('--read-only', self.parse([*self.prefix, 'tool:1'], writable=True)[1])
         self.assertIsNone(native_command([*self.prefix, '-v', str(self.project.requested) + ':/workspace:ro', 'tool:1'],
                                          self.images, None))
+
+
+class NativeSessionTests(unittest.TestCase):
+    def test_private_image_reference_accepts_all_tempdir_characters(self):
+        digest = 'sha256:' + 'a' * 64
+        metadata = [{'configuration': {'descriptor': {'digest': digest}},
+                     'variants': [{'platform': {'os': 'linux', 'architecture': 'arm64'}}]}]
+        session = Session('true', ['tool:1'])
+        with tempfile.TemporaryDirectory(dir='/tmp') as temporary:
+            directory = Path(temporary) / 'df-native-__test_'
+            directory.mkdir()
+            with mock.patch('native_workbench.tempfile.TemporaryDirectory', return_value=contextlib.nullcontext(directory)), \
+                    mock.patch.object(session, 'cli', return_value=subprocess.CompletedProcess([], 0, json.dumps(metadata))) as cli:
+                with session.open():
+                    pinned = session.images['tool:1']
+                    self.assertRegex(pinned, r'^localhost/[a-z0-9]+(?:-[a-z0-9]+)*@sha256:[a-f0-9]{64}$')
+                cli.assert_any_call('image', 'tag', 'tool:1', pinned)
+                cli.assert_any_call('image', 'delete', pinned)
 
 
 class NativeClientTests(unittest.TestCase):

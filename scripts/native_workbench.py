@@ -139,7 +139,8 @@ class Session:
                         item['platform']['os'] == 'linux' and item['platform']['architecture'] == 'arm64'
                         for item in image['variants']):
                     raise ValueError(f'native image requires a local linux/arm64 variant: {source}')
-                pinned = f'localhost/{self.session_id}-{index}@{digest}'
+                # mkdtemp can include adjacent separators that OCI names reject.
+                pinned = f'localhost/df-native-{self.session_id.encode().hex()}-{index}@{digest}'
                 self.cli('image', 'tag', source, pinned)
                 cleanup.callback(self.cli, 'image', 'delete', pinned)
                 installed = json.loads(self.cli('image', 'inspect', pinned).stdout)[0]
