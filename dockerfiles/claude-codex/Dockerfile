@@ -81,6 +81,7 @@ COPY --from=rust_builder /root/.rustup /root/.rustup
 COPY --from=go_builder /usr/local/go /usr/local/go
 
 ADD ./exec_user.sh /usr/local/bin/exec_user.sh
+ADD ./setup_cached_claude.py /usr/local/bin/setup_cached_claude.py
 ADD ./setup_skills.sh /usr/local/bin/setup_skills.sh
 ADD ./setup_ecc.sh /usr/local/bin/setup_ecc.sh
 RUN chmod +x /usr/local/bin/exec_user.sh /usr/local/bin/setup_skills.sh /usr/local/bin/setup_ecc.sh
