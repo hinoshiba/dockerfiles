@@ -81,8 +81,20 @@ workbench の `cmd` は従来どおり Bash のコマンドとして評価しま
 
 `make test target=workbench engine=apple apple_rootfs=y cmd='cargo --version'` は、指定した OCI タグの Linux arm64 マニフェストに対応する EXT4 を取得します。対応するインデックスと公開レジストリが必要です。`apple_rootfs=auto` は対応形式がない場合や、プライベートレジストリに認証が必要な場合に通常の取得へ戻ります。
 
-配布物の SHA-256 とサイズを検証してから、`~/Library/Caches/dockerfiles/apple-rootfs-v1` に読み取り専用のテンプレートを保存します。APFS 上で起動ごとに独立した書き込み可能コピーを作成します。キャッシュ済みタグはレジストリの通信障害時にも利用できます。2つのイメージを使う場合、各テンプレートを別々に取得・保存します。WorkBench と AI イメージ間でレイヤーを共有する通常の OCI 配布とは、必要な帯域・ディスク量が異なります。
+配布物の SHA-256 とサイズを検証してから、`~/Library/Caches/dockerfiles/apple-rootfs-v1` に読み取り専用のテンプレートを保存します。APFS 上で起動ごとに独立した書き込み可能コピーを作成します。キャッシュ済みタグはレジストリの通信障害時にも利用できます。2つのイメージを使う場合、各テンプレートを別々に取得・保存します。Workbench と AI イメージ間でレイヤーを共有する通常の OCI 配布とは、必要な帯域・ディスク量が異なります。
 
 名前付きコンテナは `make stop target=workbench cname=<名前>` で停止・削除できます。`make clean target=workbench engine=apple` は対応するテンプレートと通常イメージを削除します。起動中のコンテナは独立したコピーを使います。Apple のルートボリュームとテンプレートが同じ APFS ボリューム上にあり、クローンを作成できることが必要です。
 
 Apple workbench の Docker コマンドは `docker_backend=auto|docker` で切り替えます。[実行対象とコマンドごとの変更](container-runtimes.md#通常の-workbench-で-docker-コマンドの実行先を選ぶ)
+
+Apple container 1.0.0 はゲスト用の `/etc/hosts` と `/etc/resolv.conf` をマウント前に生成します。配布済みボリュームで起動する際は、ゲストに実際に割り当てられたアドレス、ホスト名、ゲートウェイと Apple の DNS ドメインを使って、元のエントリポイントを実行する前にこの 2 ファイルを設定します。マウントが設定対象と重なる場合は通常の OCI 起動を選べます。[Apple の起動手順](https://github.com/apple/containerization/blob/0.33.3/Sources/Containerization/LinuxContainer.swift#L650-L665)・[Apple の名前解決設定](https://github.com/apple/container/blob/1.0.0/Sources/Services/RuntimeLinux/Server/RuntimeService.swift#L215-L230)
+
+ローカルの Apple サービスで、公開済みの両イメージについて SSH 署名、マウント権限、AI のマスク、同時起動と停止時の破棄を再確認できます。使い捨ての HOME・SSH 鍵を用意するテストです。
+
+```sh
+release=latest
+python3 tests/apple_prepared_root_smoke.py \
+  --workbench hinoshiba/workbench:"$release" \
+  --ai hinoshiba/claude-codex:"$release" \
+  --docker-socket /var/run/docker.sock
+```

@@ -533,10 +533,13 @@ class Launcher:
         if (mode == 'n' or self.runtime.engine != 'apple' or self.o.localimg
                 or self.o.image_target not in ('workbench', 'claude-codex')):
             return None
-        from apple_rootfs import Delivery, cache_lock, cache_path, guest_volume, reclaim
+        from apple_rootfs import Delivery, PreparedGuest, cache_lock, cache_path, guest_volume, reclaim
+        from http.client import HTTPException
         if mode == 'auto' and self.runtime.image_exists(self.o.image):
             return None
         try:
+            if os.environ.get('CONTAINER_DEFAULT_PLATFORM') not in (None, '', 'linux/arm64'):
+                raise ValueError('A prepared release requires the native linux/arm64 platform')
             cache = cache_path(self.o.home)
             with cache_lock(cache):
                 delivery = Delivery.for_image(self.o.image, cache)
@@ -554,8 +557,8 @@ class Launcher:
                 volume = resources.enter_context(guest_volume(self.runtime, cache, delivery))
                 delivery.remember(self.o.image, cache)
             reclaim(cache)
-            return shim, volume, delivery, domain
-        except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+            return PreparedGuest(shim, volume, delivery, domain)
+        except (OSError, ValueError, HTTPException, subprocess.CalledProcessError) as error:
             if mode != 'auto':
                 raise
             print(f'[runtime] Using the canonical OCI image after Apple root filesystem preparation failed ({error})',
@@ -568,8 +571,8 @@ class Launcher:
                 self.build()
             elif not native_socket or not self.runtime.image_exists(self.o.image):
                 self.pull()
-        image = prepared[0] if prepared else self.o.image
-        args = ['--volume', prepared[1] + ':/'] if prepared else []
+        image = prepared.image if prepared else self.o.image
+        args = ['--volume', prepared.volume + ':/'] if prepared else []
         self.mount_sources.clear()
         if not testing and (not self.o.ai or self.o.cname):
             args += ['--name', self.o.name]
@@ -634,7 +637,7 @@ class Launcher:
             else:
                 command = self.command()
             if prepared:
-                command = prepared[2].guest_command(args, command, prepared[3])
+                command = prepared.delivery.guest_command(args, command, prepared.domain)
             self.runtime.run(args, image, command)
 
     def native_workbench(self, native_only):
@@ -743,6 +746,12 @@ class Launcher:
                 self.runtime.prune_images()
             if action in ('allrmo', 'allclean'):
                 self.runtime.prune_system()
+            if self.runtime.engine == 'apple':
+                from apple_rootfs import cache_path, reap, reclaim
+                cache = cache_path(self.o.home)
+                reap(self.runtime, cache)
+                if action in ('allrmi', 'allclean'):
+                    reclaim(cache, all_images=True)
         elif action != 'check_health':
             raise RuntimeError('Unknown operation: ' + action)
 

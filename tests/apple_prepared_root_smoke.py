@@ -76,6 +76,8 @@ cargo --version
                 make('start', workbench, 'workbench', 'docker_socket=n', 'ssh_agent=n', 'cname=' + name)
             with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
                 list(pool.map(start, names))
+            # Exercise orphan cleanup while both detached volumes still belong to live guests.
+            make('stop', workbench, 'workbench', 'cname=df-rootfs-qa-' + uuid.uuid4().hex)
             for name in names:
                 config = json.loads(apple('inspect', name))[0]['configuration']
                 roots = [m for m in config['mounts'] if m['destination'] == '/']
@@ -94,6 +96,13 @@ cargo --version
         finally:
             for name in names:
                 make('stop', workbench, 'workbench', 'cname=' + name)
+        # A new container using the old name must start from an untouched
+        # template and must never reacquire that name's previous writable root.
+        try:
+            start(names[0])
+            apple('exec', names[0], '/bin/sh', '-ec', f'test ! -e /only-{names[0]}')
+        finally:
+            make('stop', workbench, 'workbench', 'cname=' + names[0])
         listed = json.loads(apple('volume', 'list', '--format', 'json'))
         assert not any(v['configuration']['name'] in volumes for v in listed)
         print('Prepared Workbench, Claude, Codex, private roots, disposable SSH signatures and host mounts passed.')
