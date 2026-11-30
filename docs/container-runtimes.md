@@ -52,6 +52,8 @@ Apple container の `--mount type=bind` は、1.0.0 ではファイルと Unix s
 
 Apple container 1.0.0 は、ディレクトリとその直下の単一ファイルを別々にマウントすると、単一ファイルの共有元として親ディレクトリを予約します。workbench では `.ssh` 直下の項目を個別に共有し、通常ファイルの `known_hosts` だけを書き込み可能にします。AI コンテナでは `known_hosts` も読み取り専用です。新しい直下の項目名は次にコンテナを作成したときに反映します。シンボリックリンクはゲスト内に再現するので、共有していないホストのリンク先はゲストから参照できません。Apple workbench の AI 設定は `~/.shared_ai_cache` を一度マウントし、その中の設定にゲスト内からリンクします。[Apple の単一ファイルマウント仕様](https://github.com/apple/containerization/blob/0.33.3/docs/single-file-mounts.md)
 
+表の読み書き権限はコンテナ内のマウント先で確認したものです。Apple の単一ファイル共有では、その親ディレクトリがゲスト VM のファイル共有に使われます。VM に渡す範囲そのものを限定する必要がある資料は、専用のホストディレクトリに置いて共有します。[Apple の共有範囲の説明](https://github.com/apple/containerization/blob/0.33.3/docs/single-file-mounts.md#trade-offs)
+
 1Password の SSH Agent も通常の SSH Agent と同様に転送します。転送元は
 `ssh_agent=<socket>` の明示指定、`ssh -G github.com` が返す使用可能な
 `IdentityAgent`、`SSH_AUTH_SOCK` の順に選びます。これにより、macOS の標準 Agent と
@@ -191,8 +193,8 @@ Apple silicon、macOS 26.5.2、Apple container 1.0.0 で `claude-codex` を Linu
 
 | Linux arm64 の OCI レイヤー | 公開イメージ | 改修後 | 削減率 |
 | --- | ---: | ---: | ---: |
-| 圧縮済みレイヤーの合計 | 1,402,768,132 bytes | 960,688,697 bytes | 31.5% |
-| 展開したレイヤー tar の合計 | 4,454,181,888 bytes | 3,544,184,320 bytes | 20.4% |
+| 圧縮済みレイヤーの合計 | 1,402,768,132 bytes | 960,690,338 bytes | 31.5% |
+| 展開したレイヤー tar の合計 | 4,454,181,888 bytes | 3,544,189,440 bytes | 20.4% |
 
 Python のソースとアーカイブ、`n` が展開した Node の二重コピー、pip と npm の取得キャッシュをビルド中に削除しました。測定値は初回配布のレイヤー容量です。既存レイヤーを共有する環境での転送量はローカルにある内容で変わります。[Docker のビルド推奨事項](https://docs.docker.com/build/building/best-practices/)
 
