@@ -172,7 +172,9 @@ class DirectProductTests(unittest.TestCase):
             commands = (['system', 'start', '--app-root', '/private/expected root', '--enable-kernel-install'],
                         ['run', '--rm', 'hinoshiba/workbench:latest', 'arg with spaces'])
             for command in commands:
-                self.assertEqual(benchmark.run(['container', *command], env).splitlines(), command)
+                output = subprocess.run(['container', *command], env=env, text=True, capture_output=True, check=True)
+                self.assertEqual(output.stdout.splitlines(), command)
+                self.assertEqual(output.stderr, 'DF_HOST_SYSTEM_START absent\n' if command[0]=='system' else '')
 
     def test_direct_prepared_rejects_native_fallback_layers(self):
         with tempfile.TemporaryDirectory() as temp:

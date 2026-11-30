@@ -25,6 +25,7 @@ from urllib.request import urlopen
 REPO = Path(__file__).resolve().parents[1]
 DEFAULT_SOURCE = Path.home() / 'Library/Application Support/com.apple.container'
 INIT = 'ghcr.io/apple/containerization/vminit:0.33.3'
+COMPACT_KATA_OK = '[runtime] Verified the official Kata kernel component (15153901 bytes).'
 
 
 def load_oci():
@@ -271,6 +272,7 @@ def first_command(argv, env, checkout, verify_second):
         marker = None
         guest_rx = None
         second = {}
+        host = {}
         ai_versions = {}
         versions = []
         tail = collections.deque(maxlen=12)
@@ -278,6 +280,12 @@ def first_command(argv, env, checkout, verify_second):
             for line in proc.stdout:
                 line = line.rstrip()
                 tail.append(line)
+                if line in ('DF_HOST_SYSTEM_START present', 'DF_HOST_SYSTEM_START absent'):
+                    host['vminitPresentAfterSystemStart'] = line.endswith('present')
+                    host['systemBootstrapSeconds'] = round(time.monotonic() - start, 6)
+                if line == COMPACT_KATA_OK:
+                    host['verifiedCompactKernel'] = True
+                    host['systemBootstrapSeconds'] = round(time.monotonic() - start, 6)
                 if line.startswith('DF_TOOL_VERSION '):
                     _, tool, version = line.split(maxsplit=2)
                     ai_versions[tool] = version
@@ -302,7 +310,7 @@ def first_command(argv, env, checkout, verify_second):
             if proc.poll() is None:
                 stop()
     return marker, dict(guestReceivedBytes=guest_rx, commandSeconds=round(marker - start, 6),
-                        vmExitSeconds=round(time.monotonic() - start, 6), versions=versions, aiVersions=ai_versions, **second)
+                        vmExitSeconds=round(time.monotonic() - start, 6), versions=versions, aiVersions=ai_versions, **second, **host)
 
 
 def check_delivery(app, home, image, init, prepared, receipts, app_start, official_bootstrap=False):
@@ -467,10 +475,19 @@ if [ "$1" = system ] && [ "$2" = start ]; then
         echo 'Refusing system start outside the benchmark app root' >&2
         exit 1
     fi
+    "$DF_REAL_APPLE_CLI" "$@" || exit $?
+    state="$CONTAINER_APP_ROOT/state.json"
+    if [ -f "$state" ] && /usr/bin/grep -Fq -- "$DF_BENCH_INIT" "$state"; then
+        echo 'DF_HOST_SYSTEM_START present' >&2
+    else
+        echo 'DF_HOST_SYSTEM_START absent' >&2
+    fi
+    exit 0
 fi
 exec "$DF_REAL_APPLE_CLI" "$@"
 """)
     wrapper.chmod(0o700)
+    env['DF_BENCH_INIT'] = INIT
     env['DF_REAL_APPLE_CLI'] = shutil.which('container', path=env['PATH'])
     env['PATH'] = str(bindir) + os.pathsep + env['PATH']
 
@@ -506,22 +523,16 @@ def direct_trial(case, image, opts):
     with private_fixture(opts, target) as (directory, app, home, project, _, env):
         guard_private_start(directory, env)
         rootfs = 'apple_rootfs=y' if prepared else 'apple_rootfs=n'
-        check = ['make', 'check_health', 'engine=apple', 'auto_install=n', 'target=' + target,
-                 'creater=' + namespace, 'tag=' + tag, rootfs]
         argv = [*command(target, namespace, mode, project, tag=tag), rootfs]
         sampled_at = datetime.now(timezone.utc).isoformat()
         started = time.monotonic()
-        health = run(check, env, opts.checkout)
-        booted = time.monotonic()
-        if not owns(app):
-            raise RuntimeError('Make did not start the private Apple root')
-        compact = '[runtime] Verified the official Kata kernel component (15153901 bytes).' in health
-        if compact != prepared:
-            raise RuntimeError('Expected kernel delivery was not observed in the real Make startup')
-        state = app / 'state.json'
-        init_present = state.exists() and opts.vminit in json.loads(state.read_bytes())
         first, tool = first_command(argv, env, opts.checkout, opts.verify_both and target != 'workbench')
         ended = time.monotonic()
+        if not owns(app) or 'vminitPresentAfterSystemStart' not in tool:
+            raise RuntimeError('Make did not start the private Apple root')
+        compact = tool.pop('verifiedCompactKernel', False)
+        if compact != prepared:
+            raise RuntimeError('Expected kernel delivery was not observed in the real Make startup')
         if len(tool['versions']) != (2 if target == 'workbench' else 1):
             raise RuntimeError('Genuine guest CLI versions are missing')
         if 'bothCommandsSeconds' in tool:
@@ -541,7 +552,6 @@ def direct_trial(case, image, opts):
                     imageManifest=image['manifest']['digest'], confirmedIndex=image['index']['digest'],
                     kernelDelivery='verified-kata-component' if compact else 'native-recommended-bundle',
                     kernel=kernel_descriptor(kernel), kernelFilename=kernel.name, vminitImage=init,
-                    vminitPresentAfterSystemStart=init_present, systemBootstrapSeconds=round(booted - started, 6),
                     startAndInitSeconds=None, kernelSeconds=None, bootstrapHTTPBodyBytes=None,
                     imagePullAndUnpackSeconds=None, applicationHTTPBodyBytes=None, applicationGETWindowSeconds=None,
                     applicationPayloadMbps=None, lastAppHTTPResponseToCommandSeconds=None, responseBodyBytes=None,
@@ -676,6 +686,9 @@ def main():
                       skills=opts.skills, kernel=kernel_desc, images=images, trials=[])
         if opts.official_bootstrap:
             report['bootstrapSource'] = 'upstream-apple-cli-defaults'
+        if opts.direct_product:
+            report['bootstrapSource'] = 'direct-product-selected-kernel'
+            report['metricsOrigin'] = 'immediately before the normal public image make test command'
         for i in range(opts.samples):
             for case in (opts.case if i % 2 == 0 else reversed(opts.case)):
                 if case[2] in public:
