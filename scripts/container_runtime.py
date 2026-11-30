@@ -7,7 +7,7 @@ and supported maintenance commands stay specific to the selected engine.
 
 import json
 import os
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 import platform
 import re
 import shutil
@@ -128,7 +128,7 @@ class Runtime:
             timeout=timeout,
         )
 
-    def ensure(self):
+    def ensure(self, compact_kernel=False):
         if shutil.which(self.binary) is None:
             if self.engine != "apple":
                 raise RuntimeError("docker is not installed; install Docker Engine/Docker Desktop, or select engine=apple on a supported Mac")
@@ -149,8 +149,19 @@ class Runtime:
                 available = self.call(probe, capture=True, check=False, timeout=10).returncode == 0
             except subprocess.TimeoutExpired:
                 available = False
+            explicit_root = os.environ.get('CONTAINER_APP_ROOT')
+            app_root = Path(explicit_root).resolve() if explicit_root else None
+            if app_root and available:
+                from apple_kernel import active_root
+                if active_root(self) != app_root:
+                    raise RuntimeError('The active Apple service uses a different application root')
+            if compact_kernel:
+                from apple_kernel import prepare
+                if prepare(self, available, app_root):
+                    return
             if not available:
-                self.call(["system", "start", "--enable-kernel-install"])
+                options = ['--app-root', str(app_root)] if app_root else []
+                self.call(['system', 'start', *options, '--enable-kernel-install'])
                 try:
                     self.call(probe, capture=True, timeout=10)
                 except subprocess.TimeoutExpired as error:
