@@ -1,11 +1,13 @@
 import sys
+import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'scripts'))
-from image_build import affected, build_args
+from image_build import IMAGES, affected, build_args, changed_paths
 
 
 class ImageBuildTests(unittest.TestCase):
@@ -37,3 +39,40 @@ class ImageBuildTests(unittest.TestCase):
             (repo / 'version/node/strict').write_text('26.1; unexpected\n')
             with self.assertRaises(ValueError):
                 build_args(repo, 'test')
+
+    def test_image_plan_matches_dependency_sets(self):
+        cases = [
+            (['docs/options.md'], set()),
+            (['dockerfiles/node/Dockerfile'], {'node'}),
+            (['version/node/strict'], {'node', 'workbench', 'claude-codex'}),
+            (['tests/composite-image-smoke.sh'], {'workbench', 'claude-codex'}),
+            (['.github/workflows/image_plan.yml'], set(IMAGES)),
+        ]
+        for paths, expected in cases:
+            with self.subTest(paths=paths):
+                self.assertEqual({name for name in IMAGES if affected(REPO, name, paths)}, expected)
+
+    def test_plan_output_distinguishes_full_and_empty_build(self):
+        for extra, expected in (([], list(IMAGES)), (['--base', '0' * 40], list(IMAGES)),
+                                (['--base', 'HEAD'], [])):
+            output = subprocess.check_output([sys.executable, 'scripts/image_build.py', '--plan', *extra],
+                                             cwd=REPO, text=True)
+            key, value = output.strip().split('=', 1)
+            self.assertEqual(key, 'images')
+            self.assertEqual(json.loads(value), expected)
+
+    def test_rename_counts_both_paths_and_missing_base_falls_back_to_full_build(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo = Path(directory)
+            def git(*args):
+                subprocess.run(['git', '-c', 'user.name=CI', '-c', 'user.email=ci@example.invalid',
+                                '-c', 'commit.gpgsign=false', *args], cwd=repo, check=True,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            git('init')
+            (repo / 'old').write_text('sample')
+            git('add', '.')
+            git('commit', '-m', 'base')
+            git('mv', 'old', 'new with space')
+            git('commit', '-m', 'rename')
+            self.assertCountEqual(changed_paths(repo, 'HEAD^'), ['old', 'new with space'])
+            self.assertIsNone(changed_paths(repo, '1' * 40))

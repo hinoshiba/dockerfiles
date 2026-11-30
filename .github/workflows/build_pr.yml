@@ -5,8 +5,16 @@ on:
       - master
 env:
   MYNAME: hinoshiba
+permissions:
+  contents: read
 jobs:
+  plan:
+    uses: ./.github/workflows/image_plan.yml
+    with:
+      base: ${{ github.event.before }}
   builder:
+    needs: plan
+    if: needs.plan.outputs.images != '[]'
     runs-on: ubuntu-24.04
     concurrency:
       group: publish-${{ matrix.IMGNAME }}
@@ -14,15 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - IMGNAME: workbench
-          - IMGNAME: golang
-          - IMGNAME: rust
-          - IMGNAME: python
-          - IMGNAME: node
-          - IMGNAME: research
-          - IMGNAME: cvemaker
-          - IMGNAME: claude-codex
+        IMGNAME: ${{ fromJSON(needs.plan.outputs.images) }}
     steps:
       - name: Get current week-id
         id: date
@@ -30,29 +30,19 @@ jobs:
       - name: Checkout from repository.
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-      - name: Resolve checkout versions and image dependencies
+          persist-credentials: false
+      - name: Read build arguments for this checkout
         id: image
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          if [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then
-            python3 scripts/image_build.py ${{ matrix.IMGNAME }} >> "$GITHUB_OUTPUT"
-          else
-            python3 scripts/image_build.py ${{ matrix.IMGNAME }} --base "$BEFORE" >> "$GITHUB_OUTPUT"
-          fi
+        run: python3 scripts/image_build.py "${{ matrix.IMGNAME }}" >> "$GITHUB_OUTPUT"
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
-        if: steps.image.outputs.changed == 'true'
       - name: Set up Docker Buildx.
         uses: docker/setup-buildx-action@v3
-        if: steps.image.outputs.changed == 'true'
       - name: Login to Docker Hub
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
-        if: steps.image.outputs.changed == 'true'
       - name: Build and Push to Docker Hub.
         uses: docker/build-push-action@v6
         with:
@@ -64,4 +54,3 @@ jobs:
             ${{ env.MYNAME }}/${{ matrix.IMGNAME }}:${{ steps.date.outputs.Weekid }}
           build-args: |
             ${{ steps.image.outputs.build_args }}
-        if: steps.image.outputs.changed == 'true'

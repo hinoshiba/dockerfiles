@@ -1,0 +1,25 @@
+name: Plan image builds
+on:
+  workflow_call:
+    inputs:
+      base:
+        required: true
+        type: string
+    outputs:
+      images:
+        value: ${{ jobs.plan.outputs.images }}
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      images: ${{ steps.select.outputs.images }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: select
+        name: Select images affected by this change
+        env:
+          BASE: ${{ inputs.base }}
+        run: python3 scripts/image_build.py --plan --base "$BASE" >> "$GITHUB_OUTPUT"
