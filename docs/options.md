@@ -75,3 +75,5 @@ workbench の `cmd` は従来どおり Bash のコマンドとして評価しま
 他のターゲットでは引数として渡すため、パイプなどを使う場合は
 `cmd="bash -c 'echo hello | cat'"` のようにシェルを明示してください。
 詳細と検証範囲は [実行環境と互換性確認](./container-runtimes.md) を参照してください。
+
+Apple workbench の Docker コマンドは `docker_backend=auto|docker` で切り替えます。[実行対象とコマンドごとの変更](container-runtimes.md#通常の-workbench-で-docker-コマンドの実行先を選ぶ)

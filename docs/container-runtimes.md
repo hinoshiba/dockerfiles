@@ -93,6 +93,27 @@ Docker daemon が同じ絶対パスのマスクを参照できます。
 指定がない場合は必要な Docker daemon/socket が利用できなければ、原因を表示して
 起動を止めます。
 
+## 通常の workbench で Docker コマンドの実行先を選ぶ
+
+新しい Apple workbench では `docker_backend=auto` が既定です。例えば両方のエンジンに同じ `alpine:3.22` があれば、次のコマンドを Apple の子 VM で実行します。Mac で選んだ Docker ソケットは Compose、ビルド、通常のネットワーク、任意のシェルコマンドにも利用できます。
+
+```sh
+# Mac
+make target=workbench
+
+# workbench のシェル
+docker run --rm --network none alpine:3.22 echo hello
+WORKBENCH_DOCKER_BACKEND=docker docker run --rm --network none alpine:3.22 echo hello
+```
+
+Mac から `make target=workbench docker_backend=docker` または `make attach target=workbench docker_backend=docker` とすると、そのシェルは Docker に固定されます。Docker 固定で新規作成した VM には仲介用ソケットも渡しません。すでに開いているシェルでは `export WORKBENCH_DOCKER_BACKEND=docker` で切り替えられます。
+
+自動振り分けは `--rm --network none` の短い操作を対象とし、`--read-only` と `--pull=never` も扱います。対象コマンドは `true`、`false`、`echo`、`pwd`、`uname -m`、`arch`、`cat /etc/os-release`、1〜5 秒の `sleep`、Go・Rust・Python・Node のバージョン表示です。対象イメージは `alpine:3.22` と、この checkout の `version/*/strict` が指定する公式言語イメージです。最初の対象コマンドで Apple 側の digest を固定し、毎回 Docker 側の Linux arm64 イメージと一致することを確認します。追加の環境変数・マウント・対話入力がある操作や、一致するイメージがない操作は Docker で実行します。明示した Docker の接続先、コンテキスト、プロキシ設定も優先します。
+
+`make start` で起動した名前付き workbench には再 attach できます。仲介処理は VM の終了に合わせて終了します。以前に作った VM、`autorm=n` で保持する VM、`docker_socket=n` で隔離した通常の VM は元の設定を引き継ぎます。Docker ソケットなしで一般的なオフラインコマンドやプロジェクトテストを実行する手順は次節にあります。
+
+両エンジンに同じ `alpine:3.22` を用意し、`python3 tests/workbench-routing-smoke.py --image <creator>/workbench:<tag>` を実行すると、Mac から両方の実行中コンテナを観測し、自動選択・各種の Docker 固定・後片付けを確認できます。
+
 ## workbench 内のオフラインコマンドを Apple container で実行する
 
 Apple silicon の Mac で、Docker Desktop を起動せず、許可したイメージの単発コマンドを実行できます。Mac でイメージを準備し、名前付きの workbench をフォアグラウンドで開きます。
