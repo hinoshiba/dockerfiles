@@ -98,3 +98,11 @@ python3 tests/apple_prepared_root_smoke.py \
   --ai hinoshiba/claude-codex:"$release" \
   --docker-socket /var/run/docker.sock
 ```
+
+### Apple 初回セットアップのカーネル取得
+
+`apple_rootfs=y` または `auto` を指定して公式 `hinoshiba/workbench`・`hinoshiba/claude-codex` を初めて使うと、空の Apple ストアでは Kata 公式の arm64 カーネル単体アーカイブを利用できます。対象は Apple の有効な推奨設定が Kata 3.28.0 と `opt/kata/share/kata-containers/vmlinux-6.18.15-186` に一致する場合です。既存のストア、カスタム設定、通常の `apple_rootfs=n` は従来の Apple の起動経路を使います。初回の `vminit` はどちらも Apple の通常の取得処理を使います。[Apple の設定](https://github.com/apple/container/blob/1.0.0/docs/container-system-config.md)・[Kata 3.28.0](https://github.com/kata-containers/kata-containers/releases/tag/3.28.0)
+
+検証した Kata の完全版アーカイブは 596,775,193 バイト、同じリリースの単体アーカイブは 15,153,901 バイトでした。カーネル本体はどちらも 16,151,040 バイトで、SHA-256 は `2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1` です。起動ランチャーは Kata の公開 OCI マニフェストと圧縮アーカイブを SHA-256 とサイズで検証し、Apple の `container system kernel set --tar … --binary …` で登録して本体を照合します。単体アーカイブを取得・検証できない場合は Apple の推奨取得を使います。[Kata の配布ワークフロー](https://github.com/kata-containers/kata-containers/blob/3.28.0/.github/workflows/build-kata-static-tarball-arm64.yaml)
+
+`CONTAINER_APP_ROOT` に絶対パスを指定した場合、Make は初回の Apple 起動にこのパスを渡します。同じ macOS ログインで別の Apple ストアが稼働している場合は、そのサービスを切り替えずに終了します。
