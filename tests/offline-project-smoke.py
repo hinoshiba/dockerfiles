@@ -68,11 +68,14 @@ if [ -f fail-next ]; then echo intentional-fixture-failure >&2; exit 23; fi
 '''
 RUN = '''
 set -eu
-project=$1 language=$2 image=$3 engine=$4
+project=$1 language=$2 image=$3 engine=$4 generator=$5
 cd "$project"
 if [ "$engine" = apple ]; then test -S /run/dockerfiles-native.sock; test ! -e /var/run/docker.sock; fi
-export DOCKERFILES_TEMPLATES="$HOME/work/templates"
-bash "$HOME/work/template.sh" "$language"
+if [ "$generator" = image ]; then
+    template "$language"
+else
+    DOCKERFILES_TEMPLATES="$HOME/work/templates" bash "$HOME/work/template.sh" "$language"
+fi
 printf '%s:%s\n' "$(id -u)" "$(id -g)" > identity
 trap 'rm -f fail-next identity' EXIT
 make d-test-offline TARGET="${image%:*}" VERSION="${image##*:}"
@@ -92,6 +95,8 @@ def main():
     parser.add_argument('language', choices=FIXTURES)
     parser.add_argument('--engine', choices=['apple', 'docker'], default='apple')
     parser.add_argument('--workbench', default='hinoshiba/workbench:latest', help='installed native workbench image')
+    parser.add_argument('--source-templates', action='store_true',
+                        help='test checkout templates when the Apple workbench predates the change')
     parser.add_argument('--tool-image', help='installed image:tag (defaults to the checkout pin)')
     options = parser.parse_args()
     target = 'golang' if options.language == 'go' else options.language
@@ -107,14 +112,17 @@ def main():
             path.parent.mkdir(exist_ok=True)
             path.write_text(data)
         before = fingerprint(project)
-        shutil.copytree(WORKBENCH / 'templates', work / 'templates')
-        template_dir = work / 'templates' / options.language
-        template_dir.mkdir(exist_ok=True)
-        (template_dir / 'version').write_text(version + '\n')
-        shutil.copyfile(WORKBENCH / 'scripts/template.sh', work / 'template.sh')
+        source_templates = options.source_templates or options.engine == 'docker'
+        if source_templates:
+            shutil.copytree(WORKBENCH / 'templates', work / 'templates')
+            template_dir = work / 'templates' / options.language
+            template_dir.mkdir(exist_ok=True)
+            (template_dir / 'version').write_text(version + '\n')
+            shutil.copyfile(WORKBENCH / 'scripts/template.sh', work / 'template.sh')
         (work / 'run.sh').write_text(RUN)
         env = dict(PATH=os.environ['PATH'], HOME=str(home))
-        run = ['bash', str(work / 'run.sh'), str(project), options.language, image, options.engine]
+        run = ['bash', str(work / 'run.sh'), str(project), options.language, image, options.engine,
+               'source' if source_templates else 'image']
         command = run
         if options.engine == 'apple':
             creator, workbench = options.workbench.rsplit('/', 1)
