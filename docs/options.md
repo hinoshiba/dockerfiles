@@ -48,6 +48,7 @@ $ make target=python mount=/home/john/src/pythoncodes/
 | --- | --- |
 | `engine=auto` | 既定値。Apple silicon / macOS 26 以降は Apple container、それ以外は Docker |
 | `engine=apple` / `engine=docker` | 使用する実行環境を明示。イメージとコンテナの保管先は別々 |
+| `apple_rootfs=n` / `auto` / `y` | Apple の `workbench`・`claude`・`codex` で配布済み EXT4 を使う。既定の `n` は通常の OCI 起動。`auto` はローカルに通常イメージがあればそれを使い、未取得なら EXT4 を優先する。`y` は配布物を検証できた場合のみ起動する。`localimg` はソースビルドを使う |
 | `auto_install=n` | 未導入の Apple container の自動インストールを無効化。指定しなければ Homebrew 経由、Homebrew がない場合は Apple 公式の署名済み package で導入 |
 | `ssh_agent=<socket>` | 転送元の SSH Agent を明示。1Password の Agent にも使用可能 |
 | `ssh_agent=n` | SSH Agent の自動転送と子コンテナ向けの Agent ブリッジを無効化。Docker ソケットは独立して指定できます |
@@ -75,3 +76,11 @@ workbench の `cmd` は従来どおり Bash のコマンドとして評価しま
 他のターゲットでは引数として渡すため、パイプなどを使う場合は
 `cmd="bash -c 'echo hello | cat'"` のようにシェルを明示してください。
 詳細と検証範囲は [実行環境と互換性確認](./container-runtimes.md) を参照してください。
+
+### Apple の配布済みルートファイルシステム
+
+`make test target=workbench engine=apple apple_rootfs=y cmd='cargo --version'` は、指定した OCI タグの Linux arm64 マニフェストに対応する EXT4 を取得します。対応するインデックスと公開レジストリが必要です。`apple_rootfs=auto` は対応形式がない場合や、プライベートレジストリに認証が必要な場合に通常の取得へ戻ります。
+
+配布物の SHA-256 とサイズを検証してから、`~/Library/Caches/dockerfiles/apple-rootfs-v1` に読み取り専用のテンプレートを保存します。APFS 上で起動ごとに独立した書き込み可能コピーを作成します。キャッシュ済みタグはレジストリの通信障害時にも利用できます。2つのイメージを使う場合、各テンプレートを別々に取得・保存します。WorkBench と AI イメージ間でレイヤーを共有する通常の OCI 配布とは、必要な帯域・ディスク量が異なります。
+
+名前付きコンテナは `make stop target=workbench cname=<名前>` で停止・削除できます。`make clean target=workbench engine=apple` は対応するテンプレートと通常イメージを削除します。起動中のコンテナは独立したコピーを使います。Apple のルートボリュームとテンプレートが同じ APFS ボリューム上にあり、クローンを作成できることが必要です。

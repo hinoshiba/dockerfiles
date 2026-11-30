@@ -19,6 +19,7 @@ import tempfile
 import time
 
 from container_runtime import DOCKER_SERVER_VERSION, Runtime
+from apple_rootfs import Delivery, cache_lock, cache_path, guest_volume, reap, reclaim
 from image_build import build_args as image_build_args, build_layout
 
 
@@ -31,6 +32,7 @@ class Options:
         self.repo = Path(os.environ.get('DF_REPO') or Path(__file__).resolve().parents[1])
         self.home = Path.home()
         self.engine = os.environ.get('DF_ENGINE') or 'auto'
+        self.apple_rootfs = os.environ.get('DF_APPLE_ROOTFS') or 'n'
         self.ssh_files_disabled = (os.environ.get('DF_SSH_FILES') == 'n'
                                    or os.environ.get('DOCKERFILES_SSH_FILES_DISABLED') == '1')
         self.auto_install = os.environ.get('DF_AUTO_INSTALL', 'y') != 'n'
@@ -467,12 +469,52 @@ class Launcher:
                 if state != 'running':
                     self.runtime.start(self.o.name)
                 return
-        if not testing:
+        with contextlib.ExitStack() as resources:
+            prepared = self.prepared_root(resources)
+            self.launch_guest(testing, native_socket, prepared)
+
+    def prepared_root(self, resources):
+        mode = getattr(self.o, 'apple_rootfs', 'n')
+        if mode not in ('y', 'n', 'auto'):
+            raise ValueError('apple_rootfs must be y, n or auto')
+        if (mode == 'n' or self.runtime.engine != 'apple' or self.o.localimg
+                or self.o.image_target not in ('workbench', 'claude-codex')):
+            return None
+        if mode == 'auto' and self.runtime.image_exists(self.o.image):
+            return None
+        try:
+            cache = cache_path(self.o.home)
+            with cache_lock(cache):
+                delivery = Delivery.for_image(self.o.image, cache)
+                if delivery is None:
+                    if mode == 'auto':
+                        return None
+                    raise ValueError('This release has no verified Apple root filesystem')
+                if self.o.mount:
+                    mount = Path(os.path.normpath(self.o.mount))
+                    if any(path == mount or mount in path.parents for path in
+                           (Path('/etc/hosts'), Path('/etc/resolv.conf'), Path('/usr/local/bin/python3'))):
+                        raise ValueError('An explicit mount overlaps prepared root initialization')
+                domain = delivery.network_domain(self.runtime)
+                shim = delivery.shim(self.runtime, cache)
+                volume = resources.enter_context(guest_volume(self.runtime, cache, delivery))
+            reclaim(cache)
+            return shim, volume, delivery, domain
+        except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+            if mode != 'auto':
+                raise
+            print(f'[runtime] Using the canonical OCI image after Apple root filesystem preparation failed ({error})',
+                  file=sys.stderr)
+            return None
+
+    def launch_guest(self, testing, native_socket, prepared):
+        if not testing and not prepared:
             if self.o.localimg:
                 self.build()
             elif not native_socket or not self.runtime.image_exists(self.o.image):
                 self.pull()
-        args = []
+        image = prepared[0] if prepared else self.o.image
+        args = ['--volume', prepared[1] + ':/'] if prepared else []
         self.mount_sources.clear()
         if not testing and (not self.o.ai or self.o.cname):
             args += ['--name', self.o.name]
@@ -521,12 +563,14 @@ class Launcher:
                 command += shlex.split(self.o.args)
                 build_file = '.' + self.o.target + '-build'
                 if self.o.ai_build != 'n' and (Path(self.o.work_dir) / build_file).is_file():
-                    entrypoint = self.runtime.inspect_image_entrypoint(self.o.image)
+                    entrypoint = self.runtime.inspect_image_entrypoint(image)
                     args.extend(['--entrypoint', '/bin/bash'])
                     command = ['-lc', 'set -euo pipefail; build_file="$1"; shift; bash "$build_file"; exec "$@"', '--', build_file] + entrypoint + command
             else:
                 command = self.command()
-            self.runtime.run(args, self.o.image, command)
+            if prepared:
+                command = prepared[2].guest_command(args, command, prepared[3])
+            self.runtime.run(args, image, command)
 
     def native_workbench(self, native_only):
         import sysconfig
@@ -603,7 +647,13 @@ class Launcher:
         elif action == 'stop':
             if self.runtime.container_state(self.o.name):
                 self.runtime.remove(self.o.name)
+            if self.runtime.engine == 'apple':
+                reap(self.runtime, cache_path(self.o.home))
         elif action == 'clean':
+            if self.runtime.engine == 'apple':
+                cache = cache_path(self.o.home)
+                reap(self.runtime, cache)
+                reclaim(cache, self.o.image)
             self.runtime.remove_images(self.o.creater + '/' + self.o.image_target)
             for p in (self.o.repo / '.mtx').glob(self.runtime.engine + '.' + self.o.image_target + '.' + self.o.creater.replace('/', '_') + '.*'):
                 p.unlink()
