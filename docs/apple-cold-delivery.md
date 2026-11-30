@@ -51,4 +51,16 @@ Apple のデータを別の場所に置いている場合は、`--source-blobs` 
 - 各条件の 2 本を処理した後、転送先の index、manifest、config、全 layer のサイズと SHA-256 を元の descriptor と照合します。既存の Apple サービスを停止したり、キャッシュを削除したりする手順はありません。[OCI Image Layout](https://github.com/opencontainers/image-spec/blob/v1.1.1/image-layout.md)
 - 結果はローカル配布元からの取得と展開を表します。レジストリ認証、WAN、共有サービスの XPC、VM の初回起動、料金は計測対象外です。3 試行の比較では、試行ごとに変更前と通常の Make の実行順を入れ替えました。ホストのメモリ・ディスクキャッシュは通常動作のままです。
 
+## 同じファイルシステムの圧縮方式を比較する
+
+Issue #362 では通常の Make で作成した arm64 イメージの各 gzip レイヤーを展開し、元の config に記載された全 `rootfs.diff_ids` と照合してから zstd レベル 3 または無圧縮で再エンコードしました。コマンド、設定、権限、レイヤー順と展開後の内容は各方式で同一です。Docker Desktop 上で zstd 版の両イメージを読み込み、ネットワークを無効にした複合イメージ試験にも成功しました。
+
+| workbench の方式 | レイヤーの合計 | 取得＋展開のパイロット実測 |
+| --- | ---: | ---: |
+| gzip | 866,817,172 B | 18.62 秒、28.99 秒 |
+| zstd | 752,378,651 B | 24.55 秒、31.61 秒 |
+| 無圧縮 | 3,316,441,088 B | 30.80 秒 |
+
+Apple ライブラリの新規ストアで、1 回目は gzip → zstd、2 回目は無圧縮 → zstd → gzip の順で計測しました。zstd は転送バイト数を 13.2% 削減しました。Apple container 1.0.0 の展開処理は zstd レイヤーを一時ファイルに展開し、進捗計算と EXT4 作成がそのファイルをそれぞれ読みます。展開完了までの短縮がこの比較で再現しなかったため、通常の OCI リリースは gzip を使用します。[Apple の EXT4 展開実装](https://github.com/apple/containerization/blob/0.33.3/Sources/Containerization/Image/Unpacker/EXT4Unpacker.swift)
+
 リリース側で展開済み EXT4 を生成する手順と追加容量は、[Apple 向けルートファイルシステムの配布](apple-rootfs-publication.md) を参照してください。
