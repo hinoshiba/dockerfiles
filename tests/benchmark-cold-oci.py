@@ -51,16 +51,24 @@ class SourceRegistry(ThreadingHTTPServer):
     def __init__(self, images, source):
         self.routes = {}
         for image in images.values():
-            repo = image['index']['digest'][7:]
-            for desc in objects(image):
-                resource = 'manifests' if desc in (image['index'], image['manifest']) else 'blobs'
-                path = digest_path(source, desc['digest'])
-                if path.stat().st_size != desc['size']:
-                    raise ValueError(f'Unexpected source size for {desc["digest"]}')
-                self.routes[f'/v2/{repo}/{resource}/{desc["digest"]}'] = (desc, path)
+            self.add_image(image, source, image['index']['digest'][7:])
         self.events = []
         self.lock = threading.Lock()
         super().__init__(('127.0.0.1', 0), BlobHandler)
+
+    def add_image(self, image, source, repository, tag=None):
+        for desc in objects(image):
+            resource = 'manifests' if desc in (image['index'], image['manifest']) else 'blobs'
+            path = digest_path(source, desc['digest'])
+            if path.stat().st_size != desc['size']:
+                raise ValueError(f'Unexpected source size for {desc["digest"]}')
+            self.routes[f'/v2/{repository}/{resource}/{desc["digest"]}'] = (desc, path)
+        if tag is not None:
+            self.routes[f'/v2/{repository}/manifests/{tag}'] = (image['index'], digest_path(source, image['index']['digest']))
+
+    def record(self, method, digest, size, started):
+        with self.lock:
+            self.events.append((method, digest, size))
 
     def snapshot(self):
         with self.lock:
@@ -89,6 +97,7 @@ class BlobHandler(BaseHTTPRequestHandler):
         if not entry:
             self.send_error(404)
             return
+        started = time.monotonic()
         desc, path = entry
         self.send_response(200)
         self.send_header('Docker-Content-Digest', desc['digest'])
@@ -99,8 +108,7 @@ class BlobHandler(BaseHTTPRequestHandler):
         if body:
             with path.open('rb') as source:
                 size = self.connection.sendfile(source)
-        with self.server.lock:
-            self.server.events.append((self.command, desc['digest'], size))
+        self.server.record(self.command, desc['digest'], size, started)
 
 
 def verify_blobs(directory, images):
