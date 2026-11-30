@@ -126,7 +126,8 @@ def main():
         subprocess.run(['bgzip', '-t', str(archive)], check=True)
         geometry = json.loads((output / 'geometry.json').read_text())
         assert 0 < geometry['allocated'] < 2 * 1024**3, geometry
-        with tarfile.open(archive, 'r|gz') as sparse_tar:
+        # gzip.GzipFile consumes the concatenated BGZF members on Python 3.12.
+        with gzip.open(archive, 'rb') as decoded, tarfile.open(fileobj=decoded, mode='r|') as sparse_tar:
             snapshot = sparse_tar.next()
             assert snapshot and snapshot.name == 'snapshot' and snapshot.isreg()
             assert snapshot.size == geometry['logical'] == 512 * 1024**3
