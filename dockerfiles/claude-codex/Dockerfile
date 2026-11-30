@@ -88,6 +88,7 @@ COPY --from=rust_builder /root/.cargo /root/.cargo
 COPY --from=rust_builder /root/.rustup /root/.rustup
 COPY --from=go_builder /usr/local/go /usr/local/go
 
+COPY --chmod=755 claude-codex/ai-on-demand.sh /usr/local/libexec/ai-on-demand
 COPY shared/guest-init.sh /usr/local/lib/dockerfiles/guest-init.sh
 ADD claude-codex/exec_user.sh /usr/local/bin/exec_user.sh
 ADD claude-codex/setup_cached_claude.py /usr/local/bin/setup_cached_claude.py

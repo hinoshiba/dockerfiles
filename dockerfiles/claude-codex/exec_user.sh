@@ -11,16 +11,22 @@ function update_latest_tools() {
 		echo "ERROR: npm not found; cannot update codex" >&2
 		exit 1
 	}
-	echo "Updating codex..."
-	npm install -g @openai/codex@latest
+	# Anthropic's npm package installs the same native executable. Its
+	# per-user prefix is VM-local and independent of Codex's image prefix.
+	echo "Updating Claude and Codex..."
+	sudo -H -u "${LOCAL_WHOAMI}" npm install --global --prefix "$user_home/.local" \
+		--registry=https://registry.npmjs.org --include=optional --allow-scripts=@anthropic-ai/claude-code \
+		--no-audit --no-fund @anthropic-ai/claude-code@latest &
+	local claude_install=$! status=0
+	npm install -g @openai/codex@latest || status=$?
+	wait "$claude_install" || status=$?
+	[[ $status == 0 ]] || return "$status"
 	hash -r
-
-	echo "Updating claude..."
-	sudo -iu "${LOCAL_WHOAMI}" bash -o pipefail -c "curl -fsSL https://claude.ai/install.sh | bash"
 }
 
 function setup_startup_tools() {
-	local profile
+	local profile path_export='export PATH="${HOME}/.local/bin:$PATH"'
+	local skills_scope=all
 	case "${AI_TOOLS:-latest}" in
 		latest) update_latest_tools ;;
 		cached|refresh)
@@ -28,11 +34,25 @@ function setup_startup_tools() {
 			sudo -H -u "${LOCAL_WHOAMI}" python3 /usr/local/bin/setup_cached_claude.py "${AI_TOOLS}"
 			tool_env=(DISABLE_AUTOUPDATER=1)
 			;;
-		*) echo 'AI_TOOLS must be latest, cached, or refresh.' >&2; exit 1 ;;
+		on-demand)
+			# This per-VM directory contains only the guest's two command links.
+			# Each link switches to the real executable after first use.
+			local stage=/run/dockerfiles-ai tool
+			install -d -m 700 -o "${LOCAL_WHOAMI}" "$stage"
+			for tool in claude codex; do
+				sudo -u "${LOCAL_WHOAMI}" ln -sfT /usr/local/libexec/ai-on-demand "$stage/$tool"
+			done
+			guest_path="$stage:$guest_path"
+			path_export='export PATH="/run/dockerfiles-ai:${HOME}/.local/bin:$PATH"'
+			tool_env=(DISABLE_AUTOUPDATER=1 "SKILLS_BOOTSTRAP=${SKILLS_BOOTSTRAP:-}"
+				"SKILLS_REFRESH=${SKILLS_REFRESH:-}" "ECC_BOOTSTRAP=${ECC_BOOTSTRAP:-}")
+			skills_scope=local
+			;;
+		*) echo 'AI_TOOLS must be latest, cached, refresh, or on-demand.' >&2; exit 1 ;;
 	esac
 	for profile in "${user_home}/.bashrc" "${user_home}/.profile"; do
-		grep -qxF 'export PATH="${HOME}/.local/bin:$PATH"' "$profile" 2>/dev/null || \
-			printf '%s\n' 'export PATH="${HOME}/.local/bin:$PATH"' | sudo -u "${LOCAL_WHOAMI}" tee -a "$profile" >/dev/null
+		grep -qxF "$path_export" "$profile" 2>/dev/null || \
+			printf '%s\n' "$path_export" | sudo -u "${LOCAL_WHOAMI}" tee -a "$profile" >/dev/null
 	done
 
 	echo "Setting up standard skills (claude/codex plugins)..."
@@ -42,7 +62,7 @@ function setup_startup_tools() {
 		SKILLS_BOOTSTRAP="${SKILLS_BOOTSTRAP:-}" \
 		SKILLS_REFRESH="${SKILLS_REFRESH:-}" \
 		ECC_BOOTSTRAP="${ECC_BOOTSTRAP:-}" \
-		bash /usr/local/bin/setup_skills.sh || true
+		bash /usr/local/bin/setup_skills.sh "$skills_scope" || true
 }
 
 function exec_usershell() {

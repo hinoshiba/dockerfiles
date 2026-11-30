@@ -91,6 +91,11 @@ jobs:
             "$MYNAME/claude-codex:latest" -c \
             'mkdir -p /fixture && ln -s /usr/local/bin/exec_user.sh /fixture/exec_user.sh &&
              touch /home/ai_fixture/.codex/sentinel && exec bash -s' < tests/ai-user-smoke.sh
+      - name: Verify deferred AI setup and retries
+        if: matrix.IMGNAME == 'claude-codex'
+        run: |
+          docker run --rm -i --network none --entrypoint /bin/bash \
+            "$MYNAME/claude-codex:latest" -s < tests/ai-on-demand-smoke.sh
       - name: Run test x64.
         # The AI entrypoint needs the mounted user fixtures from the preceding check.
         run: |
