@@ -57,7 +57,7 @@ repopull:
 
 check:
 	$(PYTHON) -m unittest discover -s tests -p 'test_*.py' -v
-	@set -e; for script in dockerfiles/workbench/exec_user.sh dockerfiles/workbench/scripts/*.sh dockerfiles/claude-codex/*.sh tests/*.sh; do bash -n "$$script"; done
+	@set -e; for script in dockerfiles/shared/*.sh dockerfiles/workbench/exec_user.sh dockerfiles/workbench/scripts/*.sh dockerfiles/claude-codex/*.sh tests/*.sh; do bash -n "$$script"; done
 
 check-apple:
 	$(PYTHON) tests/apple_runtime_smoke.py --image "$$APPLE_WORKBENCH_IMAGE" --child-image "$$DOCKER_CHILD_IMAGE" --docker-image "$$DOCKER_WORKBENCH_IMAGE"

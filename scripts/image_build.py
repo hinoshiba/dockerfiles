@@ -20,6 +20,16 @@ TOOLCHAINS = {
 IMAGES = ('workbench', 'golang', 'rust', 'python', 'node', 'research', 'cvemaker', 'claude-codex')
 
 
+COMPOSITES = ('workbench', 'claude-codex')
+
+
+def build_layout(repo, image):
+    directory = repo / 'dockerfiles' / image
+    if image in COMPOSITES:
+        return directory.parent, directory / 'Dockerfile', image
+    return directory, directory / 'Dockerfile', ''
+
+
 def version_inputs(repo, image):
     dockerfile = (repo / 'dockerfiles' / image / 'Dockerfile').read_text()
     base = next(line for line in dockerfile.splitlines() if line.startswith('FROM ')).split()[1]
@@ -46,8 +56,10 @@ def affected(repo, image, paths):
     shared = {'scripts/image_build.py', '.github/workflows/build_test.yml',
               '.github/workflows/build_pr.yml', '.github/workflows/build_cron.yml',
               '.github/workflows/image_plan.yml'}
-    if image in ('workbench', 'claude-codex'):
-        shared.add('tests/composite-image-smoke.sh')
+    if image in COMPOSITES:
+        if any(path.startswith('dockerfiles/shared/') for path in paths):
+            return True
+        shared.update(('tests/composite-image-smoke.sh', 'dockerfiles/.dockerignore'))
     if image in ('golang', 'rust'):
         shared.add('tests/language-image-smoke.sh')
     if image == 'node':
@@ -87,6 +99,10 @@ def main():
         images = [image for image in IMAGES if paths is None or affected(repo, image, paths)]
         print('images=' + json.dumps(images, separators=(',', ':')))
         return
+    context, dockerfile, target = build_layout(repo, options.image)
+    print('context=' + str(context.relative_to(repo)))
+    print('dockerfile=' + str(dockerfile.relative_to(repo)))
+    print('target=' + target)
     changed = paths is None or affected(repo, options.image, paths)
     print('changed=' + str(changed).lower())
     print('build_args<<DOCKERFILES_BUILD_ARGS')

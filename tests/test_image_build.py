@@ -7,7 +7,7 @@ import unittest
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'scripts'))
-from image_build import IMAGES, affected, build_args, changed_paths
+from image_build import IMAGES, affected, build_args, build_layout, changed_paths
 
 
 class ImageBuildTests(unittest.TestCase):
@@ -30,6 +30,19 @@ class ImageBuildTests(unittest.TestCase):
         self.assertTrue(affected(REPO, 'node', ['dockerfiles/node/Dockerfile']))
         self.assertTrue(affected(REPO, 'node', ['scripts/image_build.py']))
 
+    def test_builds_select_the_context_and_stage_for_each_image(self):
+        for image in IMAGES:
+            context, dockerfile, stage = build_layout(REPO, image)
+            self.assertTrue(dockerfile.is_file())
+            if image in ('workbench', 'claude-codex'):
+                self.assertEqual(context, REPO / 'dockerfiles')
+                self.assertEqual(stage, image)
+                self.assertIn(' AS ' + stage + '\n', dockerfile.read_text())
+                self.assertTrue((context / 'shared/guest-init.sh').is_file())
+            else:
+                self.assertEqual(context, dockerfile.parent)
+                self.assertEqual(stage, '')
+
     def test_invalid_version_fails_before_build(self):
         with tempfile.TemporaryDirectory() as directory:
             repo = Path(directory)
@@ -46,6 +59,8 @@ class ImageBuildTests(unittest.TestCase):
             (['dockerfiles/node/Dockerfile'], {'node'}),
             (['version/node/strict'], {'node', 'workbench', 'claude-codex'}),
             (['tests/composite-image-smoke.sh'], {'workbench', 'claude-codex'}),
+            (['dockerfiles/shared/guest-init.sh'], {'workbench', 'claude-codex'}),
+            (['dockerfiles/.dockerignore'], {'workbench', 'claude-codex'}),
             (['.github/workflows/image_plan.yml'], set(IMAGES)),
         ]
         for paths, expected in cases:

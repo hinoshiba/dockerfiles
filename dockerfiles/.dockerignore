@@ -1,0 +1,9 @@
+*
+!shared/
+!shared/**
+!workbench/
+!workbench/**
+!claude-codex/
+!claude-codex/**
+**/__pycache__/
+**/*.swp

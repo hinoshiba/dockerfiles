@@ -245,6 +245,20 @@ class BuildStampTests(unittest.TestCase):
         self.launcher.build()
         self.runtime.build.assert_called_once()
 
+    def test_shared_guest_stage_changes_invalidate_build_stamp(self):
+        self.launcher.build()
+        shared = self.repo / 'dockerfiles/shared'
+        shared.mkdir()
+        helper = shared / 'guest-init.sh'
+        helper.write_text('# updated shared stage')
+        marker = next((self.repo / '.mtx').iterdir())
+        next_second = marker.stat().st_mtime + 2
+        os.utime(helper, (next_second, next_second))
+        self.runtime.reset_mock()
+        self.launcher.build()
+        self.runtime.build.assert_called_once()
+        self.assertEqual(self.runtime.build.call_args.kwargs['target'], 'workbench')
+
     def test_missing_latest_tag_is_repaired_without_rebuilding(self):
         self.launcher.build()
         built_image = self.runtime.build.call_args.args[1]

@@ -216,3 +216,9 @@ container run --rm --network none --interactive --entrypoint /bin/bash \
 ```
 
 レイヤー容量は `container image save --platform linux/arm64` で保存した OCI アーカイブから集計します。`container image inspect` の arm64 variant の digest に対応するマニフェストを読み、各 `layers[].size` を合算します。展開容量は各 gzip レイヤーを解凍した tar ストリームのバイト数の合計です。
+
+## workbench と AI イメージの初期化
+
+workbench・Claude・Codex は、イメージに同梱した `/usr/local/lib/dockerfiles/guest-init.sh` で作業ユーザー、SSH のファイル別マウント、転送ソケットを準備します。workbench は初回セットアップと再接続をロックで調停し、AI イメージはその後に選択した CLI と skills を準備します。Docker の bind mount は既存グループへの参加でアクセスを許し、Apple 側でゲストに作ったソケットにはゲストの所有権を設定します。
+
+通常のビルドは `make build target=workbench` または `make build target=claude-codex` です。低レベルのビルドコマンドを使う場合は、`python3 scripts/image_build.py workbench` などで、その checkout のコンテキスト、Dockerfile、target、バージョン引数を確認できます。共通の初期化コードを変更すると、CI とローカルの両方で 2 イメージが再ビルド対象になります。

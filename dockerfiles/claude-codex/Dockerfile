@@ -22,7 +22,7 @@ RUN test -n "${GO_VERSION}" && \
     export PATH="${PATH}:/usr/local/go/bin"
 
 ARG strict
-FROM ubuntu:${strict} AS main
+FROM ubuntu:${strict} AS claude-codex
 LABEL maintainer="s.k.noe@hinoshiba.com"
 
 ARG local_docker_gid
@@ -88,16 +88,17 @@ COPY --from=rust_builder /root/.cargo /root/.cargo
 COPY --from=rust_builder /root/.rustup /root/.rustup
 COPY --from=go_builder /usr/local/go /usr/local/go
 
-ADD ./exec_user.sh /usr/local/bin/exec_user.sh
-ADD ./setup_cached_claude.py /usr/local/bin/setup_cached_claude.py
-ADD ./setup_skills.sh /usr/local/bin/setup_skills.sh
-ADD ./setup_ecc.sh /usr/local/bin/setup_ecc.sh
+COPY shared/guest-init.sh /usr/local/lib/dockerfiles/guest-init.sh
+ADD claude-codex/exec_user.sh /usr/local/bin/exec_user.sh
+ADD claude-codex/setup_cached_claude.py /usr/local/bin/setup_cached_claude.py
+ADD claude-codex/setup_skills.sh /usr/local/bin/setup_skills.sh
+ADD claude-codex/setup_ecc.sh /usr/local/bin/setup_ecc.sh
 RUN chmod +x /usr/local/bin/exec_user.sh /usr/local/bin/setup_skills.sh /usr/local/bin/setup_ecc.sh
 
 # Version-controlled coding-knowhow skills (Agent Skills / SKILL.md format).
 # Baked in as the read-only source of truth; setup_skills.sh links these into
 # ~/.agents/skills, ~/.claude/skills and ~/.codex/skills at container start.
-COPY ./skills /opt/coding-skills
+COPY claude-codex/skills /opt/coding-skills
 
 ENTRYPOINT ["/usr/local/bin/exec_user.sh"]
 CMD ["/bin/bash"]

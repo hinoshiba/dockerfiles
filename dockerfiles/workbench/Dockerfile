@@ -22,7 +22,7 @@ RUN test -n "${GO_VERSION}" && \
     export PATH="${PATH}:/usr/local/go/bin"
 
 ARG strict
-FROM ubuntu:${strict} AS main
+FROM ubuntu:${strict} AS workbench
 LABEL maintainer="s.k.noe@hinoshiba.com"
 
 ARG NVM_VERSION=v0.40.2
@@ -95,8 +95,8 @@ COPY --from=rust_builder /root/.rustup /root/.rustup
 
 COPY --from=go_builder /usr/local/go /usr/local/go
 
-ADD ./dotfiles /etc/dotfiles
-ADD ./templates /usr/local/src/templates
+ADD workbench/dotfiles /etc/dotfiles
+ADD workbench/templates /usr/local/src/templates
 ARG GO_VERSION
 ARG RUST_VERSION
 RUN cd /usr/local/src/templates && test -s common.mk && mkdir -p rust node && \
@@ -104,15 +104,16 @@ RUN cd /usr/local/src/templates && test -s common.mk && mkdir -p rust node && \
     printf '%s\n' "${RUST_VERSION}" > rust/version && \
     printf '%s\n' "${NODE_VERSION}" > node/version && \
     printf '%s\n' "${PYTHON_VERSION}" > python/version
-ADD ./exec_user.sh /usr/local/bin/exec_user.sh
-ADD ./scripts/clone.sh /usr/local/bin/clone.sh
-ADD ./scripts/work.sh /usr/local/bin/work
-ADD ./scripts/template.sh /usr/local/bin/template
-ADD ./scripts/work-git.sh /usr/local/bin/work-git
-ADD ./scripts/work-cve-maker.sh /usr/local/bin/work-cve-maker
-ADD ./scripts/dockerfiles.sh /usr/local/bin/dockerfiles
-ADD ./scripts/docker-with-make-config.sh /usr/local/bin/docker-with-make-config.sh
-ADD ./scripts/vim-plugin-cooldown.sh /usr/local/bin/vim-plugin-cooldown
+COPY shared/guest-init.sh /usr/local/lib/dockerfiles/guest-init.sh
+ADD workbench/exec_user.sh /usr/local/bin/exec_user.sh
+ADD workbench/scripts/clone.sh /usr/local/bin/clone.sh
+ADD workbench/scripts/work.sh /usr/local/bin/work
+ADD workbench/scripts/template.sh /usr/local/bin/template
+ADD workbench/scripts/work-git.sh /usr/local/bin/work-git
+ADD workbench/scripts/work-cve-maker.sh /usr/local/bin/work-cve-maker
+ADD workbench/scripts/dockerfiles.sh /usr/local/bin/dockerfiles
+ADD workbench/scripts/docker-with-make-config.sh /usr/local/bin/docker-with-make-config.sh
+ADD workbench/scripts/vim-plugin-cooldown.sh /usr/local/bin/vim-plugin-cooldown
 RUN chmod +x /usr/local/bin/exec_user.sh && \
     chmod +x /usr/local/bin/clone.sh && \
     chmod +x /usr/local/bin/work && \

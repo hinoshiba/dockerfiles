@@ -18,7 +18,7 @@ import tempfile
 import time
 
 from container_runtime import DOCKER_SERVER_VERSION, Runtime
-from image_build import build_args as image_build_args
+from image_build import build_args as image_build_args, build_layout
 
 
 class Options:
@@ -410,8 +410,8 @@ class Launcher:
                 print('[warn] Pull failed; using cached image ' + self.o.image, file=sys.stderr)
 
     def build(self):
-        context = self.o.repo / 'dockerfiles' / self.o.image_target
-        lines = (context / 'Dockerfile').read_text().splitlines()
+        context, dockerfile, target = build_layout(self.o.repo, self.o.image_target)
+        lines = dockerfile.read_text().splitlines()
         build_args = image_build_args(self.o.repo, self.o.image_target)
         for key in ('http_proxy', 'https_proxy'):
             if os.environ.get(key):
@@ -422,7 +422,13 @@ class Launcher:
         version = 'latest' if self.o.autorebuild else datetime.date.today().strftime('%Y%U')
         image = self.o.creater + '/' + self.o.image_target + ':' + version
         marker = self.o.repo / '.mtx' / (self.runtime.engine + '.' + self.o.image_target + '.' + self.o.creater.replace('/', '_') + '.' + version)
-        sources = [p for p in context.rglob('*') if p.is_file() and not p.name.endswith('.swp')]
+        source_dirs = [dockerfile.parent]
+        if target:
+            source_dirs.append(context / 'shared')
+        sources = [path for directory in source_dirs for path in directory.rglob('*') if not path.name.endswith('.swp')]
+        sources.extend(directory for directory in source_dirs if directory.exists())
+        if (context / '.dockerignore').is_file():
+            sources.append(context / '.dockerignore')
         sources += list((self.o.repo / 'version').glob('*/*'))
         fresh = marker.exists() and all(p.stat().st_mtime <= marker.stat().st_mtime for p in sources)
         latest = self.o.creater + '/' + self.o.image_target + ':latest'
@@ -437,7 +443,7 @@ class Launcher:
                 if not self.runtime.image_exists(alias):
                     self.runtime.tag(image, alias)
             return
-        self.runtime.build(str(context), image, build_args, not bool(self.o.nocache))
+        self.runtime.build(str(context), image, build_args, not bool(self.o.nocache), dockerfile=dockerfile, target=target)
         for alias in aliases:
             self.runtime.tag(image, alias)
         marker.parent.mkdir(exist_ok=True)
