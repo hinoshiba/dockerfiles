@@ -14,6 +14,9 @@
 | AI のファイルマスク | 両エンジンの実機テストで、ファイル・ディレクトリ・別名経由のマスク、通常ファイルへの書き込み、終了後の一時ファイル削除を確認する |
 | Docker 認証設定 | `make check` でダミーの復号コマンドを使用。初回の並行起動、復号失敗後の再試行、既存設定、外部の `DOCKER_CONFIG` と JSON のモード 0600 を確認する |
 | 日常コマンドと言語環境 | 既存の `tests/workbench-image-smoke.sh` と `tests/composite-image-smoke.sh` で Git・Vim・screen・Docker・devcontainer、Python 拡張、Rust/Go/C++ のコンパイル、Node、locale を確認する。CI は該当イメージをビルドしてから実行する |
+| workbench での通常の `docker` 呼び出し | 登録されたオフライン実行を Apple に振り分け、Docker の指定やソケット・自動振り分けの無効化を尊重する。[コマンドと実機試験](../tests/workbench-routing-smoke.py) |
+| 準備済み EXT4 での共有と分離 | `apple_rootfs=y` で SSH 署名、Docker ソケット、読み取り専用・書き込み共有、ファイルマスク、同時起動した 2 つのルートの分離と後片付けを確認する。[実機試験](../tests/apple_prepared_root_smoke.py)・[実行コマンド](options.md) |
+| 空の Apple ストアと HOME からの起動 | workbench の Cargo と rustfmt、AI の最初の CLI と続けてもう一方の CLI・プラグインが使えるまでを、新しいサービスと VM で確認する。[計測コマンドと結果](apple-cold-first-command.md) |
 
 ### Apple silicon での実行
 

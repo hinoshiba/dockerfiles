@@ -2,6 +2,8 @@
 
 workbench を取得し、その直後に同じストアへ AI イメージを追加するケースを測定します。端末の既存ストアは読み取り専用の配布元として扱います。各試行で空の転送先を作成し、Apple の `ImageStore.pull` で取得した後、`EXT4Unpacker` でゲスト用ファイルシステムを作成します。専用の HTTP サーバーは `127.0.0.1` にだけバインドし、対象の OCI index、arm64 manifest、config、layers だけを返します。[ImageStore](https://github.com/apple/containerization/blob/0.33.3/Sources/Containerization/Image/ImageStore/ImageStore.swift) [Apple container の展開設定](https://github.com/apple/container/blob/1.0.0/Sources/Services/ContainerImagesService/Server/SnapshotStore.swift#L34-L47)
 
+取得・展開に続いて実際の VM を起動するベンチマークでは、カーネル、初期化用イメージ、空のユーザーホームでのツール準備も計時します。[空のストアとホームから最初のコマンドまで](apple-cold-first-command.md)
+
 ## 実測結果
 
 2026 年 12 月 1 日（JST）に Apple Silicon、macOS 26.5.2、Apple container 1.0.0 で測定しました。本番と同じ Buildx Bake の 1 回のビルドで両イメージを作成すると、workbench 導入後に AI イメージを追加する受信量は 931.74 MB から 174.35 MB へ **81.3% 減少**しました。空のストアへの 2 本合計では 1,800.22 MB から 1,041.18 MB へ **42.2% 減少**しました。通常の Make ビルドは AI 追加が 57.3% 減、2 本合計が 29.7% 減でした。MB は 100 万バイトです。[各試行の生データと OCI digest](apple-cold-delivery-results.json)

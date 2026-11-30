@@ -1,0 +1,141 @@
+import importlib.util
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location('first_command', Path(__file__).with_name('benchmark-cold-first-command.py'))
+benchmark = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(benchmark)
+
+
+class PrivateAppleEndpointTests(unittest.TestCase):
+    def test_running_or_registered_endpoint_is_left_alone(self):
+        for state in ('running', 'not running'):
+            with self.subTest(state=state), patch.object(benchmark, 'status', return_value={'status': state}), \
+                    patch.object(benchmark, 'run') as cli:
+                with self.assertRaisesRegex(RuntimeError, 'registered'):
+                    benchmark.ensure_available()
+                cli.assert_not_called()
+
+    def test_registered_plugin_with_no_apiserver_is_left_alone(self):
+        with patch.object(benchmark, 'status', return_value={'status': 'unregistered'}), \
+                patch.object(benchmark, 'run', return_value='- 0 com.apple.container.core.container-core-images') as cli:
+            with self.assertRaisesRegex(RuntimeError, 'launchd'):
+                benchmark.ensure_available()
+            cli.assert_called_once_with(['launchctl', 'list'])
+
+    def test_teardown_refuses_a_different_service_or_foreign_guest(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            app = root / 'app'
+            project = root / 'work'
+            with patch.object(benchmark, 'status', return_value={'status': 'running', 'appRoot': '/other/service'}), \
+                    patch.object(benchmark, 'run') as cli:
+                with self.assertRaisesRegex(RuntimeError, 'Retaining'):
+                    benchmark.release(root, app, project)
+                cli.assert_not_called()
+            foreign = [{'id': 'other', 'configuration': {'initProcess': {'workingDirectory': '/other'}, 'mounts': []}}]
+            with patch.object(benchmark, 'owns', return_value=True), \
+                    patch.object(benchmark, 'run', return_value=json.dumps(foreign)) as cli:
+                with self.assertRaisesRegex(RuntimeError, 'Another guest'):
+                    benchmark.release(root, app, project)
+                cli.assert_called_once_with(['container', 'ls', '--all', '--format', 'json'])
+            self.assertTrue(root.is_dir())
+
+    def test_owned_idle_endpoint_is_stopped_before_deleting_private_files(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch) / 'private'
+            root.mkdir()
+            with patch.object(benchmark, 'owns', return_value=True), \
+                    patch.object(benchmark, 'status', return_value={'status': 'unregistered'}), \
+                    patch.object(benchmark, 'run', side_effect=['[]', '[]', '']) as cli:
+                benchmark.release(root, root / 'app', root / 'work')
+                self.assertEqual(cli.call_args.args[0], ['container', 'system', 'stop'])
+            self.assertFalse(root.exists())
+
+
+class GuestReceiptTests(unittest.TestCase):
+    def test_workbench_fixture_is_reachable_from_login_home(self):
+        project = Path('/private/tmp/sample with spaces/work')
+        argv = benchmark.command('workbench', 'localhost', 'latest', project)
+        self.assertIn('mount=' + str(project), argv)
+        self.assertIn("cmd=bash '/private/tmp/sample with spaces/work/first-command.sh'", argv)
+
+    def test_requires_confirmed_second_command_when_requested(self):
+        # A failed plugin check after the real executable prints its version must
+        # never yield a successful trial.
+        partial = 'DF_TOOL_VERSION codex codex-cli 1.0\nDF_GUEST_RX 13\nDF_FIRST_OK\nDF_TOOL_VERSION claude 2.0 (Claude Code)'
+        args = [sys.executable, '-c', f'print({partial!r})']
+        with self.assertRaisesRegex(RuntimeError, 'First guest command failed'):
+            benchmark.first_command(args, None, None, True)
+        _, first = benchmark.first_command(args, None, None, False)
+        self.assertEqual(first['guestReceivedBytes'], 13)
+        self.assertEqual(first['versions'], ['codex-cli 1.0'])
+
+    def test_second_command_receipt_keeps_first_command_metrics(self):
+        output = ('DF_TOOL_VERSION codex codex-cli 1.0\nDF_GUEST_RX 13\nDF_FIRST_OK\n'
+                  'DF_TOOL_VERSION claude 2.0 (Claude Code)\nDF_BOTH_RX 170\nDF_BOTH_OK')
+        args = [sys.executable, '-c', f'print({output!r})']
+        _, result = benchmark.first_command(args, None, None, True)
+        self.assertEqual(result['aiVersions']['claude'], '2.0 (Claude Code)')
+        self.assertEqual(result['bothGuestReceivedBytes'], 170)
+        self.assertGreaterEqual(result['bothCommandsSeconds'], result['commandSeconds'])
+
+
+class PreparedDeliveryTests(unittest.TestCase):
+    def test_prepared_measurement_rejects_an_ordinary_layer_download(self):
+        def item(value):
+            return {'digest': value, 'size': 1}
+
+        init = dict(index=item('init-index'), manifest=item('init-manifest'), config=item('init-config'), layers=[])
+        image = dict(index=item('index'), manifest=item('manifest'), config=item('config'), layers=[item('canonical-layer')],
+                     archive=item('archive'), artifact=item('artifact'))
+        receipts = [('GET', 'canonical-layer', 1, 5.0, 6.0)]
+        with self.assertRaisesRegex(RuntimeError, 'unexpectedly fetched'):
+            benchmark.check_delivery(None, None, image, init, True, receipts, 4.0)
+
+    def test_stock_measurement_rejects_an_incomplete_receipt(self):
+        image = dict(index={'digest': 'index'}, manifest={'digest': 'manifest'},
+                     config={'digest': 'config'}, layers=[])
+        with self.assertRaisesRegex(RuntimeError, 'Missing descriptor'):
+            benchmark.check_delivery(Path('/private/tmp'), None, image, image, False, [], 4.0)
+
+
+class PublicSourceTests(unittest.TestCase):
+    def test_relay_streams_digest_from_the_source_on_each_get(self):
+        import io
+        from unittest.mock import Mock
+        from cold_public_registry import RemoteBody
+
+        remote = Mock()
+        remote.copy.side_effect = lambda kind, descriptor, target, limit: target.write(b'body')
+        source = RemoteBody(remote, 'blobs')
+        descriptor = {'size': 4, 'digest': 'immutable'}
+        for _ in range(2):
+            output = io.BytesIO()
+            self.assertEqual(source.write(output, descriptor), 4)
+            self.assertEqual(output.getvalue(), b'body')
+        self.assertEqual(remote.copy.call_count, 2)
+        self.assertEqual(remote.copy.call_args.args[1], descriptor)
+
+
+class BandwidthTests(unittest.TestCase):
+    def test_parallel_transfers_reserve_time_on_one_shared_link(self):
+        link = benchmark.PublisherLink(8)
+        with patch.object(benchmark.time, 'monotonic', side_effect=[10, 10, 13]), \
+                patch.object(benchmark.time, 'sleep') as sleep:
+            for _ in range(3):
+                link.wait(1_000_000)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [1.0, 2.0, 1.0])
+
+    def test_timer_overshoot_does_not_accumulate_on_single_connection(self):
+        link = benchmark.PublisherLink(8)
+        with patch.object(benchmark.time, 'monotonic', side_effect=[10, 11.03, 12.06]), \
+                patch.object(benchmark.time, 'sleep') as sleep:
+            for _ in range(3):
+                link.wait(1_000_000)
+        for call, expected in zip(sleep.call_args_list, [1.0, .97, .94]):
+            self.assertAlmostEqual(call.args[0], expected)
