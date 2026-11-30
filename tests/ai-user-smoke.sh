@@ -33,6 +33,7 @@ bash /fixture/exec_user.sh bash -eu -c '
     fi
     test "$PWD" = "/tmp/AI work"
     test -f "$HOME/.fixture-bootstrap"
+    bash /fixture/compilers.sh
     touch "$HOME/.profile" "$HOME/.codex/from-guest"
     test "$(cat "$HOME/.codex-cstm/setting")" = shared
     if (echo changed >> "$HOME/.codex-cstm/setting") 2>/dev/null; then exit 1; fi

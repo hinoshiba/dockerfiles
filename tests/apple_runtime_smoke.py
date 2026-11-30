@@ -299,6 +299,7 @@ def smoke(image, child_image, docker_socket, docker_image, ai_image=None):
         ai_volumes = [
             '--volume', str(REPO / 'dockerfiles/claude-codex/exec_user.sh') + ':/fixture/exec_user.sh:ro',
             '--volume', str(REPO / 'tests/ai-user-smoke.sh') + ':/fixture/test.sh:ro',
+            '--volume', str(REPO / 'tests/ai-toolchains-smoke.sh') + ':/fixture/compilers.sh:ro',
             '--volume', str(ai_cache) + ':/home/ai_fixture/.codex',
             '--volume', str(ai_config) + ':/home/ai_fixture/.codex-cstm:ro',
         ]
@@ -420,6 +421,6 @@ if __name__ == '__main__':
     parser.add_argument('--docker-socket', help='Local Docker daemon socket (defaults to selected Docker endpoint)')
     parser.add_argument('--docker-image', help='Also verify a Docker Desktop workbench image and socket metadata')
     parser.add_argument('--ai-image', default=os.environ.get('APPLE_AI_IMAGE'),
-                        help='Also verify agent-only mode in a locally available Apple claude-codex image')
+                        help='Also verify SSH signing and offline compilers in both Apple AI launchers')
     options = parser.parse_args()
     smoke(options.image, options.child_image, options.docker_socket, options.docker_image, options.ai_image)

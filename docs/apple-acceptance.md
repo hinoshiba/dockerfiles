@@ -126,3 +126,11 @@ workbench は新しい作業ユーザーを作る際、イメージ内でグル�
 python3 tests/benchmark-workbench-cold.py --engine apple --samples 5 \
     --baseline localhost/before/workbench:baseline --candidate localhost/after/workbench:candidate
 ```
+
+同じ Mac での交互測定では、Apple container の中央値が 3.92 秒から 2.68 秒（各 5 回、31.7% 減）、Docker Desktop が 20.39 秒から 2.63 秒（各 3 回、87.1% 減）でした。計測時は他のビルドも動作しており、Apple の最初の 1 組は変更前 8.70 秒・変更後 15.54 秒でした。
+
+## Claude と Codex の開発コマンド
+
+`APPLE_AI_IMAGE` を指定した `make check-apple` は、Claude と Codex の各ランチャーで一般ユーザーの UID、選択した Agent での署名、および外部パッケージを取得しない Go と Rust のビルドを確認します。Go の実行結果を照合し、`cargo install --offline --path` で作ったコマンドをそのユーザーの PATH から実行します。
+
+AI セッションでは `go`、`rustc`、`cargo`、`rustup` を直接呼べます。`cargo install` の保存先は作業ユーザーの `~/.cargo/bin` です。既存の `~/.rustup` があればそれを優先し、空のホームではイメージ同梱版を読み取り専用で使います。別の Rust を追加したいセッションでは `export RUSTUP_HOME="$HOME/.rustup"` で個人用の保存先を選べます。
