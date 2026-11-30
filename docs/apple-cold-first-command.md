@@ -39,6 +39,20 @@ python3 tests/benchmark-cold-first-command.py --official-bootstrap \
   --samples 1 --output public-official-workbench.json
 ```
 
+### 製品の Make と公開イメージを直接使う場合
+
+`--direct-product` は各試行で新しい HOME と Apple のデータディレクトリを割り当て、通常の公開タグに対する `make test target=workbench engine=apple` を 1 回実行します。サービス起動から最初のコマンドまで同じタイマーで測ります。通常条件は `apple_rootfs=n`、準備済み条件は `apple_rootfs=y` です。準備済み条件では、製品の起動メッセージで公式 Kata コンポーネントの検証とインストール完了を確認します。Apple CLI の呼び出しは、一時ストアを明示する `--app-root` を検査してから実バイナリに同じ引数を渡します。
+
+アプリも基盤も配布元から直接取得します。各回の前後に公開タグが同じ index digest を指すこと、通常条件の Apple ストアに当該 arm64 レイヤーがあること、準備済み条件に正しい archive digest のテンプレートがあり通常レイヤーを保存していないことを照合します。この経路のアプリ・基盤の実通信量は `null` です。比較には対象の GHCR・Docker Hub のログイン情報を登録していない専用の macOS ログインを使います。
+
+```sh
+release=hinoshiba/workbench:latest
+python3 tests/benchmark-cold-first-command.py --direct-product \
+  --case stock workbench "$release" --case prepared workbench "$release" \
+  --public stock --public prepared --prepared prepared \
+  --samples 3 --output public-direct-workbench.json
+```
+
 ## プラグインの先読みを評価した予備比較
 
 Apple M1 Pro で、通常の OCI レイヤーを毎回新しいストアへ取得し、Codex を先に使ってから同じ VM で Claude も検証しました。各条件 3 回の中央値です。全 9 回で Codex 0.172.0、Claude 2.1.332 とフル設定のプラグインを確認しました。MB は 100 万バイトです。[各試行の時刻・digest・HTTP 応答](benchmarks/apple-first-command/codex-latest.json)
