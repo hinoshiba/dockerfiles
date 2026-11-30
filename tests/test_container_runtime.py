@@ -44,9 +44,43 @@ class RuntimeTests(unittest.TestCase):
                 with patch.object(runtime, 'call', return_value=completed(json.dumps([dict(configuration=config)]))):
                     if error:
                         with self.assertRaisesRegex(RuntimeError, error):
-                            runtime.require_disabled_sockets('sample', True, True)
+                            runtime.require_disabled_integrations('sample', ssh_agent=True, docker_socket=True,
+                                                                  ssh_files=False)
                     else:
-                        runtime.require_disabled_sockets('sample', True, True)
+                        runtime.require_disabled_integrations('sample', ssh_agent=True, docker_socket=True,
+                                                              ssh_files=False)
+
+    def test_ssh_file_opt_out_reuse_checks_reserved_paths_and_link_metadata(self):
+        marker = ['DOCKERFILES_SSH_FILES_DISABLED=1']
+        homes = marker + ['LOCAL_HOME=/Users/example', 'LOCAL_WHOAMI=example']
+        cases = [
+            (homes, '/run/dockerfiles-ssh-agent.sock', True),
+            (homes, '/Users/example/.ssh-backup', True),
+            (homes, '/Users/example/.host.ssh/unknown-name', False),
+            (homes, '/home/example/.ssh', False),
+            (homes + ['DOCKERFILES_APPLE_SSH_LINKS={}'], '/src', False),
+            (homes + ['SSH_AGENT_ALIAS=/configured.sock'], '/src', False),
+            ([], '/src', False),
+            (marker, '/project/.ssh', True),
+        ]
+        for engine in ('apple', 'docker'):
+            runtime = self.apple() if engine == 'apple' else Runtime(engine)
+            for environment, destination, allowed in cases:
+                with self.subTest(engine=engine, destination=destination, allowed=allowed):
+                    if engine == 'apple':
+                        config = dict(ssh=True, mounts=[dict(destination=destination)],
+                                      initProcess=dict(environment=environment))
+                        record = dict(configuration=config)
+                    else:
+                        record = dict(Config=dict(Env=environment), Mounts=[dict(Destination=destination)])
+                    with patch.object(runtime, 'call', return_value=completed(json.dumps([record]))):
+                        if allowed:
+                            runtime.require_disabled_integrations('sample', ssh_agent=False, docker_socket=False,
+                                                                  ssh_files=True)
+                        else:
+                            with self.assertRaisesRegex(RuntimeError, 'ssh_files=n'):
+                                runtime.require_disabled_integrations('sample', ssh_agent=False, docker_socket=False,
+                                                                      ssh_files=True)
 
     def test_supported_os_arch_matrix(self):
         for system, arch, version, expected in [

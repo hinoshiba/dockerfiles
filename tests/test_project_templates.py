@@ -78,6 +78,24 @@ class ProjectTemplates(unittest.TestCase):
         self.assertNotIn('type=bind,src=/run/example.sock,dst=/run/project-ssh-agent.sock,readonly',
                          json.loads(self.record.read_text().splitlines()[-1]))
 
+    def test_ssh_files_opt_out_keeps_agent_and_propagates_to_children(self):
+        self.template('go')
+        (self.home / '.ssh').mkdir()
+        self.env['DOCKERFILES_DOCKER_SSH_SOCK'] = '/run/test-agent.sock'
+        for option, inherited in (('n', ''), ('', '1'), ('y', '1')):
+            with self.subTest(option=option, inherited=inherited):
+                self.env['DOCKERFILES_SSH_FILES_DISABLED'] = inherited
+                args = ['make', 'd-attach']
+                if option:
+                    args.append('ssh_files=' + option)
+                self.command(*args)
+                call = json.loads(self.record.read_text().splitlines()[-1])
+                self.assertFalse(any(arg.startswith('type=bind,src=' + str(self.home / '.ssh') + ',')
+                                     for arg in call))
+                self.assertIn('DOCKERFILES_SSH_FILES_DISABLED=1', call)
+                self.assertIn('type=bind,src=/run/test-agent.sock,dst=/run/project-ssh-agent.sock,readonly', call)
+                self.assertIn('SSH_AUTH_SOCK=/run/project-ssh-agent.sock', call)
+
     def test_attach_allocates_a_tty_for_terminal_input(self):
         self.template('node')
         master, slave = pty.openpty()

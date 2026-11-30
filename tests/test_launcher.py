@@ -359,6 +359,85 @@ elif argv[:1] == ["run"]:
         self.assertEqual(self.apple_runtime.environment["SSH_AUTH_SOCK"], str(override))
         self.assertEqual(self.mounts(call)[str(configured)], (str(override), False))
 
+    def test_apple_agent_only_uses_host_identityagent_without_file_or_alias_mounts(self):
+        agent = self.configured_agent()
+        fallback = self.agent_socket("fallback.sock")
+        ssh = self.home / ".ssh"
+        (ssh / "opaque-private-material").write_text("fixture")
+        (ssh / "directory").mkdir()
+        (ssh / "known_hosts").touch()
+        (ssh / "key-link").symlink_to("opaque-private-material")
+        for target in ("workbench", "claude", "codex", "python"):
+            with self.subTest(target=target):
+                call = self.apple_launch(DF_TARGET=target, DF_SSH_FILES="n", SSH_AUTH_SOCK=str(fallback),
+                                         DF_TEST_IDENTITY_AGENT=str(agent))
+                env = self.envs(call)
+                self.assertEqual(env["DOCKERFILES_SSH_FILES_DISABLED"], "1")
+                self.assertIn("--ssh", call)
+                self.assertEqual(self.apple_runtime.environment["SSH_AUTH_SOCK"], str(agent))
+                self.assertNotIn("DOCKERFILES_APPLE_SSH_LINKS", env)
+                self.assertNotIn("SSH_AGENT_ALIAS", env)
+                for destination, (source, _) in self.mounts(call).items():
+                    self.assertNotIn(".ssh", Path(source).parts)
+                    self.assertNotIn(".host.ssh", Path(destination).parts)
+                    self.assertNotEqual(source, str(agent))
+
+    def test_nested_docker_keeps_agent_only_mode_and_workspace_masks(self):
+        (self.home / ".ssh" / "nested-credential").write_text("fixture")
+        agent = self.home / ".ssh" / "daemon-agent.sock"
+        (self.home / ".ai-ignore").write_text("*.env\n")
+        secret = self.work / "project.env"
+        secret.touch()
+        self.env["DOCKERFILES_SSH_FILES_DISABLED"] = "1"
+        self.env["DOCKERFILES_DOCKER_SSH_SOCK"] = str(agent)
+        for target in ("workbench", "codex"):
+            with self.subTest(target=target):
+                self.calls_path.unlink(missing_ok=True)
+                self.invoke(target=target, daemon="n", ssh_files="y")
+                call = self.run_call()
+                env = self.envs(call)
+                self.assertEqual(env["DOCKERFILES_SSH_FILES_DISABLED"], "1")
+                self.assertEqual(env["DOCKERFILES_DOCKER_SSH_SOCK"], str(agent))
+                forwarded = env["SSH_AUTH_SOCK"]
+                self.assertNotIn(".ssh", Path(forwarded).parts)
+                mounts = self.mounts(call)
+                self.assertEqual(mounts[forwarded], (str(agent), False))
+                self.assertNotIn("SSH_AGENT_ALIAS", env)
+                for destination, (source, _) in mounts.items():
+                    self.assertNotIn(".host.ssh", Path(destination).parts)
+                    if destination != forwarded:
+                        self.assertNotIn(".ssh", Path(source).parts)
+                if target == "codex":
+                    self.assertTrue(mounts[str(secret)][1])
+
+    def test_make_can_disable_agent_and_files_independently(self):
+        self.invoke(daemon="n", ssh_files="n", ssh_agent="n")
+        call = self.run_call()
+        env = self.envs(call)
+        self.assertEqual(env["DOCKERFILES_SSH_FILES_DISABLED"], "1")
+        self.assertEqual(env["DOCKERFILES_SSH_AGENT_DISABLED"], "1")
+        self.assertNotIn("SSH_AUTH_SOCK", env)
+        self.assertIn("/var/run/docker.sock", self.mounts(call))
+
+    def test_agent_only_masks_ssh_paths_only_for_an_explicit_share(self):
+        ssh = self.home / ".ssh"
+        hidden = ssh / "sensitive-name"
+        hidden.touch()
+        (self.home / ".ai-ignore").write_text(str(hidden) + "\n")
+        self.invoke(target="codex", ssh_files="n")
+        call = self.run_call()
+        alias = Path("/home") / self.envs(call)["LOCAL_WHOAMI"] / ".ssh" / hidden.name
+        self.assertNotIn(str(hidden), self.mounts(call))
+        self.assertNotIn(str(alias), self.mounts(call))
+        for explicit in ({"mount": str(ssh)}, {"work_dir": str(ssh)}):
+            with self.subTest(explicit=explicit):
+                self.calls_path.unlink(missing_ok=True)
+                self.invoke(target="codex", ssh_files="n", **explicit)
+                mounts = self.mounts(self.run_call())
+                self.assertTrue(mounts[str(hidden)][1])
+                self.assertNotEqual(mounts[str(hidden)][0], str(hidden))
+                self.assertNotIn(str(alias), mounts)
+
     def test_agent_opt_out_omits_all_bridges_with_docker_enabled(self):
         configured = self.configured_agent()
         for target in ("workbench", "codex", "python"):
@@ -470,7 +549,7 @@ elif argv[:1] == ["run"]:
             with self.subTest(action=action):
                 self.env["DF_TEST_STATE"] = json.dumps([{"Names": "workbench", "State": state}])
                 self.env.pop("DF_TEST_CONTAINER_ENV", None)
-                for option in ("ssh_agent", "docker_socket"):
+                for option in ("ssh_agent", "docker_socket", "ssh_files"):
                     self.calls_path.unlink(missing_ok=True)
                     result = self.invoke(action, ok=False, **{option: "n"})
                     self.assertNotEqual(result.returncode, 0)
@@ -478,8 +557,9 @@ elif argv[:1] == ["run"]:
                     self.assertFalse(any(call[0] in ("run", "start", "exec") for call in self.calls()))
                 self.calls_path.unlink(missing_ok=True)
                 self.env["DF_TEST_CONTAINER_ENV"] = json.dumps(
-                    ["DOCKERFILES_SSH_AGENT_DISABLED=1", "DOCKER_SOCKET_DISABLED=1"])
-                self.invoke(action, ssh_agent="n", docker_socket="n")
+                    ["DOCKERFILES_SSH_AGENT_DISABLED=1", "DOCKER_SOCKET_DISABLED=1",
+                     "DOCKERFILES_SSH_FILES_DISABLED=1"])
+                self.invoke(action, ssh_agent="n", docker_socket="n", ssh_files="n")
                 expected = "start" if state == "exited" else "exec"
                 self.assertTrue(any(call[0] == expected for call in self.calls()))
 

@@ -52,6 +52,7 @@ function exec_usershell() {
 		LOGNAME="${LOCAL_WHOAMI}" \
 		SSH_AUTH_SOCK="${SSH_AUTH_SOCK:-}" \
 		DOCKERFILES_SSH_AGENT_DISABLED="${DOCKERFILES_SSH_AGENT_DISABLED:-}" \
+		DOCKERFILES_SSH_FILES_DISABLED="${DOCKERFILES_SSH_FILES_DISABLED:-}" \
 		DOCKERFILES_DOCKER_SSH_SOCK="${DOCKERFILES_DOCKER_SSH_SOCK:-}" \
 		PATH="$guest_path" "${tool_env[@]}" \
 		bash -c 'cd "$1" || exit 1; shift; exec "$@"' bash "${WORK_DIR}" "$@"

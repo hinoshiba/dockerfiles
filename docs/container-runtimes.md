@@ -71,6 +71,8 @@ Apple container では `--ssh` を使用し、コンテナ内の `SSH_AUTH_SOCK`
 workbench の `.ssh` 配下は共有先の `.host.ssh` に対応させます。ホストごとに異なる
 複数の Agent を選択する設定は、利用する接続先それぞれで確認してください。
 
+1Password を使い、Mac の SSH 設定や鍵ファイルをコンテナに渡したくない場合は `ssh_files=n` を指定します。ホスト側で `IdentityAgent` を読み取って転送元を選び、ゲスト側は `SSH_AUTH_SOCK` を使用します。この起動ではホストの `config`、`known_hosts`、鍵ファイルの自動共有と設定用ソケット別名を省きます。ホスト固有の接続先別名や既知ホストの記録を必要とする作業には既定の共有を使えます。
+
 ```sh
 make target=workbench ssh_agent="$HOME/.1password/agent.sock"
 make target=workbench docker_socket=/path/to/local/docker.sock

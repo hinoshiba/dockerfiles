@@ -27,11 +27,13 @@ export DF_AI_BUILD = $(value ai_build)
 export DF_CODEX_CMD = $(value CODEX_CMD)
 export DF_CLAUDE_CMD = $(value CLAUDE_CMD)
 export DF_SSH_AGENT = $(value ssh_agent)
+export DF_SSH_FILES = $(value ssh_files)
 export DF_DOCKER_SOCKET = $(value docker_socket)
 export DF_DOCKER_SSH_AGENT = $(value docker_ssh_agent)
 export CONTAINER_MEMORY
 export CONTAINER_BUILD_MEMORY
 export APPLE_WORKBENCH_IMAGE ?= hinoshiba/workbench:latest
+export APPLE_AI_IMAGE
 export APPLE_MASK_IMAGE ?= alpine:3.22
 export DOCKER_CHILD_IMAGE ?= alpine:3.20
 export DOCKER_WORKBENCH_IMAGE
@@ -70,6 +72,7 @@ help:
 	  '  localimg=y tag=<tag> creater=<name> cname=<name> cmd="command args"' \
 	  '  root=y daemon=n autorm=n mount=<path> work_dir=<path> port=<port>' \
 	  '  ssh_agent=<socket|n> docker_socket=<socket|n> ARGS="AI arguments"' \
+	  '  ssh_files=n             Omit host SSH files while retaining agent forwarding' \
 	  '  docker_ssh_agent=<path>   SSH agent source visible to nested Docker daemon' \
 	  'make check-apple           Run live Apple and nested Docker checks using local images' \
 	  'make install / check / help; see docs/options.md and docs/container-runtimes.md'

@@ -15,6 +15,8 @@
 
 SSH Agent には workbench から引き継いだ `DOCKERFILES_DOCKER_SSH_SOCK` を優先します。macOS から Docker Desktop を直接使う場合は Desktop のブリッジを利用します。転送すると、必要に応じてゲストユーザーの補助グループにソケットの GID を加えます。Desktop のブリッジでは GID 0 のファイルにもグループ権限でアクセスできます。`DOCKERFILES_SSH_AGENT_DISABLED=1 make d-attach` で Agent 転送を無効にできます。[Docker Desktop の SSH Agent 転送](https://docs.docker.com/desktop/features/networking/networking-how-tos/#ssh-agent-forwarding)
 
+生成したプロジェクトで `make d-attach ssh_files=n` を使うと、SSH Agent を利用しながらホストの SSH ファイル共有を省けます。`ssh_files=n` で起動した workbench からは同じ設定を引き継ぎます。この動作を含むのは変更後のテンプレートで生成した Makefile です。
+
 実機の回帰確認は、更新済みの workbench からこの checkout の `bash tests/project-template-smoke.sh` を実行します。共有 `~/work` の一時プロジェクトで4言語を動かし、使い捨て SSH Agent で署名を検証します。Go・Rust・Node・Python の arm64 イメージと、Python テスト用の PyPI アクセスを使用します。
 
 `work <対象>` と `work-git <対象>` は `PATH_DOCKERFILES` に設定された checkout を呼び出します。`work-git` では `~/git` をマウントし、その配下で呼び出した場合は現在のディレクトリを引き継ぎます。テンプレートは Docker の bind 構文で扱えないカンマと二重引用符を含むマウント元を、実行前にエラーとして報告します。

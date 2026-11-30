@@ -16,7 +16,7 @@ gid=$(id -g)
 test "$uid" != 0
 export HOME="$workspace/fixture home"
 mkdir -p "$HOME"
-unset DOCKERFILES_SSH_AGENT_DISABLED DOCKERFILES_DOCKER_SSH_SOCK SSH_AUTH_SOCK
+unset DOCKERFILES_SSH_AGENT_DISABLED DOCKERFILES_SSH_FILES_DISABLED DOCKERFILES_DOCKER_SSH_SOCK SSH_AUTH_SOCK
 generator=${TEMPLATE_COMMAND:-template}
 for language in go node rust python; do
     mkdir "$workspace/$language"
@@ -84,6 +84,9 @@ test -s disposable.pub
 agent_directory=$(docker volume inspect --format '{{.Mountpoint}}' "$agent_volume")
 export DOCKERFILES_DOCKER_SSH_SOCK="$agent_directory/private/socket"
 mkdir "$HOME/.ssh"
-touch "$HOME/.ssh/config" "$HOME/.gitconfig"
-printf '%s\n' 'set -e; ssh-add -T disposable.pub; test ! -w "$HOME/.ssh/config"; test ! -w "$HOME/.gitconfig"' | make d-attach
+touch "$HOME/.ssh/config" "$HOME/.ssh/known_hosts" "$HOME/.ssh/private-fixture" "$HOME/.gitconfig"
+printf '%s\n' 'set -e; ssh-add -T disposable.pub; test -f "$HOME/.ssh/config"; test ! -w "$HOME/.ssh/config"; test -f "$HOME/.gitconfig"; test ! -w "$HOME/.gitconfig"' | make d-attach
+restricted='set -e; test "$DOCKERFILES_SSH_FILES_DISABLED" = 1; test ! -e "$HOME/.ssh/config"; test ! -e "$HOME/.ssh/known_hosts"; test ! -e "$HOME/.ssh/private-fixture"; ssh-add -T disposable.pub'
+printf '%s\n' "$restricted" | make d-attach ssh_files=n
+printf '%s\n' "$restricted" | DOCKERFILES_SSH_FILES_DISABLED=1 make d-attach ssh_files=y
 printf 'All four generated projects and disposable agent signing passed.\n'

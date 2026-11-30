@@ -97,7 +97,7 @@ class SocketTests(unittest.TestCase):
 
 class NestedAgentTests(unittest.TestCase):
     def setUp(self):
-        self.options = SimpleNamespace(docker_socket='', docker_ssh_agent='', ssh_agent='',
+        self.options = SimpleNamespace(docker_socket='', docker_ssh_agent='', ssh_agent='', ssh_files_disabled=False,
                                        home=Path('/Users/example'), target='workbench',
                                        ai=False, user='example')
         self.runtime = SimpleNamespace(engine='docker')
