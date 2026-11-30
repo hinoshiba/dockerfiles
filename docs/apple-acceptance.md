@@ -118,10 +118,10 @@ Apple silicon でイメージを展開済みにし、標本ごとに空のホー
 | --- | ---: | ---: |
 | 既定の毎回更新で両 CLI と標準プラグインの準備完了（中央値） | 44.93 秒 | 27.62 秒 |
 | 既定の毎回更新で両 CLI の準備完了、プラグイン無効（各 2 回の中央値） | 24.59 秒 | 9.08 秒 |
-| 同じバージョンで Codex と標準プラグインが最初に利用可能（各 1 回） | 28.69 秒 | 4.24 秒 |
-| その同じセッションで Claude とそのプラグインも利用可能 | 28.73 秒 | 29.75 秒 |
+| 同じバージョンで Codex と標準プラグインが最初に利用可能（各 3 回の中央値） | 26.67 秒 | 3.46 秒 |
+| その同じセッションで Claude とそのプラグインも利用可能（各 3 回の中央値） | 26.71 秒 | 25.86 秒 |
 
-最後の 2 行は従来の `cached` と新しい `on-demand` の比較です。Codex が最初に使えるまでのゲスト受信量は 244.8 MiB から 1.7 MiB になり、両方使うときは残りの取得が Claude の初回呼び出しに移ります。イメージ未取得時の転送・展開は別の計測です。[バージョン、標本数と全測定結果](https://github.com/hinoshiba/dockerfiles/pull/352)
+最後の 2 行では、他のビルドや転送試験を実行していない時間帯に、従来の `cached` と統合版の `on-demand` を交互に実行しました。全 6 回とも Codex 0.169.0 と Claude 2.1.332 を使用しました。Codex が最初に使えるまでのゲスト受信量の中央値は 244.72 MiB から 1.64 MiB に減り、待ち時間は 87.0% 短縮しました。続けて Claude も使うと残りの取得が発生し、両方が使える時点での受信量は 244.72 MiB と 244.80 MiB でした。イメージの取得・展開は別途計測しています。[各条件の測定結果](https://github.com/hinoshiba/dockerfiles/pull/352)
 
 ```sh
 python3 tests/benchmark-first-ai.py --tag native-acceptance --mode latest --samples 3
@@ -145,7 +145,14 @@ python3 tests/benchmark-workbench-cold.py --engine apple --samples 5 \
     --baseline localhost/before/workbench:baseline --candidate localhost/after/workbench:candidate
 ```
 
-同じ Mac での交互測定では、Apple container の中央値が 3.92 秒から 2.68 秒（各 5 回、31.7% 減）、Docker Desktop が 20.39 秒から 2.63 秒（各 3 回、87.1% 減）でした。計測時は他のビルドも動作しており、Apple の最初の 1 組は変更前 8.70 秒・変更後 15.54 秒でした。
+同じ Mac で他のビルドと転送試験が終了した後、変更前のイメージと統合版を各エンジンで 5 組ずつ交互に起動しました。空のホームから一般ユーザーの `cargo` と `rustfmt` を起動し、Vim の設定ディレクトリに書き込めることを確認するまでの中央値です。VM またはコンテナの終了を含みます。
+
+| 実行環境 | 変更前 | 統合版 | 短縮率 |
+| --- | ---: | ---: | ---: |
+| Apple container | 1.99 秒 | 1.42 秒 | 28.6% |
+| Docker Desktop | 6.60 秒 | 0.84 秒 | 87.3% |
+
+他のビルドと並行した開発途中の計測では、Apple が 3.92 秒から 2.68 秒（各 5 回）、Docker が 20.39 秒から 2.63 秒（各 3 回）でした。[全標本と実行条件](https://github.com/hinoshiba/dockerfiles/pull/349)
 
 ## Claude と Codex の開発コマンド
 
