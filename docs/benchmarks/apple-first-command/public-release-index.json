@@ -1,0 +1,38 @@
+[
+  {
+    "image": "hinoshiba/workbench",
+    "week": "202648",
+    "index": "sha256:ba4f54d673882ee8e5c4b493f78ed1cf7708dca362dcbc29cd654815805230c4",
+    "canonicalIndex": "sha256:5957d888f7c310d9d36a65d32c5747af4b634406f580afc7a8ff8f2cb56ef89d",
+    "variants": {
+      "amd64": "sha256:6fc5d0afbbf459e86f33bca8b5456bcd2e91e9910fd4755fbb8723611ec6fb18",
+      "arm64": "sha256:8bdbae081ebc7d20302cf19c5562a7929f77093af0121c5295447bbf8f09da77"
+    },
+    "provenanceSubjects": [
+      "sha256:6fc5d0afbbf459e86f33bca8b5456bcd2e91e9910fd4755fbb8723611ec6fb18",
+      "sha256:8bdbae081ebc7d20302cf19c5562a7929f77093af0121c5295447bbf8f09da77"
+    ],
+    "artifact": "sha256:f478f0e472a9bd6587150e8423b5c27833b6c223123d463734cb7e1dbdbba0cf",
+    "layer": "sha256:1acfea2791d4a548d4c058428b07c83e1b51b9d67db9fadca442f433ac92457a",
+    "bytes": 892456265,
+    "reportedContentLength": 892456265
+  },
+  {
+    "image": "hinoshiba/claude-codex",
+    "week": "202648",
+    "index": "sha256:3f946471a0978c3cb105fd36f93e3a7b118d98a9e75b6899af117a0c1e4ae6fd",
+    "canonicalIndex": "sha256:9e263bca3c971e53671e7c803dec56cef7d3050a172fa1f0f0e804d844836b8b",
+    "variants": {
+      "amd64": "sha256:db41ee2a98caeefe924e93615c8db6a621eb49bf4e97c37ca32a2d18cb68c2aa",
+      "arm64": "sha256:5c7c07a301727b621f9f7d79a2a6a0f44f03678382181f61fa4eecd6c98128d2"
+    },
+    "provenanceSubjects": [
+      "sha256:db41ee2a98caeefe924e93615c8db6a621eb49bf4e97c37ca32a2d18cb68c2aa",
+      "sha256:5c7c07a301727b621f9f7d79a2a6a0f44f03678382181f61fa4eecd6c98128d2"
+    ],
+    "artifact": "sha256:af082b9c4877427b67257368f2174e75533c4f05b43b81ba540f2a18ddaeba2f",
+    "layer": "sha256:550378f7560bdba0b2c6bc8e187fd00607f24264c00f74476d0a8c9d091a6bf1",
+    "bytes": 984180657,
+    "reportedContentLength": 984180657
+  }
+]
