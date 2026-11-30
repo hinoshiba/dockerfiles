@@ -1,0 +1,47 @@
+name: Publish selected images
+on:
+  workflow_call:
+    inputs:
+      images:
+        required: true
+        type: string
+      lock:
+        required: true
+        type: string
+    secrets:
+      DOCKER_USERNAME:
+        required: true
+      DOCKER_PASSWORD:
+        required: true
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: publish-${{ inputs.lock }}
+      queue: max
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Delayed runs and manual retries can enter this queue after a newer push.
+          ref: refs/heads/${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Prepare both architecture builds from the checkout pins
+        env:
+          IMAGES: ${{ inputs.images }}
+        run: |
+          python3 scripts/release_images.py --images "$IMAGES" > "$RUNNER_TEMP/image-release.json"
+          printf 'Publishing %s from commit `%s`\n' "$IMAGES" "$(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+      - name: Build the selected targets and publish their tags
+        uses: docker/bake-action@v6
+        with:
+          source: .
+          files: ${{ runner.temp }}/image-release.json
+          push: true

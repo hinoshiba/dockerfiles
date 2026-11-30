@@ -3,8 +3,6 @@ on:
   push:
     branches:
       - master
-env:
-  MYNAME: hinoshiba
 permissions:
   contents: read
 jobs:
@@ -14,45 +12,15 @@ jobs:
       base: ${{ github.event.before }}
   builder:
     needs: plan
-    if: needs.plan.outputs.images != '[]'
-    runs-on: ubuntu-24.04
-    concurrency:
-      group: publish-${{ matrix.IMGNAME }}
-      cancel-in-progress: false
+    if: needs.plan.outputs.publish_groups != '[]'
     strategy:
       fail-fast: false
       matrix:
-        IMGNAME: ${{ fromJSON(needs.plan.outputs.images) }}
-    steps:
-      - name: Get current week-id
-        id: date
-        run: echo "Weekid=$(date +'%Y%U')" >> "$GITHUB_OUTPUT"
-      - name: Checkout from repository.
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Read build arguments for this checkout
-        id: image
-        run: python3 scripts/image_build.py "${{ matrix.IMGNAME }}" >> "$GITHUB_OUTPUT"
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-      - name: Set up Docker Buildx.
-        uses: docker/setup-buildx-action@v3
-      - name: Login to Docker Hub
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
-      - name: Build and Push to Docker Hub.
-        uses: docker/build-push-action@v6
-        with:
-          context: ${{ steps.image.outputs.context }}
-          file: ${{ steps.image.outputs.dockerfile }}
-          target: ${{ steps.image.outputs.target }}
-          push: true
-          platforms: linux/amd64,linux/arm64
-          tags: |
-            ${{ env.MYNAME }}/${{ matrix.IMGNAME }}:latest
-            ${{ env.MYNAME }}/${{ matrix.IMGNAME }}:${{ steps.date.outputs.Weekid }}
-          build-args: |
-            ${{ steps.image.outputs.build_args }}
+        include: ${{ fromJSON(needs.plan.outputs.publish_groups) }}
+    uses: ./.github/workflows/publish_group.yml
+    with:
+      lock: ${{ matrix.lock }}
+      images: ${{ toJSON(matrix.images) }}
+    secrets:
+      DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+      DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
