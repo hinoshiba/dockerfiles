@@ -110,6 +110,24 @@ python3 tests/benchmark-ai-tools.py --baseline-checkout "$baseline" \
 
 SSH ファイル共有の選択を追加した checkout の `make check` は 189 件が成功しました。Mac 上でソースビルドした workbench と AI イメージを使い、`make check-apple` と 4 言語の [生成プロジェクトの実行](workbench/templates.md) も確認しました。`ssh_files=n` では、Apple の workbench・AI と内側の Docker workbench がそれぞれ選択した Agent の鍵で署名でき、別の Agent の鍵での署名は失敗しました。ゲストの root からもホストの SSH 設定と鍵の代用ファイルが見えないことを確認しています。実際の 1Password アプリの承認 UI は上記の対話確認に残ります。
 
+## 空のユーザーキャッシュから最初の AI コマンドを使う
+
+Apple silicon でイメージを展開済みにし、標本ごとに空のホームと新しい VM を用意しました。標準プラグインを有効にした測定では ECC も取得し、実際の CLI の起動とプラグインの配置を確認します。時刻は Mac の Make 呼び出しから数えています。
+
+| 条件 | 変更前 | 変更後 |
+| --- | ---: | ---: |
+| 既定の毎回更新で両 CLI と標準プラグインの準備完了（中央値） | 44.93 秒 | 27.62 秒 |
+| 既定の毎回更新で両 CLI の準備完了、プラグイン無効（各 2 回の中央値） | 24.59 秒 | 9.08 秒 |
+| 同じバージョンで Codex と標準プラグインが最初に利用可能（各 1 回） | 28.69 秒 | 4.24 秒 |
+| その同じセッションで Claude とそのプラグインも利用可能 | 28.73 秒 | 29.75 秒 |
+
+最後の 2 行は従来の `cached` と新しい `on-demand` の比較です。Codex が最初に使えるまでのゲスト受信量は 244.8 MiB から 1.7 MiB になり、両方使うときは残りの取得が Claude の初回呼び出しに移ります。イメージ未取得時の転送・展開は別の計測です。[バージョン、標本数と全測定結果](https://github.com/hinoshiba/dockerfiles/pull/352)
+
+```sh
+python3 tests/benchmark-first-ai.py --tag native-acceptance --mode latest --samples 3
+python3 tests/benchmark-first-ai.py --tag native-acceptance --mode on-demand --samples 3
+```
+
 ## 継続して計測する CI の使用量
 
 PR のイメージビルドでは、変更が 1 イメージに限られる場合のランナー割り当てが 8 件から 2 件になりました。全 8 イメージが対象の場合は依存関係の判定用に 1 件増えます。基準コミットまでの直近 30 件の first-parent 差分に同じ判定を適用すると、イメージビルドの割り当ては合計 240 件から 120 件になります。別ワークフローの launcher テストは macOS と Ubuntu の両方で実行します。[単一イメージ変更の実行](https://github.com/hinoshiba/dockerfiles/actions/runs/46439515720)・[全イメージ変更の実行](https://github.com/hinoshiba/dockerfiles/actions/runs/46440780428)
@@ -126,3 +144,11 @@ workbench は新しい作業ユーザーを作る際、イメージ内でグル�
 python3 tests/benchmark-workbench-cold.py --engine apple --samples 5 \
     --baseline localhost/before/workbench:baseline --candidate localhost/after/workbench:candidate
 ```
+
+同じ Mac での交互測定では、Apple container の中央値が 3.92 秒から 2.68 秒（各 5 回、31.7% 減）、Docker Desktop が 20.39 秒から 2.63 秒（各 3 回、87.1% 減）でした。計測時は他のビルドも動作しており、Apple の最初の 1 組は変更前 8.70 秒・変更後 15.54 秒でした。
+
+## Claude と Codex の開発コマンド
+
+`APPLE_AI_IMAGE` を指定した `make check-apple` は、Claude と Codex の各ランチャーで一般ユーザーの UID、選択した Agent での署名、および外部パッケージを取得しない Go と Rust のビルドを確認します。Go の実行結果を照合し、`cargo install --offline --path` で作ったコマンドをそのユーザーの PATH から実行します。
+
+AI セッションでは `go`、`rustc`、`cargo`、`rustup` を直接呼べます。`cargo install` の保存先は作業ユーザーの `~/.cargo/bin` です。`~/.rustup` に既存の設定やツールチェーンがあればそれを優先し、空のディレクトリではイメージ同梱版を読み取り専用で使います。別の Rust を追加したいセッションでは `export RUSTUP_HOME="$HOME/.rustup"` で個人用の保存先を選べます。

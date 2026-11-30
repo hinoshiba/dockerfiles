@@ -87,6 +87,7 @@ jobs:
           chmod 755 "$fixture"
           docker run --rm -i --entrypoint /bin/bash \
             --tmpfs /home/ai_fixture/.codex:mode=1777 \
+            --mount "type=bind,src=$PWD/tests/ai-toolchains-smoke.sh,dst=/fixture/compilers.sh,readonly" \
             --mount "type=bind,src=$fixture,dst=/home/ai_fixture/.codex-cstm,readonly" \
             "$MYNAME/claude-codex:latest" -c \
             'mkdir -p /fixture && ln -s /usr/local/bin/exec_user.sh /fixture/exec_user.sh &&

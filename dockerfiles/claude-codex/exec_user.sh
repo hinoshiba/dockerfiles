@@ -25,7 +25,7 @@ function update_latest_tools() {
 }
 
 function setup_startup_tools() {
-	local profile path_export='export PATH="${HOME}/.local/bin:$PATH"'
+	local profile path_export
 	local skills_scope=all
 	case "${AI_TOOLS:-latest}" in
 		latest) update_latest_tools ;;
@@ -42,14 +42,15 @@ function setup_startup_tools() {
 			for tool in claude codex; do
 				sudo -u "${LOCAL_WHOAMI}" ln -sfT /usr/local/libexec/ai-on-demand "$stage/$tool"
 			done
-			guest_path="$stage:$guest_path"
-			path_export='export PATH="/run/dockerfiles-ai:${HOME}/.local/bin:$PATH"'
+			guest_bins="$stage:$guest_bins"
 			tool_env=(DISABLE_AUTOUPDATER=1 "SKILLS_BOOTSTRAP=${SKILLS_BOOTSTRAP:-}"
 				"SKILLS_REFRESH=${SKILLS_REFRESH:-}" "ECC_BOOTSTRAP=${ECC_BOOTSTRAP:-}")
 			skills_scope=local
 			;;
 		*) echo 'AI_TOOLS must be latest, cached, refresh, or on-demand.' >&2; exit 1 ;;
 	esac
+	guest_path="$guest_bins:$PATH"
+	printf -v path_export 'export PATH=%q:"$PATH"' "$guest_bins"
 	for profile in "${user_home}/.bashrc" "${user_home}/.profile"; do
 		grep -qxF "$path_export" "$profile" 2>/dev/null || \
 			printf '%s\n' "$path_export" | sudo -u "${LOCAL_WHOAMI}" tee -a "$profile" >/dev/null
@@ -58,7 +59,7 @@ function setup_startup_tools() {
 	echo "Setting up standard skills (claude/codex plugins)..."
 	sudo -iu "${LOCAL_WHOAMI}" env \
 		HOME="/home/${LOCAL_WHOAMI}" \
-		PATH="$guest_path" "${tool_env[@]}" \
+		PATH="$guest_path" RUSTUP_HOME="$rustup_home" "${tool_env[@]}" \
 		SKILLS_BOOTSTRAP="${SKILLS_BOOTSTRAP:-}" \
 		SKILLS_REFRESH="${SKILLS_REFRESH:-}" \
 		ECC_BOOTSTRAP="${ECC_BOOTSTRAP:-}" \
@@ -75,7 +76,7 @@ function exec_usershell() {
 		DOCKERFILES_SSH_AGENT_DISABLED="${DOCKERFILES_SSH_AGENT_DISABLED:-}" \
 		DOCKERFILES_SSH_FILES_DISABLED="${DOCKERFILES_SSH_FILES_DISABLED:-}" \
 		DOCKERFILES_DOCKER_SSH_SOCK="${DOCKERFILES_DOCKER_SSH_SOCK:-}" \
-		PATH="$guest_path" "${tool_env[@]}" \
+		PATH="$guest_path" RUSTUP_HOME="$rustup_home" "${tool_env[@]}" \
 		bash -c 'cd "$1" || exit 1; shift; exec "$@"' bash "${WORK_DIR}" "$@"
 }
 
@@ -140,7 +141,13 @@ if [ -d "${user_home}/.host.ssh" ] && [ ! -e "${user_home}/.ssh" ]; then
 	sudo -u "${LOCAL_WHOAMI}" ln -s "${user_home}/.host.ssh" "${user_home}/.ssh"
 fi
 
-guest_path="${user_home}/.local/bin:${PATH}"
+guest_bins="$user_home/.local/bin:$user_home/.cargo/bin:/opt/workbench-tools/cargo/bin:/usr/local/go/bin"
+# Cargo installs into the guest home. Rustup can use the image's toolchain
+# without copying it or granting the guest write access to shared binaries.
+rustup_home=${RUSTUP_HOME:-$user_home/.rustup}
+if [[ -z ${RUSTUP_HOME:-} && ! -f $rustup_home/settings.toml && ! -d $rustup_home/toolchains ]]; then
+	rustup_home=/opt/workbench-tools/rustup
+fi
 tool_env=()
 setup_startup_tools
 

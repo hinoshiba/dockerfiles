@@ -61,6 +61,8 @@ class ImageBuildTests(unittest.TestCase):
             (['dockerfiles/node/Dockerfile'], {'node'}),
             (['version/node/strict'], {'node', 'workbench', 'claude-codex'}),
             (['tests/composite-image-smoke.sh'], {'workbench', 'claude-codex'}),
+            (['tests/ai-toolchains-smoke.sh'], {'claude-codex'}),
+            (['tests/ai-on-demand-smoke.sh'], {'claude-codex'}),
             (['dockerfiles/shared/guest-init.sh'], {'workbench', 'claude-codex'}),
             (['dockerfiles/.dockerignore'], {'workbench', 'claude-codex'}),
             (['tests/ai-on-demand-smoke.sh'], {'claude-codex'}),
