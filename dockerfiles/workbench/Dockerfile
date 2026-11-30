@@ -117,6 +117,8 @@ ADD workbench/scripts/template.sh /usr/local/bin/template
 ADD workbench/scripts/work-git.sh /usr/local/bin/work-git
 ADD workbench/scripts/work-cve-maker.sh /usr/local/bin/work-cve-maker
 ADD workbench/scripts/dockerfiles.sh /usr/local/bin/dockerfiles
+COPY --chmod=755 workbench/scripts/docker /usr/local/bin/docker
+COPY workbench/scripts/native-docker.py /usr/local/lib/dockerfiles/native-docker.py
 ADD workbench/scripts/docker-with-make-config.sh /usr/local/bin/docker-with-make-config.sh
 ADD workbench/scripts/vim-plugin-cooldown.sh /usr/local/bin/vim-plugin-cooldown
 RUN chmod +x /usr/local/bin/exec_user.sh && \

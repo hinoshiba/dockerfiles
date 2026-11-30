@@ -52,6 +52,12 @@ exec_usershell() {
         PATH_DOCKERFILES="${PATH_DOCKERFILES}" "$@"
 }
 
+if [ "${DOCKERFILES_ENGINE:-}" = apple ] && [ -S /run/dockerfiles-native.sock ]; then
+    # Apple forwards a guest-local socket owned by root on every VM start.
+    chown "${LOCAL_UID:-9001}:${LOCAL_GID:-9001}" /run/dockerfiles-native.sock
+    chmod 600 /run/dockerfiles-native.sock
+fi
+
 if getent passwd "${LOCAL_WHOAMI}" >/dev/null; then
     exec_usershell "$@"
 fi

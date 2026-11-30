@@ -29,6 +29,9 @@ export DF_CLAUDE_CMD = $(value CLAUDE_CMD)
 export DF_SSH_AGENT = $(value ssh_agent)
 export DF_SSH_FILES = $(value ssh_files)
 export DF_DOCKER_SOCKET = $(value docker_socket)
+export DF_NATIVE_IMAGES = $(value native_images)
+export DF_NATIVE_WRITABLE = $(value native_writable)
+export DF_NATIVE_PROJECT = $(value native_project)
 export DF_DOCKER_SSH_AGENT = $(value docker_ssh_agent)
 export CONTAINER_MEMORY
 export CONTAINER_BUILD_MEMORY
@@ -40,7 +43,9 @@ export DOCKER_WORKBENCH_IMAGE
 
 .PHONY: all build pull start test install uninstall attach stop clean allclean allrm allrmi allrmo check_health check_target help check check-apple repopull are_you_sure
 
-all build pull start test install uninstall attach stop clean allrm allrmi allrmo check_health check_target:
+.PHONY: native-workbench
+native-workbench: export DF_TARGET = workbench
+all build pull start test install uninstall attach stop clean allrm allrmi allrmo check_health check_target native-workbench:
 	@$(PYTHON) scripts/launch.py $@
 
 allclean: are_you_sure
@@ -60,6 +65,7 @@ check:
 	@set -e; for script in dockerfiles/shared/*.sh dockerfiles/workbench/exec_user.sh dockerfiles/workbench/scripts/*.sh dockerfiles/claude-codex/*.sh tests/*.sh; do bash -n "$$script"; done
 
 check-apple:
+	$(PYTHON) tests/native-workbench-smoke.py --image "$$APPLE_WORKBENCH_IMAGE" --child-image "$$APPLE_MASK_IMAGE"
 	$(PYTHON) tests/apple_runtime_smoke.py --image "$$APPLE_WORKBENCH_IMAGE" --child-image "$$DOCKER_CHILD_IMAGE" --docker-image "$$DOCKER_WORKBENCH_IMAGE"
 	$(PYTHON) tests/ai-mask-smoke.py apple "$$APPLE_MASK_IMAGE"
 	$(PYTHON) tests/ai-mask-smoke.py docker "$$DOCKER_CHILD_IMAGE"
@@ -72,6 +78,7 @@ help:
 	  '  localimg=y tag=<tag> creater=<name> cname=<name> cmd="command args"' \
 	  '  root=y daemon=n autorm=n mount=<path> work_dir=<path> port=<port>' \
 	  '  ssh_agent=<socket|n> docker_socket=<socket|n> ARGS="AI arguments"' \
+	  'make native-workbench native_images="alpine:3.22" [native_project=/path] (Apple)' \
 	  '  ssh_files=n             Omit host SSH files while retaining agent forwarding' \
 	  '  docker_ssh_agent=<path>   SSH agent source visible to nested Docker daemon' \
 	  'make check-apple           Run live Apple and nested Docker checks using local images' \

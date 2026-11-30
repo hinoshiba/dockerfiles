@@ -1,0 +1,10 @@
+#!/bin/sh
+if [ "${1:-}" = run ] && [ -S /run/dockerfiles-native.sock ] &&
+    [ -z "${DOCKER_HOST:-}${DOCKER_CONTEXT:-}${DOCKER_DEFAULT_PLATFORM:-}${DOCKER_API_VERSION:-}${DOCKER_CONFIG:-}" ] &&
+    [ -z "${DOCKER_CONTENT_TRUST:-}${DOCKER_TLS:-}${DOCKER_TLS_VERIFY:-}${DOCKER_CERT_PATH:-}${DOCKER_CUSTOM_HEADERS:-}" ]; then
+    exec /usr/local/bin/python3 -I /usr/local/lib/dockerfiles/native-docker.py "$@"
+fi
+if [ -n "${DOCKERFILES_MAKE_DOCKER_CONFIG:-}" ]; then
+    exec /usr/local/bin/docker-with-make-config.sh "$@"
+fi
+exec /usr/bin/docker "$@"
