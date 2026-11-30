@@ -1,0 +1,34 @@
+# Apple 向けの展開済みルートファイルシステムの配布
+
+workbench と claude-codex のリリースでは、Buildx Bake が作成した Linux arm64 イメージから、Apple 端末に配布できる sparse EXT4 ディスクを作ります。OCI レイヤーを合成する処理をリリース側で 1 回実行し、選択した Mac は圧縮ディスクを取得して VM ごとに複製できます。
+
+## リリースから追跡する
+
+1. Bake が amd64、arm64 およびビルドの provenance を含む index を公開します。配布処理にはタグと今回の Bake の index digest を渡します。
+2. `skopeo copy --preserve-digests` で、その index が指す arm64 manifest とレイヤーを取得します。Linux 上の `umoci unpack` がレイヤー順、whiteout、所有者、パーミッション、拡張属性を適用します。イメージ内のプログラムの実行は不要です。
+3. `mke2fs -d` で sparse EXT4 を生成し、`e2fsck -fn` で整合性を検証します。Apple container 1.0.0 の元のディスクと同じ論理容量 512 GiB、4 KiB ブロック、256 バイト inode を使います。GNU sparse PAX 1.0 と gzip で実データのある領域を配布します。
+4. 公開済み arm64 manifest を `subject` とする OCI artifact manifest を作成します。その descriptor を元の index に追加し、同一リリースの `latest` と週タグを更新します。通常のプラットフォーム選択では Docker が従来の Linux イメージを取得します。元の index digest と各プラットフォームの digest でも直接取得できます。[OCI manifest の subject と artifactType](https://github.com/opencontainers/image-spec/blob/v1.1.1/manifest.md) [BuildKit の provenance の格納](https://docs.docker.com/build/metadata/attestations/attestation-storage/)
+
+タグから通常のイメージと補助成果物を確認できます。
+
+```sh
+docker buildx imagetools inspect docker.io/hinoshiba/workbench:latest
+oras manifest fetch docker.io/hinoshiba/claude-codex:latest |
+  jq '.manifests[] | {digest,platform,artifactType,annotations}'
+```
+
+Apple 用の識別子は `application/vnd.hinoshiba.apple-rootfs.v1` です。descriptor の `io.hinoshiba.apple-rootfs.subject` と artifact 内の `subject.digest` は同じ arm64 manifest を指します。Docker 通常利用の際には、追加のディスクを取得する必要はありません。
+
+## コストと検証
+
+実際の arm64 イメージをローカルレジストリへ公開した試験で、workbench の追加 blob は 878.34 MB（展開時の割当 3.56 GB）、claude-codex は 968.77 MB（同 3.77 GB）でした。各イメージの取得、生成、整合性検査、ローカル公開にはそれぞれ約 88 秒、89 秒かかりました。生成マシンは M1 Pro 上の Linux arm64 VM です。ホスト型 CI の時間や通信料金は含みません。
+
+同一の arm64 manifest に対しては、生成スクリプト、ファイルシステム設定、使用するツールの版から計算した recipe digest が一致する既存の成果物を再利用します。週タグの更新中に処理が止まった場合は、元の index と追加済み descriptor を照合して再開します。
+
+通常の OCI は workbench と AI イメージ間で多くのレイヤーを共有します。展開済みディスクはイメージごとに 1 本あるため、両イメージを追加する利用ではそれぞれのディスクの取得と保存が必要です。CI では両者を順に作り、対象ごとに一時領域を解放します。[共有レイヤーで配布した場合の測定](apple-cold-delivery.md)
+
+Linux の開発・CI 環境でファイルの意味を検証するには、`umoci`、`e2fsprogs`、GNU tar、`pigz`、Python 3 のある環境で次を実行します。UID/GID、setuid、hardlink、symlink、拡張属性、Linux capability、whiteout、ディスクの論理サイズと実割当を、2 層の OCI fixture から再展開して照合します。
+
+```sh
+sudo python3 tests/apple-rootfs-metadata-smoke.py
+```
