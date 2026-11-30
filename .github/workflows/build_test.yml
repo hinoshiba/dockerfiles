@@ -35,7 +35,7 @@ jobs:
         if: matrix.IMGNAME == 'workbench'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends e2fsprogs pigz umoci
+          sudo apt-get install -y --no-install-recommends e2fsprogs tabix umoci
           sudo python3 tests/apple-rootfs-metadata-smoke.py
       - name: Prepare the composite release plan
         if: matrix.IMGNAME == 'workbench'

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run on Linux as root (including CAP_SETFCAP) with Python 3, umoci, e2fsprogs, GNU tar and pigz.
+"""Run on Linux as root (including CAP_SETFCAP) with Python 3, umoci, e2fsprogs, GNU tar and HTSlib bgzip (tabix).
 
     sudo python3 tests/apple-rootfs-metadata-smoke.py
 
@@ -120,6 +120,10 @@ def main():
             status = (output / name).stat()
             assert (status.st_uid, status.st_gid, status.st_mode & 0o777) == (USER_ID, GROUP_ID, 0o600)
         archive = output / 'snapshot.tar.gz'
+        with archive.open('rb') as compressed:
+            header = compressed.read(18)
+            assert header[:4] == b'\x1f\x8b\x08\x04' and header[10:16] == b'\x06\x00BC\x02\x00'
+        subprocess.run(['bgzip', '-t', str(archive)], check=True)
         geometry = json.loads((output / 'geometry.json').read_text())
         assert 0 < geometry['allocated'] < 2 * 1024**3, geometry
         with tarfile.open(archive, 'r|gz') as sparse_tar:

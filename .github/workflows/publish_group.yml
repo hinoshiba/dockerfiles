@@ -65,6 +65,6 @@ jobs:
             docker buildx prune --builder "$RELEASE_BUILDER" --force
           fi
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends e2fsprogs pigz skopeo umoci
+          sudo apt-get install -y --no-install-recommends e2fsprogs tabix skopeo umoci
           printf '%s' "$BAKE_METADATA" > "$RUNNER_TEMP/image-metadata.json"
           python3 scripts/publish_apple_rootfs.py --plan "$RUNNER_TEMP/image-release.json" --metadata "$RUNNER_TEMP/image-metadata.json"
