@@ -11,14 +11,14 @@ function update_latest_tools() {
 		echo "ERROR: npm not found; cannot update codex" >&2
 		exit 1
 	}
-	# Anthropic's npm package installs the same native executable. Its
-	# per-user prefix is VM-local and independent of Codex's image prefix.
+	local codex_prefix=/run/dockerfiles-codex
+	install -d -m 700 -o "${LOCAL_WHOAMI}" "$codex_prefix"
+	guest_bins="$guest_bins:$codex_prefix/bin"
+	# Keep the cooled image copy and existing user commands untouched.
 	echo "Updating Claude and Codex..."
-	sudo -H -u "${LOCAL_WHOAMI}" npm install --global --prefix "$user_home/.local" \
-		--registry=https://registry.npmjs.org --include=optional --allow-scripts=@anthropic-ai/claude-code \
-		--no-audit --no-fund @anthropic-ai/claude-code@latest &
+	sudo -H -u "${LOCAL_WHOAMI}" /usr/local/libexec/install-latest-ai claude "$user_home/.local" &
 	local claude_install=$! status=0
-	npm install -g @openai/codex@latest || status=$?
+	sudo -H -u "${LOCAL_WHOAMI}" /usr/local/libexec/install-latest-ai codex "$codex_prefix" || status=$?
 	wait "$claude_install" || status=$?
 	[[ $status == 0 ]] || return "$status"
 	hash -r
@@ -34,7 +34,7 @@ function setup_startup_tools() {
 			sudo -H -u "${LOCAL_WHOAMI}" python3 /usr/local/bin/setup_cached_claude.py "${AI_TOOLS}"
 			tool_env=(DISABLE_AUTOUPDATER=1)
 			;;
-		on-demand)
+		on-demand|on-demand-latest)
 			# This per-VM directory contains only the guest's two command links.
 			# Each link switches to the real executable after first use.
 			local stage=/run/dockerfiles-ai tool
@@ -43,11 +43,16 @@ function setup_startup_tools() {
 				sudo -u "${LOCAL_WHOAMI}" ln -sfT /usr/local/libexec/ai-on-demand "$stage/$tool"
 			done
 			guest_bins="$stage:$guest_bins"
-			tool_env=(DISABLE_AUTOUPDATER=1 "SKILLS_BOOTSTRAP=${SKILLS_BOOTSTRAP:-}"
+			tool_env=("AI_TOOLS=$AI_TOOLS" "SKILLS_BOOTSTRAP=${SKILLS_BOOTSTRAP:-}"
 				"SKILLS_REFRESH=${SKILLS_REFRESH:-}" "ECC_BOOTSTRAP=${ECC_BOOTSTRAP:-}")
+			if [[ $AI_TOOLS == on-demand ]]; then
+				tool_env+=(DISABLE_AUTOUPDATER=1)
+			else
+				sudo -u "${LOCAL_WHOAMI}" rm -f -- "$stage/codex.installed" "$stage/claude.installed"
+			fi
 			skills_scope=local
 			;;
-		*) echo 'AI_TOOLS must be latest, cached, refresh, or on-demand.' >&2; exit 1 ;;
+		*) echo 'AI_TOOLS must be latest, cached, refresh, on-demand, or on-demand-latest.' >&2; exit 1 ;;
 	esac
 	guest_path="$guest_bins:$PATH"
 	printf -v path_export 'export PATH=%q:"$PATH"' "$guest_bins"
