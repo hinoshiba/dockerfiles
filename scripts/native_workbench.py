@@ -281,4 +281,8 @@ class Session:
                     await remove.wait()
                 # A full pipe can otherwise keep asyncio's process transport open.
                 await asyncio.gather(process.stdout.read(), process.stderr.read(), process.wait())
+            if process.stdin:
+                process.stdin.close()
+                with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+                    await process.stdin.wait_closed()
             await asyncio.gather(incoming, streams, return_exceptions=True)
