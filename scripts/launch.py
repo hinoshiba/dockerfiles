@@ -11,6 +11,7 @@ import pwd
 import re
 import shlex
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -456,24 +457,29 @@ class Launcher:
             self.runtime.require_disabled_integrations(self.o.name, ssh_agent=ssh_disabled, docker_socket=docker_disabled,
                                                        ssh_files=self.o.ssh_files_disabled)
 
-    def start(self, testing=False):
+    def start(self, testing=False, native_socket=None):
         if not testing and not self.o.ai:
             state = self.runtime.container_state(self.o.name)
             if state:
+                if native_socket:
+                    raise RuntimeError('This name already exists; attach to it or choose a fresh cname for the native session')
                 self.check_reuse()
                 if state != 'running':
                     self.runtime.start(self.o.name)
                 return
         if not testing:
-            self.build() if self.o.localimg else self.pull()
+            if self.o.localimg:
+                self.build()
+            elif not native_socket or not self.runtime.image_exists(self.o.image):
+                self.pull()
         args = []
         self.mount_sources.clear()
         if not testing and (not self.o.ai or self.o.cname):
             args += ['--name', self.o.name]
         args += self.terminal_options(not testing)
-        if testing or not self.o.autorm or self.o.ai:
+        if native_socket or testing or not self.o.autorm or self.o.ai:
             args.append('--rm')
-        if not testing and not self.o.daemon and not self.o.ai:
+        if not native_socket and not testing and not self.o.daemon and not self.o.ai:
             args.append('--detach')
             # A detached shell needs its own terminal even when Make is run
             # from a pipe/CI. Without it Apple's stdin closes and PID 1 exits,
@@ -490,6 +496,9 @@ class Launcher:
         with tempfile.TemporaryDirectory(prefix='dockerfiles-ai-', dir=temporary_parent) as temporary:
             if self.o.target == 'workbench':
                 self.workbench_options(args)
+                if native_socket:
+                    self.mount(args, native_socket, '/run/dockerfiles-native.sock')
+                    args.extend(['--label', 'io.github.hinoshiba.native-session=' + native_socket.parent.name])
             elif self.o.ai:
                 self.ai_options(args)
             elif not self.o.root:
@@ -519,6 +528,48 @@ class Launcher:
                 command = self.command()
             self.runtime.run(args, self.o.image, command)
 
+    def native_workbench(self, native_only):
+        import sysconfig
+        from native_workbench import Session as NativeSession
+
+        if self.runtime.engine != 'apple' or self.o.target != 'workbench':
+            raise ValueError('native_images requires target=workbench and engine=apple')
+        if self.o.daemon or self.o.autorm:
+            raise ValueError('Native workbenches run in the foreground with automatic removal')
+        session = NativeSession(self.runtime.binary, os.environ.get('DF_NATIVE_IMAGES', '').split(),
+                                os.environ.get('DF_NATIVE_PROJECT'), writable=os.environ.get('DF_NATIVE_WRITABLE') == 'y')
+        if native_only and not self.o.docker_socket:
+            self.o.docker_socket = 'n'
+
+        def terminate(signum, frame):
+            raise SystemExit(128 + signum)
+
+        previous = signal.signal(signal.SIGTERM, terminate)
+        # All repository modules are loaded. Late stdlib imports while the guest
+        # is running must only consult the host's Python installation.
+        original_binary = self.runtime.binary
+        self.runtime.binary = session.binary
+        original_paths = sys.path[:]
+        stdlib = Path(sysconfig.get_path('stdlib'))
+        sys.path[:] = [str(stdlib), str(stdlib / 'lib-dynload')]
+        try:
+            with session.open() as socket:
+                try:
+                    self.start(native_socket=socket)
+                except (SystemExit, KeyboardInterrupt):
+                    record = self.runtime.call(['inspect', self.o.name], capture=True, check=False, timeout=10)
+                    if record.returncode == 0:
+                        labels = json.loads(record.stdout)[0]['configuration'].get('labels') or {}
+                        if labels.get('io.github.hinoshiba.native-session') == socket.parent.name:
+                            removed = self.runtime.call(['delete', '--force', self.o.name], capture=True, check=False)
+                            if removed.returncode and self.runtime.container_state(self.o.name):
+                                raise RuntimeError(f'Could not remove interrupted workbench {self.o.name}')
+                    raise
+        finally:
+            self.runtime.binary = original_binary
+            sys.path[:] = original_paths
+            signal.signal(signal.SIGTERM, previous)
+
     def attach(self):
         if self.runtime.container_state(self.o.name) == 'running':
             self.check_reuse()
@@ -536,7 +587,11 @@ class Launcher:
         if action not in ('allclean', 'allrm', 'allrmi', 'allrmo', 'check_health'):
             self.check_target()
         self.runtime.ensure()
-        if action == 'all':
+        if action == 'native-workbench' or (action == 'all' and os.environ.get('DF_NATIVE_IMAGES')):
+            self.native_workbench(native_only=action == 'native-workbench')
+        elif os.environ.get('DF_NATIVE_IMAGES') and action in ('start', 'test'):
+            raise ValueError('Use make native-workbench for a foreground native session')
+        elif action == 'all':
             self.start()
             if not self.o.daemon and not self.o.ai:
                 self.attach()

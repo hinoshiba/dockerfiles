@@ -1,0 +1,288 @@
+"""Mac-side capability for bounded, foreground children in one Apple workbench."""
+import asyncio
+import contextlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import socket
+import struct
+import subprocess
+import tempfile
+import threading
+from typing import NamedTuple
+import uuid
+
+HEADER = struct.Struct('!cI')
+CHUNK = 32768
+MAX_IO = 16 * 1024 * 1024
+RUN_SECONDS = 120
+
+
+class Project(NamedTuple):
+    requested: Path
+    source: Path
+
+
+def native_command(argv, images, project, writable=False):
+    """Rebuild trusted Apple options. Guest argv after the image stays inside its VM."""
+    if not isinstance(argv, list) or not argv or argv[0] != 'run':
+        return None
+    if not all(isinstance(word, str) and '\x00' not in word for word in argv):
+        return None
+    options = []
+    flags = set()
+    index = 1
+    while index < len(argv) and argv[index].startswith('-'):
+        option, equal, value = argv[index].partition('=')
+        index += 1
+        if option in ('--rm', '--read-only', '-i', '--interactive') and not equal:
+            flags.add('--interactive' if option == '-i' else option)
+            continue
+        if option not in ('--network', '-v', '--volume', '-w', '--workdir', '-e', '--env', '--tmpfs'):
+            return None
+        if not equal:
+            if index >= len(argv):
+                return None
+            value = argv[index]
+            index += 1
+        if option == '--network' and value == 'none':
+            flags.add('--network=none')
+        elif option in ('-v', '--volume') and project and value == f'{project.requested}:/workspace:ro':
+            options.extend(['--volume', f'{project.source}:/workspace:ro'])
+        elif option in ('-w', '--workdir') and value.startswith('/'):
+            options.extend(['--workdir', value])
+        elif option in ('-e', '--env') and re.match(r'^[a-zA-Z_][a-zA-Z_0-9]*=', value):
+            options.extend(['--env', value])
+        elif option == '--tmpfs' and value == '/tmp':
+            options.extend(['--tmpfs', '/tmp'])
+        else:
+            return None
+    if index >= len(argv) or not {'--rm', '--network=none'} <= flags:
+        return None
+    if '--read-only' in flags:
+        options.append('--read-only')
+    elif not writable:
+        return None
+    image = images.get(argv[index])
+    if not image:
+        return None
+    interactive = '--interactive' in flags
+    if interactive:
+        options.append('--interactive')
+    return interactive, [*options, '--', image, *argv[index + 1:]]
+
+
+def send(writer, kind, data=b''):
+    writer.write(HEADER.pack(kind, len(data)) + data)
+
+
+async def receive(reader):
+    kind, size = HEADER.unpack(await reader.readexactly(HEADER.size))
+    if size > CHUNK:
+        raise ValueError('Frame exceeds 32 KiB')
+    return kind, await reader.readexactly(size)
+
+
+class Session:
+    def __init__(self, binary, images, project=None, *, writable=False):
+        executable = shutil.which(binary)
+        if not executable:
+            raise RuntimeError('Apple container CLI is missing')
+        self.binary = str(Path(executable).resolve(strict=True))
+        self.writable = writable
+        self.sources = list(dict.fromkeys(images))
+        if not self.sources or len(self.sources) > 16:
+            raise ValueError('native_images must specify 1 to 16 local Apple image references')
+        self.project_path = Path(project).resolve(strict=True) if project else None
+        self.project = None
+        if self.project_path and (not self.project_path.is_dir() or ':' in str(self.project_path)):
+            raise ValueError('native_project must be a directory without a colon in its path')
+        self.images = {}
+        self.busy = False
+        self.clients = set()
+
+    def cli(self, *args, **kwargs):
+        return subprocess.run([self.binary, *args], timeout=20, capture_output=True, check=True, **kwargs)
+
+    @contextlib.contextmanager
+    def open(self):
+        with contextlib.ExitStack() as cleanup:
+            if self.project_path:
+                # The guest may rename the project through a separate writable
+                # workbench mount. A held fd and macOS's inode path keep the grant
+                # attached to the original directory for the entire session.
+                fd = os.open(self.project_path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+                cleanup.callback(os.close, fd)
+                info = os.fstat(fd)
+                pinned = Path('/.vol') / str(info.st_dev) / str(info.st_ino)
+                try:
+                    valid = os.path.samestat(info, pinned.stat())
+                except OSError:
+                    valid = False
+                if not valid:
+                    raise ValueError('native_project requires a macOS volume with a stable /.vol directory reference')
+                self.project = Project(self.project_path, pinned)
+            # macOS sockaddr_un is limited to 104 bytes, including the terminator.
+            directory = cleanup.enter_context(tempfile.TemporaryDirectory(prefix='df-native-', dir='/tmp'))
+            self.session_id = Path(directory).name
+            for index, source in enumerate(self.sources):
+                if source.startswith('-') or not source:
+                    raise ValueError('Invalid native image reference')
+                try:
+                    image = json.loads(self.cli('image', 'inspect', source).stdout)[0]
+                except subprocess.CalledProcessError as error:
+                    raise ValueError(f'native image is not installed: {source}') from error
+                digest = image['configuration']['descriptor']['digest']
+                if not re.fullmatch('sha256:[a-f0-9]{64}', digest) or not any(
+                        item['platform']['os'] == 'linux' and item['platform']['architecture'] == 'arm64'
+                        for item in image['variants']):
+                    raise ValueError(f'native image requires a local linux/arm64 variant: {source}')
+                # mkdtemp can include adjacent separators that OCI names reject.
+                pinned = f'localhost/df-native-{self.session_id.encode().hex()}-{index}@{digest}'
+                self.cli('image', 'tag', source, pinned)
+                cleanup.callback(self.cli, 'image', 'delete', pinned)
+                installed = json.loads(self.cli('image', 'inspect', pinned).stdout)[0]
+                if installed['configuration']['descriptor']['digest'] != digest:
+                    raise ValueError(f'native image reference changed while pinning: {source}')
+                self.images[source] = pinned
+
+            path = Path(directory) / 'bridge.sock'
+            listener = cleanup.enter_context(socket.socket(socket.AF_UNIX))
+            listener.bind(str(path))
+            os.chmod(path, 0o600)
+            listener.listen(4)
+            loop = asyncio.new_event_loop()
+            stop = loop.create_future()
+            thread = threading.Thread(target=loop.run_until_complete, args=(self.serve(listener, stop),))
+            thread.start()
+            try:
+                yield path
+            finally:
+                loop.call_soon_threadsafe(stop.set_result, None)
+                thread.join()
+                loop.close()
+
+    async def serve(self, listener, stop):
+        async with await asyncio.start_unix_server(self.handle, sock=listener) as server:
+            await stop
+            server.close()
+            await server.wait_closed()
+            tasks = list(self.clients)
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def handle(self, reader, writer):
+        task = asyncio.current_task()
+        self.clients.add(task)
+        owns_slot = False
+        try:
+            if len(self.clients) > 4:
+                return
+            kind, data = await asyncio.wait_for(receive(reader), 3)
+            if kind != b'Q':
+                return
+            parsed = native_command(json.loads(data), self.images, self.project, self.writable)
+            if not parsed:
+                send(writer, b'F')
+                return
+            if self.busy:
+                send(writer, b'B', b'Native session is busy')
+                return
+            self.busy = owns_slot = True
+            interactive, command = parsed
+            send(writer, b'A', b'i' if interactive else b'')
+            await writer.drain()
+            try:
+                result = await asyncio.wait_for(self.execute(reader, writer, interactive, command), RUN_SECONDS)
+            except (OSError, ValueError, asyncio.TimeoutError) as error:
+                send(writer, b'R', f'docker: native child stopped ({type(error).__name__}: {error})\n'.encode())
+                result = 125
+            send(writer, b'X', bytes([result]))
+            await writer.drain()
+        except (OSError, ValueError, RecursionError, asyncio.IncompleteReadError, asyncio.TimeoutError):
+            pass
+        finally:
+            if owns_slot:
+                self.busy = False
+            self.clients.discard(task)
+            writer.close()
+
+    async def execute(self, reader, writer, interactive, command):
+        name = 'df-native-' + uuid.uuid4().hex
+        process = await asyncio.create_subprocess_exec(
+            self.binary, 'run', '--progress', 'none', '--rm', '--network', 'none',
+            '--label', f'io.github.hinoshiba.native-session={self.session_id}',
+            '--platform', 'linux/arm64', '--cpus', '1', '--memory', '256M', '--name', name, *command,
+            stdin=asyncio.subprocess.PIPE if interactive else subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        output_bytes = 0
+
+        async def output(pipe, kind):
+            nonlocal output_bytes
+            while data := await pipe.read(CHUNK):
+                output_bytes += len(data)
+                if output_bytes > MAX_IO:
+                    raise ValueError('output exceeds 16 MiB')
+                send(writer, kind, data)
+                await writer.drain()
+
+        async def input_stream():
+            received = 0
+            ended = not interactive
+            while True:
+                kind, data = await receive(reader)
+                if not ended and kind == b'E' and not data:
+                    ended = True
+                    process.stdin.close()
+                elif not ended and kind == b'L' and not data:
+                    raise ValueError('stdin exceeds 16 MiB')
+                elif not ended and kind == b'I':
+                    received += len(data)
+                    if received > MAX_IO:
+                        raise ValueError('stdin exceeds 16 MiB')
+                    try:
+                        process.stdin.write(data)
+                        await process.stdin.drain()
+                    except (BrokenPipeError, ConnectionResetError):
+                        pass
+                else:
+                    raise ValueError('invalid stdin frame')
+
+        outputs = [asyncio.create_task(output(process.stdout, b'O')), asyncio.create_task(output(process.stderr, b'R'))]
+        wait = asyncio.create_task(process.wait())
+        streams = asyncio.gather(*outputs, wait)
+        incoming = asyncio.create_task(input_stream())
+        finished = False
+        try:
+            done, _ = await asyncio.wait([streams, incoming], return_when=asyncio.FIRST_COMPLETED)
+            if incoming in done:
+                await incoming
+            await streams
+            finished = True
+            return process.returncode if process.returncode >= 0 else 128 - process.returncode
+        finally:
+            for task in (incoming, *outputs):
+                task.cancel()
+            await asyncio.gather(incoming, *outputs, return_exceptions=True)
+            if not finished:
+                if process.returncode is None:
+                    with contextlib.suppress(ProcessLookupError):
+                        process.kill()
+                # The VM can outlive the CLI after a broken client or time limit.
+                remove = await asyncio.create_subprocess_exec(
+                    self.binary, 'delete', '--force', name, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                try:
+                    await asyncio.wait_for(remove.wait(), 10)
+                except asyncio.TimeoutError:
+                    remove.kill()
+                    await remove.wait()
+                # A full pipe can otherwise keep asyncio's process transport open.
+                await asyncio.gather(process.stdout.read(), process.stderr.read(), process.wait())
+            if process.stdin:
+                process.stdin.close()
+                with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+                    await process.stdin.wait_closed()
+            await asyncio.gather(incoming, streams, return_exceptions=True)

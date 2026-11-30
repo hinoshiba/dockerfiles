@@ -94,9 +94,34 @@ Docker Desktop 経由の転送は Desktop 側の Agent 設定を使用します�
 終了時に削除します。これにより Apple workbench 内から Docker を起動する場合も、
 Docker daemon が同じ絶対パスのマスクを参照できます。
 
-`docker_socket=n` を明示した場合だけ、コンテナ内の Docker 連携を無効にできます。
+通常の workbench では `docker_socket=n` を指定すると Docker ソケットの共有を省けます。
 指定がない場合は必要な Docker daemon/socket が利用できなければ、原因を表示して
 起動を止めます。
+
+## workbench 内のオフラインコマンドを Apple container で実行する
+
+Apple silicon の Mac で、Docker Desktop を起動せず、許可したイメージの単発コマンドを実行できます。Mac でイメージを準備し、名前付きの workbench をフォアグラウンドで開きます。
+
+```sh
+container image pull alpine:3.22
+make native-workbench cname=offline native_images=alpine:3.22 native_project="$PWD"
+```
+
+workbench 内では、通常の `docker` コマンドで実行します。`/absolute/project` には Mac 側で指定したディレクトリの正規化済み絶対パスを入れます。
+
+```sh
+docker run --rm --network none --read-only alpine:3.22 uname -m
+printf 'hello\n' | docker run -i --rm --network none --read-only alpine:3.22 wc -c
+docker run --rm --network none --read-only -v '/absolute/project:/workspace:ro' -w /workspace alpine:3.22 ls
+```
+
+- `make target=workbench native_images=alpine:3.22` では従来どおり Docker ソケットも利用します。専用の `make native-workbench` はソケット共有を既定で省きます。この専用ターゲットでも `docker_socket=/absolute/path/to/docker.sock` で Docker の併用が可能です。
+- 同じセッションに別の Mac 端末から `make attach target=workbench cname=offline` で参加できます。最初のシェルを終了するか、`make stop target=workbench cname=offline` を実行すると、VM、セッション用ソケット、固定 digest の一時参照を片付けます。既存の同名コンテナがある場合は別の名前を指定します。
+- Apple で扱うのは `run --rm --network none --read-only IMAGE [引数...]` です。`-i`（パイプ・ファイル入力）、`-e KEY=value`、`-w /dir`、`--tmpfs /tmp`、指定済みプロジェクトの `-v "<dir>:/workspace:ro"` に対応します。書き込み用の一時ルートが必要なら、Mac の起動時に `native_writable=y` を指定すると `--read-only` を省略できます。書き込み分は VM の終了まで Mac のディスクを使用します。
+- 名前付き・バックグラウンドの子、TTY、任意のマウント、通常のネットワーク、Compose、ビルド、devcontainers、未登録イメージ、Docker コンテキストやグローバルオプションを使う処理は、その引数のまま Docker CLI に渡します。デーモンが必要な処理には Docker ソケットまたは明示した Docker の接続先が必要です。Apple が受理した処理は一度だけ実行し、終了コードと出力を呼び出し元に返します。
+- Mac の仲介処理はこの workbench の専用 Unix ソケットで受け付けます。子 VM は Linux arm64、CPU 1 個、256 MiB、同時 1 個、1 回 120 秒まで。標準入力、および標準出力と標準エラーの合計はそれぞれ 16 MiB までです。上限に達した処理はエラーを返します。子への Agent、Docker ソケット、ホスト環境の自動転送はありません。プロジェクトの読み取り許可は開いたディレクトリの inode に固定し、Mac 側でそのパスが置き換わっても元のディレクトリを指します。対応する inode パスを提供しないボリュームは起動時にエラーになります。
+
+Mac 上の再現試験は `python3 tests/native-workbench-smoke.py --image <creator>/workbench:<tag>` で実行できます。作成した workbench に変更版のラッパーを含め、事前に Apple ストアに `alpine:3.22` を用意してください。Docker 側にも同じイメージを用意して `--docker-socket <path>` を追加すると、同一ゲストから各エンジンの実行時間を計測します。Apple container 1.0.0 のこの Mac では `true` を 5 回起動した中央値が Apple 1.040 秒、Docker Desktop 0.226 秒でした。このモードで削減できるのは、対象コマンドだけを実行するときに常駐させる Docker デーモンです。[Apple の実行アーキテクチャ](https://github.com/apple/container/blob/1.0.0/docs/technical-overview.md)
 
 ## ネットワークと端末の差異
 

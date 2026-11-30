@@ -27,6 +27,7 @@ class DockerCredentialsTest(unittest.TestCase):
             executable = commands / name
             executable.write_text('#!/bin/sh\n' + script + '\n')
             executable.chmod(0o755)
+        self.env['DOCKERFILES_REAL_DOCKER'] = str(commands / 'docker')
         self.credentials = self.home / '.docker.credential.gpg'
         self.config = self.home / '.docker/config.json'
 

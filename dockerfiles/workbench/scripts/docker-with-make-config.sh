@@ -6,7 +6,7 @@ config_dir="${HOME}/.docker"
 config="${config_dir}/config.json"
 
 if [ -e "$config" ] || [ ! -f "$credentials" ] || [ "${DOCKER_CONFIG:-$config_dir}" != "$config_dir" ]; then
-    exec docker "$@"
+    exec "${DOCKERFILES_REAL_DOCKER:-/usr/bin/docker}" "$@"
 fi
 
 # A failed decryption or a competing shell must never expose partial registry credentials.
@@ -23,4 +23,4 @@ fi
     printf '{"auths":{"https://index.docker.io/v1/":{"auth":"%s"}}}\n' "$encoded" > "$pending"
     ln "$pending" "$config" 2>/dev/null || [ -f "$config" ]
 )
-exec docker "$@"
+exec "${DOCKERFILES_REAL_DOCKER:-/usr/bin/docker}" "$@"

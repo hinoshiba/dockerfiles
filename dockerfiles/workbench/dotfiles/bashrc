@@ -133,7 +133,7 @@ alias rust="/usr/local/bin/work-git rust"
 alias node-container="/usr/local/bin/work-git node"
 alias cve-maker="/usr/local/bin/work-cve-maker"
 alias research="/usr/local/bin/work research"
-alias docker="/usr/local/bin/docker-with-make-config.sh"
+alias docker='DOCKERFILES_MAKE_DOCKER_CONFIG=1 /usr/local/bin/docker'
 codex() {
     local work_dir
     work_dir="$(pwd -P)"
