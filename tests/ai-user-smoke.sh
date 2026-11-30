@@ -3,7 +3,7 @@
 set -euo pipefail
 
 export LOCAL_WHOAMI=ai_fixture LOCAL_UID=1777 LOCAL_GID=1777 DOCKERFILES_ENGINE=apple
-export DOCKER_SOCKET_DISABLED=1 WORK_DIR='/tmp/AI work'
+export DOCKER_SOCKET_DISABLED=1 AI_TOOLS=on-demand WORK_DIR='/tmp/AI work'
 if [ -z "${SSH_AGENT_ALIAS:-}" ]; then export DOCKERFILES_SSH_AGENT_DISABLED=1; fi
 user_home="/home/${LOCAL_WHOAMI}"
 mkdir -p "$WORK_DIR"
@@ -12,11 +12,7 @@ mountpoint -q "$user_home/.codex"
 mountpoint -q "$user_home/.codex-cstm"
 test -f "$user_home/.codex/sentinel"
 
-# Exercise the user setup independently of CLI downloads and plugin accounts.
-for command in npm curl; do
-    install -m 755 /bin/true "/usr/local/bin/$command.fixture"
-    mv -fT "/usr/local/bin/$command.fixture" "/usr/local/bin/$command"
-done
+# This test runs the real entrypoint, then only local compiler commands.
 printf '%s\n' 'touch "$HOME/.fixture-bootstrap"' > /usr/local/bin/setup_skills.sh
 
 owner=$(stat -c '%u:%g' "$user_home/.codex/sentinel")

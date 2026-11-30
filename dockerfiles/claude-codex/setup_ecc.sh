@@ -56,12 +56,22 @@ def prefetch_repository(destination):
     if any((CONFIG / name).exists() for name in ("settings.json", "plugins/installed_plugins.json",
                                                   "plugins/known_marketplaces.json", "dockerfiles-ecc")):
         return
+    if (Path.home() / ".netrc").exists() or any(
+        value and key.lower() in {"http_proxy", "https_proxy", "all_proxy"} for key, value in os.environ.items()
+    ):
+        return
+    # A speculative public fetch must respect transport restrictions and must
+    # not exercise a configured credential helper, proxy or authentication header.
+    policy = subprocess.run(["git", "config", "--name-only", "--get-regexp",
+                             r"^(http\.|https\.|protocol\.|credential\.|core\.gitproxy$)"],
+                            stdout=subprocess.DEVNULL, cwd=destination.parent)
+    if policy.returncode != 1:
+        return
     configured_url = subprocess.check_output(["git", "ls-remote", "--get-url", UPSTREAM], text=True).strip()
     if configured_url != UPSTREAM:
         return
-    public_env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
-                      GIT_CONFIG_COUNT="0", GIT_ALLOW_PROTOCOL="https", GIT_TERMINAL_PROMPT="0")
-    subprocess.run(["git", "clone", "--quiet", "--bare", "--single-branch", "--depth=1",
+    public_env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_ASKPASS="/bin/false")
+    subprocess.run(["git", "-c", "credential.helper=", "clone", "--quiet", "--bare", "--single-branch", "--depth=1",
                     "--branch", "v" + VERSION, "--template=", UPSTREAM, str(destination)],
                    cwd=destination.parent, env=public_env, stdin=subprocess.DEVNULL, timeout=15, check=True)
     verify_repository(destination)

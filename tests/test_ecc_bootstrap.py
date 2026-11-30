@@ -150,14 +150,18 @@ class EccBootstrapTests(unittest.TestCase):
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
     def test_prefetch_accepts_only_the_reviewed_public_release(self):
+        for key in list(self.env):
+            if key.lower() in {"http_proxy", "https_proxy", "all_proxy"}:
+                del self.env[key]
         git = self.bin / "git"
         git.write_text("""#!/bin/sh
 set -eu
 case "$1" in
+    config) exit "${TEST_POLICY_STATUS:-1}" ;;
     ls-remote) echo "${TEST_REMOTE:-https://github.com/affaan-m/ECC.git}" ;;
-    clone)
-        test "$GIT_ALLOW_PROTOCOL" = https && test "$GIT_CONFIG_GLOBAL" = /dev/null
-        test "$GIT_CONFIG_COUNT" = 0 && test "$GIT_TERMINAL_PROMPT" = 0
+    -c)
+        test "$2" = credential.helper= && test "$3" = clone
+        test "$GIT_ASKPASS" = /bin/false && test "$GIT_TERMINAL_PROMPT" = 0
         for destination do :; done
         mkdir "$destination"
         ;;
@@ -167,6 +171,10 @@ esac
 """)
         git.chmod(0o755)
         source = self.root / "fresh source"
+        self.assertEqual(self.run_script("--prefetch", source, HTTPS_PROXY="http://proxy.invalid").returncode, 0)
+        self.assertFalse(source.exists())
+        self.assertEqual(self.run_script("--prefetch", source, TEST_POLICY_STATUS="0").returncode, 0)
+        self.assertFalse(source.exists())
         self.assertEqual(self.run_script("--prefetch", source, TEST_REMOTE="ssh://example.invalid/mirror").returncode, 0)
         self.assertFalse(source.exists())
         different = self.run_script("--prefetch", source, TEST_REVISION="0" * 40)
