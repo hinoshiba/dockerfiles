@@ -61,7 +61,7 @@ class GuestReceiptTests(unittest.TestCase):
     def test_requires_confirmed_second_command_when_requested(self):
         # A failed plugin check after the real executable prints its version must
         # never yield a successful trial.
-        partial = 'codex-cli 1.0\nDF_GUEST_RX 13\nDF_FIRST_OK\nDF_CLAUDE_VERSION 2.0 (Claude Code)'
+        partial = 'DF_TOOL_VERSION codex codex-cli 1.0\nDF_GUEST_RX 13\nDF_FIRST_OK\nDF_TOOL_VERSION claude 2.0 (Claude Code)'
         args = [sys.executable, '-c', f'print({partial!r})']
         with self.assertRaisesRegex(RuntimeError, 'First guest command failed'):
             benchmark.first_command(args, None, None, True)
@@ -70,10 +70,10 @@ class GuestReceiptTests(unittest.TestCase):
         self.assertEqual(first['versions'], ['codex-cli 1.0'])
 
     def test_second_command_receipt_keeps_first_command_metrics(self):
-        output = ('codex-cli 1.0\nDF_GUEST_RX 13\nDF_FIRST_OK\n'
-                  'DF_CLAUDE_VERSION 2.0 (Claude Code)\nDF_BOTH_RX 170\nDF_BOTH_OK')
+        output = ('DF_TOOL_VERSION codex codex-cli 1.0\nDF_GUEST_RX 13\nDF_FIRST_OK\n'
+                  'DF_TOOL_VERSION claude 2.0 (Claude Code)\nDF_BOTH_RX 170\nDF_BOTH_OK')
         args = [sys.executable, '-c', f'print({output!r})']
         _, result = benchmark.first_command(args, None, None, True)
-        self.assertEqual(result['claudeVersion'], '2.0 (Claude Code)')
+        self.assertEqual(result['aiVersions']['claude'], '2.0 (Claude Code)')
         self.assertEqual(result['bothGuestReceivedBytes'], 170)
         self.assertGreaterEqual(result['bothCommandsSeconds'], result['commandSeconds'])

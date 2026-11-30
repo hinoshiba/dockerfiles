@@ -136,28 +136,35 @@ def release(directory, app_root, project):
     shutil.rmtree(directory)
 
 
-def guest_script(target, skills, verify_claude):
+def verify_ai(tool, skills):
+    lines = [f'version=$({tool} --version)', f'echo "DF_TOOL_VERSION {tool} $version"']
+    if skills != 'full':
+        return lines
+    if tool == 'codex':
+        return lines + ['test -O "$HOME/.codex/.cc-plugin-codex.bootstrap"', 'test -O "$HOME/.codex/config.toml"',
+                        'test -f "$HOME/.codex/skills/readable-code/SKILL.md"',
+                        'test -n "$(find "$HOME/.codex/plugins/cache" -path "*/.codex-plugin/plugin.json" -print -quit)"']
+    return lines + ['test -O "$HOME/.claude/plugins/installed_plugins.json"',
+                    'test -f "$HOME/.claude/skills/readable-code/SKILL.md"',
+                    "python3 - <<'VERIFY_CLAUDE'", 'import json', 'from pathlib import Path', 'home = Path.home()',
+                    'plugins = json.loads((home / ".claude/plugins/installed_plugins.json").read_text())["plugins"]',
+                    'for name in ("codex@openai-codex", "security-guidance@claude-plugins-official", "ecc@dockerfiles-ecc"):',
+                    '    assert any(p["scope"] == "user" and Path(p["installPath"]).is_dir() for p in plugins[name])',
+                    'assert (home / ".claude/dockerfiles-ecc/bootstrapped").is_file()', 'VERIFY_CLAUDE']
+
+
+def guest_script(target, skills, verify_both):
     lines = ['set -eu', 'test "$(id -u)" != 0', 'test "$(uname -m)" = aarch64']
     if target == 'workbench':
         lines += ['cargo --version', 'rustfmt --version', 'test -w "$HOME/.vim"']
     else:
-        lines.append('codex --version')
-        if skills == 'full':
-            lines += ['test -O "$HOME/.codex/.cc-plugin-codex.bootstrap"', 'test -O "$HOME/.codex/config.toml"',
-                      'test -f "$HOME/.codex/skills/readable-code/SKILL.md"',
-                      'test -n "$(find "$HOME/.codex/plugins/cache" -path "*/.codex-plugin/plugin.json" -print -quit)"']
+        lines += verify_ai(target, skills)
     network = ['rx=0', 'for dev in /sys/class/net/*; do',
                '    [[ "${dev##*/}" == lo ]] || rx=$((rx + $(cat "$dev/statistics/rx_bytes")))', 'done']
     lines += [*network, 'echo "DF_GUEST_RX $rx"', 'echo DF_FIRST_OK']
-    if target == 'codex' and verify_claude:
-        lines += ['version=$(claude --version)', 'echo "DF_CLAUDE_VERSION $version"']
-        if skills == 'full':
-            lines += ["python3 - <<'VERIFY_CLAUDE'", 'import json', 'from pathlib import Path',
-                      'home = Path.home()', 'plugins = json.loads((home / ".claude/plugins/installed_plugins.json").read_text())["plugins"]',
-                      'for name in ("codex@openai-codex", "security-guidance@claude-plugins-official", "ecc@dockerfiles-ecc"):',
-                      '    assert any(p["scope"] == "user" and Path(p["installPath"]).is_dir() for p in plugins[name])',
-                      'assert (home / ".claude/dockerfiles-ecc/bootstrapped").is_file()', 'VERIFY_CLAUDE']
-        lines += [*network, 'echo "DF_BOTH_RX $rx"', 'echo DF_BOTH_OK']
+    if target != 'workbench' and verify_both:
+        second_tool = 'codex' if target == 'claude' else 'claude'
+        lines += [*verify_ai(second_tool, skills), *network, 'echo "DF_BOTH_RX $rx"', 'echo DF_BOTH_OK']
     return '\n'.join(lines) + '\n'
 
 
@@ -166,7 +173,7 @@ def command(target, namespace, mode, project):
             'target=' + target, 'creater=' + namespace, 'tag=verified', 'work_dir=' + str(project)]
     if target == 'workbench':
         return [*base, 'cmd=bash ./first-command.sh']
-    return [*base, 'ai_build=n', 'AI_TOOLS=' + mode, 'CODEX_CMD=bash ./first-command.sh']
+    return [*base, 'ai_build=n', 'AI_TOOLS=' + mode, target.upper() + '_CMD=bash ./first-command.sh']
 
 
 def first_command(argv, env, checkout, verify_second):
@@ -183,14 +190,18 @@ def first_command(argv, env, checkout, verify_second):
         marker = None
         guest_rx = None
         second = {}
+        ai_versions = {}
         versions = []
         tail = collections.deque(maxlen=12)
         try:
             for line in proc.stdout:
                 line = line.rstrip()
                 tail.append(line)
-                if line.startswith('DF_CLAUDE_VERSION '):
-                    second['claudeVersion'] = line.removeprefix('DF_CLAUDE_VERSION ')
+                if line.startswith('DF_TOOL_VERSION '):
+                    _, tool, version = line.split(maxsplit=2)
+                    ai_versions[tool] = version
+                    if marker is None:
+                        versions.append(version)
                 if line.startswith('DF_BOTH_RX '):
                     second['bothGuestReceivedBytes'] = int(line.split()[1])
                 if line == 'DF_BOTH_OK':
@@ -199,9 +210,9 @@ def first_command(argv, env, checkout, verify_second):
                     guest_rx = int(line.split()[1])
                 if line == 'DF_FIRST_OK':
                     marker = time.monotonic()
-                if line.startswith(('cargo ', 'rustfmt ', 'codex-cli ')):
+                if line.startswith(('cargo ', 'rustfmt ')):
                     versions.append(line)
-            complete_second = not verify_second or len(second) == 3
+            complete_second = not verify_second or (len(second) == 2 and set(ai_versions) == {'codex', 'claude'})
             if proc.wait() or marker is None or guest_rx is None or not complete_second:
                 raise RuntimeError('First guest command failed:\n' + '\n'.join(tail))
         finally:
@@ -210,7 +221,7 @@ def first_command(argv, env, checkout, verify_second):
             if proc.poll() is None:
                 stop()
     return marker, dict(guestReceivedBytes=guest_rx, commandSeconds=round(marker - start, 6),
-                        vmExitSeconds=round(time.monotonic() - start, 6), versions=versions, **second)
+                        vmExitSeconds=round(time.monotonic() - start, 6), versions=versions, aiVersions=ai_versions, **second)
 
 
 def trial(case, images, kernel, server, kernel_desc, opts):
@@ -231,7 +242,7 @@ def trial(case, images, kernel, server, kernel_desc, opts):
         image_ref = remote(server, images[ref])
         env = dict(PATH=os.environ['PATH'], HOME=str(home), XDG_CONFIG_HOME=str(config.parent),
                    CONTAINER_APP_ROOT=str(app), SKILLS_BOOTSTRAP='1' if opts.skills == 'full' else '0')
-        (project / 'first-command.sh').write_text(guest_script(target, opts.skills, opts.verify_claude))
+        (project / 'first-command.sh').write_text(guest_script(target, opts.skills, opts.verify_both))
         argv = command(target, image_ref.rsplit('/', 1)[0], mode, project)
         oci.require_space(directory, opts.min_free_gib * 2**30)
         if any(app.iterdir()) or any(home.iterdir()):
@@ -256,7 +267,7 @@ def trial(case, images, kernel, server, kernel_desc, opts):
         kernel_finished = time.monotonic()
         run(['container', 'image', 'pull', '--platform', 'linux/arm64', '--scheme', 'http', '--progress', 'none', image_ref], env)
         image_finished = time.monotonic()
-        first_verified, tool = first_command(argv, env, opts.checkout, opts.verify_claude and target == 'codex')
+        first_verified, tool = first_command(argv, env, opts.checkout, opts.verify_both and target != 'workbench')
         ended = time.monotonic()
         receipts = server.snapshot()[offset:]
         received = {digest for method, digest, _, _, _ in receipts if method == 'GET'}
@@ -278,7 +289,7 @@ def trial(case, images, kernel, server, kernel_desc, opts):
         layout = snapshot.stat()
         return dict(condition=name, startedAtUTC=sampled_at, emptyHome=True, emptyApplicationRoot=True,
                     vmImageSnapshotAllocatedBytes=layout.st_blocks * 512, vmImageSnapshotLogicalBytes=layout.st_size,
-                    target=target, aiMode=mode if target == 'codex' else None, image=ref,
+                    target=target, aiMode=mode if target != 'workbench' else None, image=ref,
                     imageManifest=images[ref]['manifest']['digest'],
                     startAndInitSeconds=round(init_finished - started, 6),
                     kernelSeconds=round(kernel_finished - init_finished, 6),
@@ -324,16 +335,16 @@ def main():
     p.add_argument('--mode', choices=modes, default='on-demand')
     p.add_argument('--case-mode', action='append', nargs=2, default=[], metavar=('LABEL', 'MODE'),
                    help='override the AI mode for one condition, recorded per sample')
-    p.add_argument('--verify-claude', action='store_true',
-                   help='after first Codex timing, run real Claude and verify its full plugins in the same VM')
+    p.add_argument('--verify-both', '--verify-claude', action='store_true',
+                   help='after first AI timing, run the other real CLI and verify its full plugins in the same VM')
     p.add_argument('--skills', choices=('full', 'minimal'), default='full')
     p.add_argument('--output', type=Path, required=True)
     opts = p.parse_args()
     if platform.system() != 'Darwin' or platform.machine() != 'arm64':
         p.error('this benchmark requires a native Apple silicon login')
     if (opts.samples <= 0 or opts.min_free_gib <= 0 or bool(opts.inventory) != bool(opts.inventory_blobs)
-            or any(c[1] not in ('workbench', 'codex') for c in opts.case)):
-        p.error('expected positive limits, workbench/codex targets and both inventory options together')
+            or any(c[1] not in ('workbench', 'codex', 'claude') for c in opts.case)):
+        p.error('expected positive limits, workbench/codex/claude targets and both inventory options together')
     opts.case_modes = dict(opts.case_mode)
     labels = {case[0] for case in opts.case}
     if (len(opts.case_modes) != len(opts.case_mode) or set(opts.case_modes) - labels
@@ -358,7 +369,7 @@ def main():
                       ramBytes=int(run(['/usr/sbin/sysctl', '-n', 'hw.memsize'])),
                       appleCLI=run(['container', '--version']).strip(),
                       checkout=run(['git', 'rev-parse', 'HEAD'], checkout=opts.checkout).strip(), mode=opts.mode,
-                      verifyClaude=opts.verify_claude, vminit=opts.vminit, kernelFilename=kernel.name,
+                      verifyBoth=opts.verify_both, vminit=opts.vminit, kernelFilename=kernel.name,
                       skills=opts.skills, kernel=kernel_desc, images=images, trials=[])
         for i in range(opts.samples):
             for case in (opts.case if i % 2 == 0 else reversed(opts.case)):

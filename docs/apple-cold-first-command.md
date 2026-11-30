@@ -15,10 +15,10 @@ python3 tests/benchmark-cold-first-command.py \
 python3 tests/benchmark-cold-first-command.py \
   --case before codex localhost/before/claude-codex:baseline \
   --case after codex localhost/after/claude-codex:candidate \
-  --mode latest --skills full --verify-claude --samples 3 --output codex-cold.json
+  --mode latest --skills full --verify-both --samples 3 --output codex-cold.json
 ```
 
-`--source-store` は読み取り元の Apple ストア、`--scratch` は sparse file を扱える APFS 上の一時ディレクトリです。`--inventory` と `--inventory-blobs` には、再エンコード等で作成した参照・descriptor の JSON 対応表と、その `blobs/sha256` ディレクトリを指定できます。通常の読取元ストアに候補を登録する必要はありません。明示的な起動モードの比較には `--case-mode after on-demand-latest` を使えます。`--verify-claude` では最初の Codex の完了時刻を記録した後、同じ VM で Claude の実行とプラグインの登録・実体も確認し、両方が利用可能になるまでの時間と受信量を追加で記録します。
+`--source-store` は読み取り元の Apple ストア、`--scratch` は sparse file を扱える APFS 上の一時ディレクトリです。`--inventory` と `--inventory-blobs` には、再エンコード等で作成した参照・descriptor の JSON 対応表と、その `blobs/sha256` ディレクトリを指定できます。通常の読取元ストアに候補を登録する必要はありません。明示的な起動モードの比較には `--case-mode after on-demand-latest` を使えます。`--verify-both` では最初の Codex の完了時刻を記録した後、同じ VM で Claude の実行とプラグインの登録・実体も確認し、両方が利用可能になるまでの時間と受信量を追加で記録します。Claude を先に利用する場合は、各 `--case` のターゲットを `claude` にすると検証順が逆になります。
 
 ## 計測区間
 
