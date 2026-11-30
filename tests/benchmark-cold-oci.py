@@ -5,6 +5,7 @@ import contextlib
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import platform
 import re
@@ -123,8 +124,12 @@ def require_space(destination, minimum_bytes):
 
 def fetch(binary, destination, ref, minimum_bytes):
     require_space(destination, minimum_bytes)
+    # Unpacker may stage decompressed zstd layers in the process temp directory.
+    temporary = destination / 'tmp'
+    temporary.mkdir(exist_ok=True)
     with tempfile.TemporaryFile(mode='w+b') as errors:
-        with subprocess.Popen([str(binary), str(destination), ref], stdout=subprocess.PIPE, stderr=errors) as proc:
+        with subprocess.Popen([str(binary), str(destination), ref], stdout=subprocess.PIPE, stderr=errors,
+                              env=dict(os.environ, TMPDIR=str(temporary))) as proc:
             try:
                 while proc.poll() is None:
                     require_space(destination, minimum_bytes)
