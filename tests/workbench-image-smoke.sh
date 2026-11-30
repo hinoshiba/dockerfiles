@@ -75,3 +75,22 @@ test -f /etc/dotfiles/bashrc
 test -f /etc/dotfiles/screenrc
 test -d /var/dotfiles/.vim
 echo 'Workbench image smoke checks passed.'
+
+# Exercise the same installed templates and version pins that generated projects use.
+(
+    generated=$(mktemp -d)
+    trap 'rm -rf "$generated"' EXIT
+    for language in go rust node python; do
+        case "$language" in
+            go) expected=$(go env GOVERSION); expected=${expected#go} ;;
+            rust) expected=$(rustc --version | awk '{print $2}') ;;
+            node) expected=$(node -p 'process.versions.node') ;;
+            python) expected=$(python3 -c 'import platform; print(platform.python_version())') ;;
+        esac
+        mkdir "$generated/$language"
+        cd "$generated/$language"
+        template "$language"
+        grep -qxF "VERSION ?= $expected" Makefile
+        make help >/dev/null
+    done
+)

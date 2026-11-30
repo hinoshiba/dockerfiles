@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Use checkout versions for local builds and CI, including composite images."""
 import argparse
+import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -14,9 +16,23 @@ TOOLCHAINS = {
     'NODE_VERSION': ('node', 'strict'),
 }
 
+# Only these images are published by the PR and push workflows.
+IMAGES = ('workbench', 'golang', 'rust', 'python', 'node', 'research', 'cvemaker', 'claude-codex')
+
+
+COMPOSITES = ('workbench', 'claude-codex')
+
+
+def build_layout(repo, image):
+    directory = repo / 'dockerfiles' / image
+    if image in COMPOSITES:
+        return directory.parent, directory.parent / 'shared/Dockerfile', image
+    return directory, directory / 'Dockerfile', ''
+
 
 def version_inputs(repo, image):
-    dockerfile = (repo / 'dockerfiles' / image / 'Dockerfile').read_text()
+    _, path, _ = build_layout(repo, image)
+    dockerfile = path.read_text()
     base = next(line for line in dockerfile.splitlines() if line.startswith('FROM ')).split()[1]
     match = re.fullmatch(r'([^:]+):\$\{([^}]+)\}', base)
     inputs = {match[2]: (match[1], match[2])} if match else {}
@@ -39,28 +55,67 @@ def build_args(repo, image):
 def affected(repo, image, paths):
     versions = {f'version/{language}/{kind}' for language, kind in version_inputs(repo, image).values()}
     shared = {'scripts/image_build.py', '.github/workflows/build_test.yml',
-              '.github/workflows/build_pr.yml', '.github/workflows/build_cron.yml'}
-    if image in ('workbench', 'claude-codex'):
-        shared.add('tests/composite-image-smoke.sh')
+              '.github/workflows/build_pr.yml', '.github/workflows/build_cron.yml',
+              '.github/workflows/image_plan.yml', '.github/workflows/publish_group.yml',
+              'scripts/release_images.py'}
+    if image in COMPOSITES:
+        if any(path.startswith('dockerfiles/shared/') for path in paths):
+            return True
+        shared.update(('tests/composite-image-smoke.sh', 'dockerfiles/.dockerignore'))
     if image in ('golang', 'rust'):
         shared.add('tests/language-image-smoke.sh')
     if image == 'node':
         shared.add('tests/node-image-smoke.sh')
     if image == 'workbench':
         shared.add('tests/workbench-image-smoke.sh')
+    if image == 'claude-codex':
+        shared.update(('tests/ai-user-smoke.sh', 'tests/ai-on-demand-smoke.sh', 'tests/ai-toolchains-smoke.sh'))
     return any(path.startswith(f'dockerfiles/{image}/') or path in versions | shared for path in paths)
+
+
+def publish_groups(images):
+    composites = [image for image in images if image in COMPOSITES]
+    groups = [{'lock': 'composites', 'images': composites}] if composites else []
+    groups.extend({'lock': image, 'images': [image]} for image in images if image not in COMPOSITES)
+    return groups
+
+
+def changed_paths(repo, base):
+    if not base or base == '0' * 40:
+        return None
+    # A force push can make the previous commit unreachable from a fresh checkout.
+    # Rebuild all images when dependency comparison is unavailable.
+    exists = subprocess.run(['git', 'cat-file', '-e', base + '^{commit}'], cwd=repo,
+                            stderr=subprocess.DEVNULL)
+    if exists.returncode:
+        return None
+    paths = subprocess.check_output(['git', 'diff', '--no-renames', '--name-only', '-z',
+                                     base, 'HEAD', '--'], cwd=repo)
+    return [os.fsdecode(path) for path in paths.split(b'\0') if path]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('image')
+    parser.add_argument('image', nargs='?')
+    parser.add_argument('--plan', action='store_true', help='Emit the CI matrix as a JSON image list')
+    parser.add_argument('--publish-groups', action='store_true', help='Also group the selected images by release builder')
     parser.add_argument('--base', help='Git revision to compare with HEAD; omit to build unconditionally')
     options = parser.parse_args()
+    if bool(options.image) == options.plan:
+        parser.error('specify one image or --plan')
     repo = Path(__file__).resolve().parents[1]
-    changed = True
-    if options.base:
-        paths = subprocess.check_output(['git', 'diff', '--name-only', options.base, 'HEAD'], cwd=repo, text=True).splitlines()
-        changed = affected(repo, options.image, paths)
+    paths = changed_paths(repo, options.base)
+    if options.plan:
+        images = [image for image in IMAGES if paths is None or affected(repo, image, paths)]
+        print('images=' + json.dumps(images, separators=(',', ':')))
+        if options.publish_groups:
+            print('publish_groups=' + json.dumps(publish_groups(images), separators=(',', ':')))
+        return
+    context, dockerfile, target = build_layout(repo, options.image)
+    print('context=' + str(context.relative_to(repo)))
+    print('dockerfile=' + str(dockerfile.relative_to(repo)))
+    print('target=' + target)
+    changed = paths is None or affected(repo, options.image, paths)
     print('changed=' + str(changed).lower())
     print('build_args<<DOCKERFILES_BUILD_ARGS')
     print('\n'.join(build_args(repo, options.image)))

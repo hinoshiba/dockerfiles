@@ -1,0 +1,426 @@
+"""Exercise make -> Apple workbench -> Docker using an isolated home and SSH agent."""
+import argparse
+import contextlib
+import json
+import os
+from pathlib import Path
+import platform
+import shlex
+import shutil
+import subprocess
+import tempfile
+import time
+import uuid
+
+REPO = Path(__file__).resolve().parents[1]
+GUEST_CHECK = """set -euo pipefail
+child_creator=$1 child_target=$2 child_tag=$3
+test "$(id -u)" = "$4"
+test "$(id -u)" != 0
+test "$(sudo -n id -u)" = 0
+# Rustup must be able to update its settings and Cargo must install as the
+# host UID, even when the distributed toolchain was prepared by root.
+project=$(mktemp -d)
+(
+    cd "$project"
+    cargo new --name smoke_package --bin crate
+    cargo install --offline --path crate
+    test -x "$HOME/.cargo/bin/smoke_package"
+    rustup toolchain link smoke-toolchain "$(rustc --print sysroot)"
+    rustup run smoke-toolchain rustc --version
+    rustup toolchain uninstall smoke-toolchain
+)
+rm -r "$project"
+touch "$HOME/.vim/workbench-smoke"
+test -S "$SSH_AUTH_SOCK"
+ssh-add -T "$HOME/work/fixture.pub"
+SSH_AUTH_SOCK="$HOME/.1password/agent.sock" ssh-add -T "$HOME/work/fixture.pub"
+test "$(cat "$HOME/Downloads/readonly")" = original
+if (echo changed >> "$HOME/Downloads/readonly") 2>/dev/null; then exit 1; fi
+grep -F 'IdentityAgent' "$HOME/.ssh/config" >/dev/null
+test "$(cat "$HOME/.ssh/id_ed25519_canary")" = host-key-canary
+test "$(cat "$HOME/.shared_ai_cache/parent-only")" = cache
+test "$(cat "$HOME/.codex/marker")" = codex
+test -L "$HOME/.ssh/config-link"
+test "$(readlink "$HOME/.ssh/config-link")" = config
+cmp "$HOME/.ssh/config-link" "$HOME/.ssh/config"
+test -L "$HOME/.ssh/unshared-link"
+test ! -e "$HOME/.ssh/unshared-link"
+printf '{}\n' > "$HOME/.claude.json"
+if (echo changed >> "$HOME/.ssh/config") 2>/dev/null; then exit 1; fi
+echo guest >> "$HOME/.ssh/known_hosts"
+test "$(git config --global --get smoke.origin)" = host
+test -S /var/run/docker.sock
+docker version --format '{{.Server.Version}}'
+docker compose version
+export CHILD_IMAGE="$child_creator/$child_target:$child_tag"
+docker compose -p "$(basename "$(dirname "$HOME")")" -f "$HOME/work/compose.yaml" \\
+    run --rm --no-deps -T --user "$(id -u):$(id -g)" fixture \\
+    sh -ec 'test "$(cat /work/shared)" = host; printf compose > /work/compose-result'
+test "$(cat "$HOME/work/compose-result")" = compose
+test -n "$DOCKERFILES_DOCKER_SSH_SOCK"
+make -C "$HOME/git/fixture" test engine=docker auto_install=n \\
+    "creater=$child_creator" "target=$child_target" "tag=$child_tag" \\
+    "mount=$HOME/work" "work_dir=$HOME/work" 'cmd=sh child.sh'
+"""
+CHILD_CHECK = """set -eu
+test "$(id -u)" != 0
+test -S "$SSH_AUTH_SOCK"
+test -w "$SSH_AUTH_SOCK"
+test -z "${DOCKER_HOST:-}"
+test ! -S /var/run/docker.sock
+test "$(cat shared)" = host
+printf '%s' child > child-result
+"""
+AGENT_ONLY_CHECK = """set -eu
+test "$(id -u)" != 0
+test "${DOCKERFILES_SSH_FILES_DISABLED:-}" = 1
+test -S "$SSH_AUTH_SOCK"
+test -s "$1"
+test -s "$2"
+ssh-add -T "$1"
+if ssh-add -T "$2" >/dev/null 2>&1; then
+    echo "Unexpected signing key in the forwarded agent" >&2
+    exit 1
+fi
+test ! -S "$HOME/.1password/agent.sock"
+# An unreadable mounted directory would also hide its contents from the user.
+sudo -n bash -se -- "$HOME" <<'CHECK_FILES'
+for directory in "$1/.ssh" "$1/.host.ssh"; do
+    for entry in config config-link known_hosts id_ed25519_canary agent.sock; do
+        if [ -e "$directory/$entry" ] || [ -L "$directory/$entry" ]; then
+            echo "Unexpected SSH entry: $directory/$entry" >&2
+            exit 1
+        fi
+    done
+done
+CHECK_FILES
+"""
+
+
+def split_image(image):
+    repository, separator, tag = image.rpartition(':')
+    if not separator or '/' in tag or '@' in image:
+        raise ValueError('Supply an image with an explicit tag')
+    creator, _, target = repository.rpartition('/')
+    return creator or 'library', target, tag
+
+
+def check_output(*command):
+    return subprocess.check_output(command, text=True).strip()
+
+
+def devcontainer_roundtrip(make, env, workspace, child_image, socket, docker_env):
+    project = workspace / 'devcontainer project'
+    config = project / '.devcontainer'
+    config.mkdir(parents=True)
+    (config / 'devcontainer.json').write_text(json.dumps({
+        'image': child_image,
+        'workspaceFolder': '/workspace',
+        'workspaceMount': 'source=${localWorkspaceFolder},target=/workspace,type=bind',
+        'runArgs': ['--network=none', '--pull=never'],
+        'updateRemoteUserUID': False,
+    }))
+    exchange = project / 'exchange'
+    exchange.write_text('from-host')
+    label = 'dockerfiles.fixture=' + uuid.uuid4().hex
+    script = project / 'verify.sh'
+    script.write_text("""set -eu
+devcontainer --version
+timeout 90s devcontainer up --workspace-folder "$1" --id-label "$2"
+timeout 30s devcontainer exec --workspace-folder "$1" --id-label "$2" sh -ec '
+    test "$(cat /workspace/exchange)" = from-host
+    test ! -S /var/run/docker.sock
+    test -z "${SSH_AUTH_SOCK:-}"
+    printf from-devcontainer > /workspace/exchange
+'
+""")
+    command = shlex.join(['bash', str(script), str(project), label])
+    docker = ['docker', '--host', 'unix://' + socket]
+    try:
+        subprocess.run([*make, 'ssh_agent=n', 'docker_socket=' + socket, 'cmd=' + command],
+                       env=env, check=True)
+        if exchange.read_text() != 'from-devcontainer':
+            raise RuntimeError('Dev Container did not write back to the macOS workspace')
+    finally:
+        containers = subprocess.check_output([*docker, 'ps', '-aq', '--filter', 'label=' + label],
+                                             env=docker_env, text=True).split()
+        if containers:
+            subprocess.run([*docker, 'rm', '--force', '--volumes', *containers], env=docker_env, check=True)
+
+
+@contextlib.contextmanager
+def test_agent(directory, socket):
+    key = directory / 'test-key'
+    subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', key], check=True)
+    with subprocess.Popen(['ssh-agent', '-D', '-a', socket], stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL) as agent:
+        try:
+            deadline = time.monotonic() + 5
+            while not socket.is_socket():
+                if agent.poll() is not None or time.monotonic() >= deadline:
+                    raise RuntimeError('Disposable SSH agent did not start')
+                time.sleep(0.05)
+            subprocess.run(['ssh-add', key], env={**os.environ, 'SSH_AUTH_SOCK': str(socket)},
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, check=True)
+            yield key.with_suffix('.pub')
+        finally:
+            agent.terminate()
+
+
+@contextlib.contextmanager
+def docker_test_agent(docker, env, image, public_key):
+    # The Docker daemon resolves bind sources in its own VM. A private volume
+    # gives only these test containers access to this second disposable agent.
+    volume = subprocess.check_output([*docker, 'volume', 'create'], env=env, text=True).strip()
+    with contextlib.ExitStack() as cleanup:
+        cleanup.callback(subprocess.run, [*docker, 'volume', 'rm', volume], env=env, check=True,
+                         stdout=subprocess.DEVNULL)
+        mountpoint = subprocess.check_output([*docker, 'volume', 'inspect', '--format', '{{.Mountpoint}}', volume],
+                                             env=env, text=True).strip()
+        setup = """set -eu
+useradd -u "$1" -o -m fixture_agent
+chown fixture_agent /agent
+exec sudo -u fixture_agent ssh-agent -a /agent/ssh.sock bash -eu -c '
+    ssh-keygen -q -t ed25519 -N "" -f /tmp/fixture-key
+    ssh-add /tmp/fixture-key >/dev/null 2>&1
+    rm /tmp/fixture-key
+    mv /tmp/fixture-key.pub /agent/ready.pub
+    exec sleep 180
+'
+"""
+        container = subprocess.check_output([
+            *docker, 'run', '--pull', 'never', '--detach', '--network', 'none',
+            '--mount', 'type=volume,source=' + volume + ',target=/agent',
+            '--entrypoint', '/bin/bash', image, '-c', setup, 'bash', str(os.getuid()),
+        ], env=env, text=True).strip()
+        cleanup.callback(subprocess.run, [*docker, 'rm', '--force', container], env=env, check=True,
+                         stdout=subprocess.DEVNULL)
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            ready = subprocess.run([*docker, 'exec', container, 'cat', '/agent/ready.pub'],
+                                   env=env, capture_output=True)
+            if ready.returncode == 0:
+                public_key.write_bytes(ready.stdout)
+                break
+            time.sleep(0.1)
+        else:
+            raise RuntimeError('Docker fixture agent did not become ready')
+        yield mountpoint + '/ssh.sock'
+
+
+def smoke(image, child_image, docker_socket, docker_image, ai_image=None):
+    if platform.system() != 'Darwin' or platform.machine() != 'arm64':
+        raise RuntimeError('Run on an Apple silicon Mac with Apple container and a local Docker daemon')
+    creator, target, tag = split_image(image)
+    if target != 'workbench':
+        raise ValueError('The Apple image must have the form <creator>/workbench:<tag>')
+    child = split_image(child_image)
+    subprocess.run(['container', 'image', 'inspect', image], check=True, stdout=subprocess.DEVNULL)
+    if ai_image:
+        ai_creator, ai_target, ai_tag = split_image(ai_image)
+        if ai_target != 'claude-codex':
+            raise ValueError('The Apple AI image must have the form <creator>/claude-codex:<tag>')
+        subprocess.run(['container', 'image', 'inspect', ai_image], check=True, stdout=subprocess.DEVNULL)
+    if not docker_socket:
+        endpoint = os.environ.get('DOCKER_HOST', '') if not os.environ.get('DOCKER_CONTEXT') else ''
+        endpoint = endpoint or check_output('docker', 'context', 'inspect', '--format', '{{.Endpoints.docker.Host}}')
+        if not endpoint.startswith('unix://'):
+            raise ValueError('Specify a local Docker daemon with --docker-socket <path>')
+        docker_socket = endpoint[len('unix://'):]
+    docker_socket = str(Path(docker_socket).resolve(strict=True))
+    docker_env = os.environ.copy()
+    for key in ('DOCKER_CONTEXT', 'DOCKER_HOST', 'DOCKER_TLS_VERIFY', 'DOCKER_CERT_PATH'):
+        docker_env.pop(key, None)
+    subprocess.run(['docker', '--host', 'unix://' + docker_socket, 'image', 'inspect', child_image],
+                   env=docker_env, stdout=subprocess.DEVNULL, check=True)
+
+    if docker_image:
+        docker = ['docker', '--host', 'unix://' + docker_socket]
+        subprocess.run([*docker, 'image', 'inspect', docker_image], env=docker_env,
+                       stdout=subprocess.DEVNULL, check=True)
+        # Query the daemon-side inodes without issuing SSH-agent requests.
+        socket_metadata = [*docker, 'run', '--pull', 'never', '--rm', '--network', 'none',
+                           '--mount', 'type=bind,src=/var/run/docker.sock,dst=/daemon.sock,readonly',
+                           '--mount', 'type=bind,src=/run/host-services/ssh-auth.sock,dst=/agent.sock,readonly',
+                           '--entrypoint', 'stat', child_image, '-c', '%u:%g:%a', '/daemon.sock', '/agent.sock']
+        original_sockets = subprocess.check_output(socket_metadata, env=docker_env)
+
+    # Docker Desktop shares /private/tmp; macOS's per-user TMPDIR may be too
+    # long for a sockaddr_un or invisible to a second daemon.
+    with tempfile.TemporaryDirectory(prefix='df-smoke-', dir='/private/tmp') as directory:
+        private = Path(directory)
+        home = private / 'test home'
+        workspace = home / 'work'
+        checkout = home / 'git/fixture'
+        ssh = home / '.ssh'
+        downloads = home / 'Downloads'
+        socket = home / '.1password/agent.sock'
+        for path in (workspace, checkout, ssh, downloads, socket.parent):
+            path.mkdir(parents=True)
+        (workspace / 'check.sh').write_text(GUEST_CHECK)
+        (workspace / 'child.sh').write_text(CHILD_CHECK)
+        (workspace / 'agent-only.sh').write_text(AGENT_ONLY_CHECK)
+        (workspace / 'shared').write_text('host')
+        (workspace / 'compose.yaml').write_text(
+            'services:\n'
+            '  fixture:\n'
+            '    image: "${CHILD_IMAGE}"\n'
+            '    pull_policy: never\n'
+            '    network_mode: none\n'
+            '    volumes: ["./:/work"]\n'
+        )
+        (downloads / 'readonly').write_text('original')
+        (ssh / 'config').write_text('Host github.com\n    IdentityAgent "' + str(socket) + '"\n')
+        (ssh / 'config').chmod(0o600)
+        (ssh / 'config-link').symlink_to('config')
+        (private / 'host-only').write_text('unshared')
+        (ssh / 'unshared-link').symlink_to(private / 'host-only')
+        (ssh / 'known_hosts').touch(mode=0o600)
+        (ssh / 'id_ed25519_canary').write_text('host-key-canary')
+        (ssh / 'id_ed25519_canary').chmod(0o600)
+        ai_state = home / '.shared_ai_cache'
+        (ai_state / '.codex').mkdir(parents=True)
+        (ai_state / '.codex/marker').write_text('codex')
+        (ai_state / 'parent-only').write_text('cache')
+        (home / '.gitconfig').write_text('[smoke]\n    origin = host\n')
+        shutil.copy2(REPO / 'Makefile', checkout)
+        shutil.copytree(REPO / 'scripts', checkout / 'scripts', ignore=shutil.ignore_patterns('__pycache__'))
+        # The AI image uses the same Ubuntu user/system tools. Run its real
+        # entrypoint with offline tool-update fixtures in a fresh workbench VM.
+        ai_cache = private / 'ai-cache'
+        ai_config = private / 'ai-config'
+        ai_cache.mkdir()
+        ai_config.mkdir()
+        ai_cache.chmod(0o777)
+        (ai_cache / 'sentinel').write_text('existing')
+        (ai_config / 'setting').write_text('shared')
+        ai_volumes = [
+            '--volume', str(REPO / 'dockerfiles/claude-codex/exec_user.sh') + ':/fixture/exec_user.sh:ro',
+            '--volume', str(REPO / 'tests/ai-user-smoke.sh') + ':/fixture/test.sh:ro',
+            '--volume', str(REPO / 'tests/ai-toolchains-smoke.sh') + ':/fixture/compilers.sh:ro',
+            '--volume', str(ai_cache) + ':/home/ai_fixture/.codex',
+            '--volume', str(ai_config) + ':/home/ai_fixture/.codex-cstm:ro',
+        ]
+        env = {'HOME': str(home), 'PATH': os.environ['PATH'], 'LC_ALL': 'C'}
+        make = ['make', '-C', str(checkout), 'test', 'engine=apple', 'auto_install=n', 'target=workbench',
+                'creater=' + creator, 'tag=' + tag, 'work_dir=' + str(workspace)]
+        devcontainer_roundtrip(make, env, workspace, child_image, docker_socket, docker_env)
+        with test_agent(private, socket) as public_key:
+            shutil.copy2(public_key, workspace / 'fixture.pub')
+            command = shlex.join(['bash', str(workspace / 'check.sh'), *child, str(os.getuid())])
+            subprocess.run([*make, 'docker_socket=' + docker_socket, 'cmd=' + command], env=env, check=True)
+            if (workspace / 'child-result').read_text() != 'child' or (ssh / 'known_hosts').read_text() != 'guest\n':
+                raise RuntimeError('Host did not receive the expected guest writes')
+            if (workspace / 'child-result').stat().st_uid != os.getuid():
+                raise RuntimeError('Nested Docker wrote the wrong file owner')
+            if (ai_state / '.claude.json').read_text() != '{}\n':
+                raise RuntimeError('Workbench cache alias did not update the shared AI state')
+            if (downloads / 'readonly').read_text() != 'original':
+                raise RuntimeError('Download fixture changed')
+            disabled = ('set -eu; test -z "${SSH_AUTH_SOCK:-}"; test ! -S "$HOME/.1password/agent.sock"; '
+                        'test ! -S /var/run/docker.sock; test -z "${DOCKERFILES_DOCKER_SSH_SOCK:-}"; '
+                        'test "${DOCKERFILES_SSH_AGENT_DISABLED:-}" = 1')
+            subprocess.run([*make, 'ssh_agent=n', 'docker_socket=n', 'cmd=' + disabled], env=env, check=True)
+            agent_keys = private / 'ssh-dir-test'
+            agent_keys.mkdir()
+            ssh_alias = ssh / 'agent.sock'
+            with test_agent(agent_keys, ssh_alias) as ssh_key:
+                shutil.copy2(ssh_key, workspace / 'ssh-dir.pub')
+                (ssh / 'config').write_text('Host github.com\n    IdentityAgent "' + str(ssh_alias) + '"\n')
+                shutil.copy2(ssh_key, ai_cache / 'fixture.pub')
+                subprocess.run([
+                    'container', 'run', '--rm', '--network', 'none', '--ssh', *ai_volumes,
+                    '--env', 'SSH_AGENT_ALIAS=/home/ai_fixture/.ssh/agent.sock',
+                    '--env', 'DOCKERFILES_APPLE_SSH_LINKS={}',
+                    '--volume', str(ssh_alias) + ':/home/ai_fixture/.ssh/agent.sock',
+                    '--volume', str(ssh / 'known_hosts') + ':/home/ai_fixture/.ssh/known_hosts:ro',
+                    '--entrypoint', '/bin/bash', image, '/fixture/test.sh',
+                ], env={**env, 'SSH_AUTH_SOCK': str(ssh_alias)}, check=True)
+                if not (ai_cache / 'from-guest').is_file():
+                    raise RuntimeError('AI entrypoint lost write access to its cache')
+                check_alias = ('set -eu; test ! -w "$HOME/.host.ssh"; '
+                               'SSH_AUTH_SOCK="$HOME/.ssh/agent.sock" ssh-add -T "$HOME/work/ssh-dir.pub"')
+                subprocess.run([*make, 'docker_socket=n', 'cmd=' + check_alias], env=env, check=True)
+                # Host SSH config selects the second agent even when its files are
+                # withheld from the guest and SSH_AUTH_SOCK points to the first.
+                restricted_env = {**env, 'SSH_AUTH_SOCK': str(socket)}
+                sign = shlex.join(['bash', str(workspace / 'agent-only.sh'),
+                                   str(workspace / 'ssh-dir.pub'), str(workspace / 'fixture.pub')])
+                subprocess.run([*make, 'docker_socket=n', 'ssh_files=n', 'cmd=' + sign],
+                               env=restricted_env, check=True)
+                if ai_image:
+                    # Keep CLI updates offline while checking SSH and compilers as the guest.
+                    cached_claude = ai_state / '.claude/.dockerfiles-tools/aarch64/claude'
+                    cached_claude.parent.mkdir(parents=True)
+                    cached_claude.write_text('#!/bin/sh\nexit 1\n')
+                    cached_claude.chmod(0o700)
+                    compiler_test = workspace / 'ai-toolchains.sh'
+                    shutil.copy2(REPO / 'tests/ai-toolchains-smoke.sh', compiler_test)
+                    checks = shlex.join(['bash', '-ec', sign + ' && ' + shlex.join(['bash', str(compiler_test)])])
+                    for tool in ('claude', 'codex'):
+                        subprocess.run([
+                            'make', '-C', str(checkout), 'test', 'engine=apple', 'auto_install=n',
+                            'target=' + tool, 'creater=' + ai_creator, 'tag=' + ai_tag,
+                            'work_dir=' + str(workspace), 'docker_socket=n', 'ssh_files=n',
+                            'AI_TOOLS=cached', 'SKILLS_BOOTSTRAP=0', tool.upper() + '_CMD=' + checks,
+                        ], env=restricted_env, check=True)
+            (ssh / 'config').write_text('Host github.com\n    IdentityAgent "' + str(socket) + '"\n')
+            if docker_image:
+                docker_creator, docker_target, docker_tag = split_image(docker_image)
+                if docker_target != 'workbench':
+                    raise ValueError('The Docker image must have the form <creator>/workbench:<tag>')
+                nested = workspace / 'nested-ssh.sh'
+                nested.write_text("""set -eu
+make -C "$HOME/git/fixture" test engine=docker auto_install=n target=workbench \\
+    "creater=$1" "tag=$2" "work_dir=$HOME/work" \\
+    'cmd=bash "$HOME/work/sign.sh"'
+""")
+                (workspace / 'sign.sh').write_text("""set -eu
+for agent in "$SSH_AUTH_SOCK" "$HOME/.1password/agent.sock"; do
+    if ! [ -S "$agent" ]; then echo "Missing nested agent socket: $agent" >&2; exit 1; fi
+    SSH_AUTH_SOCK="$agent" ssh-add -T "$HOME/work/nested.pub"
+done
+""")
+                with docker_test_agent(docker, docker_env, docker_image, workspace / 'nested.pub') as daemon_agent:
+                    command = shlex.join(['bash', str(nested), docker_creator, docker_tag])
+                    subprocess.run([*make, 'docker_socket=' + docker_socket, 'docker_ssh_agent=' + daemon_agent,
+                                    'cmd=' + command], env=env, check=True)
+                    (workspace / 'nested-agent-only.sh').write_text("""set -eu
+cd "$HOME/work"
+bash agent-only.sh fixture.pub nested.pub
+# Give nested make a local SSH file to discover if it loses the inherited restriction.
+mkdir -p "$HOME/.ssh"
+printf guest > "$HOME/.ssh/id_ed25519_canary"
+make -C "$HOME/git/fixture" test engine=docker auto_install=n target=workbench \\
+    "creater=$1" "tag=$2" "work_dir=$HOME/work" 'cmd=cd "$HOME/work" && bash agent-only.sh nested.pub fixture.pub'
+""")
+                    command = shlex.join(['bash', str(workspace / 'nested-agent-only.sh'), docker_creator, docker_tag])
+                    subprocess.run([*make, 'docker_socket=' + docker_socket, 'docker_ssh_agent=' + daemon_agent,
+                                    'ssh_files=n', 'cmd=' + command], env=env, check=True)
+                    if (ssh / 'id_ed25519_canary').read_text() != 'host-key-canary':
+                        raise RuntimeError('A guest wrote through to the host SSH key fixture')
+                guest = ('set -eu; test -w /var/run/docker.sock; test -w "$SSH_AUTH_SOCK"; '
+                         'docker version --format "{{.Server.Version}}"; '
+                         'python3 -c \'import os,socket; s=socket.socket(socket.AF_UNIX); '
+                         's.connect(os.environ["SSH_AUTH_SOCK"]); s.close()\'')
+                subprocess.run(['make', '-C', str(checkout), 'test', 'engine=docker', 'auto_install=n',
+                                'target=workbench', 'creater=' + docker_creator, 'tag=' + docker_tag,
+                                'work_dir=' + str(workspace), 'cmd=' + guest],
+                               env={**env, 'DOCKER_HOST': 'unix://' + docker_socket}, check=True)
+                if subprocess.check_output(socket_metadata, env=docker_env) != original_sockets:
+                    raise RuntimeError('Docker workbench changed the daemon-side socket permissions')
+    print('Apple workbench, disposable SSH signing, file permissions and nested Docker checks passed.')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--image', default='hinoshiba/workbench:latest', help='Locally available Apple workbench image')
+    parser.add_argument('--child-image', default='alpine:3.20', help='Locally available Docker image with POSIX sh')
+    parser.add_argument('--docker-socket', help='Local Docker daemon socket (defaults to selected Docker endpoint)')
+    parser.add_argument('--docker-image', help='Also verify a Docker Desktop workbench image and socket metadata')
+    parser.add_argument('--ai-image', default=os.environ.get('APPLE_AI_IMAGE'),
+                        help='Also verify SSH signing and offline compilers in both Apple AI launchers')
+    options = parser.parse_args()
+    smoke(options.image, options.child_image, options.docker_socket, options.docker_image, options.ai_image)

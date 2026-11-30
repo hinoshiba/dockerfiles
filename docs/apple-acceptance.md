@@ -1,0 +1,169 @@
+# Mac で継続して確認する利用要件
+
+起動方法、共有ファイル、イメージ、CI を変更するときは、先に Issue に対象コマンド・現在の挙動・改善したいコストの単位を記録します。PR には、同じ入力での変更前後の数値、実行したテスト、利用者が確認する項目を記載します。ローカルイメージには検証用のタグを使い、切り戻しは対応する checkout と以前のイメージタグを組み合わせます。
+
+## 回帰テスト
+
+| 利用要件 | 実行するテストと合格条件 |
+| --- | --- |
+| Make の互換性 | `make check` の launcher テストで build・pull・test・start・attach・stop、名前・タグ、root、TTY、終了コード、ポートの loopback 公開を確認。workbench の `cmd` は Bash として、Claude/Codex の `ARGS` は引用符とドル記号を保った引数として届く |
+| Apple workbench → Docker | `make check-apple` で一般ユーザーの UID と sudo、Docker サーバー疎通、`docker compose run`、`devcontainer up/exec`、内側の `make test engine=docker` を実行。スペースを含む共有パスに書いたファイルが Mac に戻る。Make 経由で作成したファイルはホストの利用者が所有する |
+| SSH・1Password | 実機テストは使い捨ての鍵と Agent で、Apple の `SSH_AUTH_SOCK` と OpenSSH の `IdentityAgent` 用の別名から署名・検証する。Docker Desktop のブリッジは別経路。実際に利用者の鍵が選ばれることは下記の対話確認で検証する |
+| SSH ファイルの共有を省いた起動 | `ssh_files=n` でゲストからホストの SSH 設定・鍵の代用ファイル・既知ホスト記録が見えず、転送した Agent で署名・検証できる。子 workbench でも同じ設定を引き継ぐ |
+| ファイル共有 | Downloads と SSH 設定への書き込みは失敗し、known_hosts の追記と work の編集は Mac に残る。Git の初期設定を一般ユーザーで読み出せる。AI 初期化は既存のキャッシュファイルの所有者を維持する |
+| AI のファイルマスク | 両エンジンの実機テストで、ファイル・ディレクトリ・別名経由のマスク、通常ファイルへの書き込み、終了後の一時ファイル削除を確認する |
+| Docker 認証設定 | `make check` でダミーの復号コマンドを使用。初回の並行起動、復号失敗後の再試行、既存設定、外部の `DOCKER_CONFIG` と JSON のモード 0600 を確認する |
+| 日常コマンドと言語環境 | 既存の `tests/workbench-image-smoke.sh` と `tests/composite-image-smoke.sh` で Git・Vim・screen・Docker・devcontainer、Python 拡張、Rust/Go/C++ のコンパイル、Node、locale を確認する。CI は該当イメージをビルドしてから実行する |
+
+### Apple silicon での実行
+
+`make check` はエンジンなしで実行できます。`make check-apple` には起動済みの Apple container とローカルの Docker daemon、各エンジンにロードしたイメージが必要です。workbench は検証する checkout の entrypoint を含むものを選んでください。Docker Hub への公開前はローカルの候補タグを指定できます。
+
+```sh
+make check
+container image pull alpine:3.22
+docker pull alpine:3.20
+make check-apple APPLE_WORKBENCH_IMAGE=hinoshiba/workbench:latest
+```
+
+Apple 側と Docker 側の両方に候補の workbench を用意した場合、直接起動した Docker workbench のソケット権限も確認できます。この経路では Docker 側にも使い捨て Agent を用意し、内側の workbench から別の鍵で署名・検証します。
+
+```sh
+make build target=workbench engine=apple creater=localhost/acceptance tag=candidate nocache=n
+container image save --platform linux/arm64 localhost/acceptance/workbench:candidate | docker load
+make build target=claude-codex engine=apple creater=localhost/acceptance tag=candidate nocache=n
+make check-apple APPLE_WORKBENCH_IMAGE=localhost/acceptance/workbench:candidate \
+    APPLE_AI_IMAGE=localhost/acceptance/claude-codex:candidate \
+    DOCKER_WORKBENCH_IMAGE=localhost/acceptance/workbench:candidate
+```
+
+SSH ファイル、SSH Agent、Docker API の自動共有は個別に指定できます。`ssh_files=n docker_socket=n` なら SSH Agent で署名でき、Mac の SSH 鍵ファイルと Docker ソケットの共有を省けます。Agent も不要な場合は `ssh_agent=n` を加えます。既存の権限設定を変えて試すときは、新しい `cname` を使うと普段の workbench を維持できます。
+
+`ssh_files=n` はランチャーが自動で追加する SSH 共有に適用します。SSH ディレクトリを含む親を作業ディレクトリや明示的なマウントに選ぶと、その共有経由で同じファイルを読めます。Docker API を渡したコンテナは、その daemon が許可する別の bind mount を要求できます。[Docker の bind mount](https://docs.docker.com/engine/storage/bind-mounts/)
+
+Docker バックエンドでは、作業ユーザーがグループ経由でソケットを利用する場合があります。Docker Desktop の SSH ブリッジで GID 0 が必要な場合、その補助グループはコンテナから読めるファイルにも適用されます。Docker CLI が接続する daemon と Agent ブリッジの組み合わせを確認してください。[Docker Desktop の SSH Agent 転送](https://docs.docker.com/desktop/features/networking/networking-how-tos/#ssh-agent-forwarding)
+
+プロジェクトの `.claude-build` と `.codex-build` は、既定でコンテナ内の root が起動時に実行します。初めて開く checkout では、例えば `make target=claude CLAUDE_CMD=claude ai_build=n ssh_files=n ssh_agent=n docker_socket=n` でプロジェクトの起動フックを省き、Claude の通常の権限確認を利用できます。作業フォルダと AI の永続設定はこの指定でも読み書きできます。
+
+新規の共有キャッシュは 0700、`.claude.json` は 0600 で作ります。以前から使っている Mac では `stat -f '%Sp %N' ~/.shared_ai_cache ~/.shared_ai_cache/.claude.json` で現在のモードを確認できます。本人だけが使用する実ディレクトリ・ファイルであれば、`chmod 700 ~/.shared_ai_cache` と `chmod 600 ~/.shared_ai_cache/.claude.json` で同じ設定にできます。
+
+### 1Password の対話確認
+
+1Password でテスト対象の SSH 鍵の**公開鍵だけ**を `~/work/agent-check.pub` に保存します。選んだ鍵を実際に利用できるか、次のコマンドの終了コードと macOS の承認画面で確認できます。`ssh-add -T` は対応する秘密鍵を Agent に使わせて署名を検証します。[1Password の SSH クライアント設定](https://www.1password.dev/ssh/agent/compatibility)・[OpenSSH ssh-add](https://man.openbsd.org/ssh-add.1)
+
+```sh
+# Mac から Apple workbench を一度だけ起動する
+make test target=workbench engine=apple ssh_files=n cmd='ssh-add -T "$HOME/work/agent-check.pub"'
+
+# Mac の同じ checkout から、内側の Docker を確認するための workbench に入る
+make target=workbench engine=apple ssh_files=n cname=agent-check
+
+# その workbench のシェルで、Docker 側の Agent を同じ公開鍵で確認する
+make -C "$PATH_DOCKERFILES" test target=workbench engine=docker cmd='ssh-add -T "$HOME/work/agent-check.pub"'
+```
+
+承認、拒否、ロック後の再認証、再 attach を確認します。Docker Desktop が別の Agent を選んでいる場合、2 番目だけが失敗し得ます。Issue には対象の経路と成功・失敗だけを記載します。
+
+## Issue #331 の計測方法
+
+基準コミットは `6091864` です。次のコマンドは、同じ Mac 上の候補 checkout から実行します。ベンチマーク用ホームとファイルは一時ディレクトリに作成されます。
+
+```sh
+baseline=$(mktemp -d)
+git archive 6091864 | tar -x -C "$baseline"
+python3 tests/benchmark-launch.py --checkout "$baseline"
+python3 tests/benchmark-launch.py
+python3 tests/benchmark-runtime.py "$baseline" --engine docker
+python3 tests/benchmark-runtime.py "$baseline" --engine apple
+```
+
+| Apple silicon / macOS 26.5.2 での中央値 | 変更前 | 変更後 | 削減率 |
+| --- | ---: | ---: | ---: |
+| AI の起動準備と後片付け（無視対象 1,000 ファイル、11 回） | 332.17 ms | 57.69 ms | 82.6% |
+| `make check_health engine=docker`（25 回） | 201.72 ms | 85.23 ms | 57.7% |
+| `make check_health engine=apple`（25 回） | 114.71 ms | 85.72 ms | 25.3% |
+
+起動準備の測定は実際の launcher で全件のマスクを確認し、VM の実行時間を除きます。Docker Desktop 29.5.3 と Apple container 1.0.0 のヘルスチェックは実サーバーに接続します。イメージ取得、対話セッション、API の従量課金は別の指標です。
+
+## 統合後の AI 起動時間
+
+Apple silicon の同一端末で、基準 checkout `6091864` と公開イメージを組み合わせた従来の起動を、候補 arm64 イメージの `AI_TOOLS=cached` と比較しました。取得済みイメージを使い、Make の呼び出しから VM 終了までを測定しています。両方で一般ユーザー、同梱 skills、実際の Claude と Codex の起動を検証しました。テスト用ホームは条件ごとに独立させています。
+
+| 条件 | PR #340（3 組） | SSH 共有の改修後（5 組） |
+| --- | ---: | ---: |
+| 従来の毎回更新（中央値） | 18.38 秒 | 23.47 秒 |
+| キャッシュ作成を含む初回（1 回） | 6.83 秒 | 8.14 秒 |
+| キャッシュ利用の繰り返し起動（中央値） | 1.55 秒 | 1.61 秒 |
+| 繰り返し起動の待ち時間削減率 | 91.6% | 93.1% |
+
+毎回更新する条件にはネットワークでの取得時間を含みます。Claude は両条件とも 2.1.332、Codex は従来の毎回更新が 0.172.0、キャッシュ利用時のイメージ同梱版が 0.169.0 でした。CLI の更新確認は明示的に選べます。運用方法は [CLI キャッシュの使い方](claude-codex/skills.md) を参照してください。
+
+```sh
+baseline=$(mktemp -d)
+git archive 6091864 | tar -x -C "$baseline"
+container image pull --platform linux/arm64 hinoshiba/claude-codex:202647
+make build target=claude-codex engine=apple creater=localhost/acceptance tag=candidate nocache=n
+python3 tests/benchmark-ai-tools.py --baseline-checkout "$baseline" \
+    --baseline-namespace hinoshiba --baseline-tag 202647 \
+    --creater localhost/acceptance --tag candidate --samples 5
+```
+
+SSH ファイル共有の選択を追加した checkout の `make check` は 189 件が成功しました。Mac 上でソースビルドした workbench と AI イメージを使い、`make check-apple` と 4 言語の [生成プロジェクトの実行](workbench/templates.md) も確認しました。`ssh_files=n` では、Apple の workbench・AI と内側の Docker workbench がそれぞれ選択した Agent の鍵で署名でき、別の Agent の鍵での署名は失敗しました。ゲストの root からもホストの SSH 設定と鍵の代用ファイルが見えないことを確認しています。実際の 1Password アプリの承認 UI は上記の対話確認に残ります。
+
+## 空のユーザーキャッシュから最初の AI コマンドを使う
+
+Apple silicon でイメージを展開済みにし、標本ごとに空のホームと新しい VM を用意しました。標準プラグインを有効にした測定では ECC も取得し、実際の CLI の起動とプラグインの配置を確認します。時刻は Mac の Make 呼び出しから数えています。
+
+| 条件 | 変更前 | 変更後 |
+| --- | ---: | ---: |
+| 既定の毎回更新で両 CLI と標準プラグインの準備完了（中央値） | 44.93 秒 | 27.62 秒 |
+| 既定の毎回更新で両 CLI の準備完了、プラグイン無効（各 2 回の中央値） | 24.59 秒 | 9.08 秒 |
+| 同じバージョンで Codex と標準プラグインが最初に利用可能（各 3 回の中央値） | 26.67 秒 | 3.46 秒 |
+| その同じセッションで Claude とそのプラグインも利用可能（各 3 回の中央値） | 26.71 秒 | 25.86 秒 |
+
+最後の 2 行では、他のビルドや転送試験を実行していない時間帯に、従来の `cached` と統合版の `on-demand` を交互に実行しました。全 6 回とも Codex 0.169.0 と Claude 2.1.332 を使用しました。Codex が最初に使えるまでのゲスト受信量の中央値は 244.72 MiB から 1.64 MiB に減り、待ち時間は 87.0% 短縮しました。続けて Claude も使うと残りの取得が発生し、両方が使える時点での受信量は 244.72 MiB と 244.80 MiB でした。イメージの取得・展開は別途計測しています。[各条件の測定結果](https://github.com/hinoshiba/dockerfiles/pull/352)
+
+```sh
+python3 tests/benchmark-first-ai.py --tag native-acceptance --mode latest --samples 3
+python3 tests/benchmark-first-ai.py --tag native-acceptance --mode on-demand --samples 3
+```
+
+## 継続して計測する CI の使用量
+
+PR のイメージビルドでは、変更が 1 イメージに限られる場合のランナー割り当てが 8 件から 2 件になりました。全 8 イメージが対象の場合は依存関係の判定用に 1 件増えます。基準コミットまでの直近 30 件の first-parent 差分に同じ判定を適用すると、イメージビルドの割り当ては合計 240 件から 120 件になります。別ワークフローの launcher テストは macOS と Ubuntu の両方で実行します。[単一イメージ変更の実行](https://github.com/hinoshiba/dockerfiles/actions/runs/46439515720)・[全イメージ変更の実行](https://github.com/hinoshiba/dockerfiles/actions/runs/46440780428)
+
+変更前後のコミットが手元にある場合、`python3 scripts/image_build.py --plan --base <変更前のSHA>` で対象イメージを確認できます。この公開リポジトリの標準 GitHub ホステッドランナーは無料です。割り当て数は実行資源の指標として記録します。[GitHub Actions の課金仕様](https://docs.github.com/en/billing/concepts/product-billing/github-actions#how-use-of-github-actions-is-measured)
+
+## 空のホームからの workbench 起動
+
+workbench は新しい作業ユーザーを作る際、イメージ内でグループ権限を設定してある Rust と Vim を使います。Rust のホーム直下だけ所有者を設定し、ツールチェーンとドキュメントを再帰的に変更する作業を省きます。Apple の実機試験は、一般ユーザーとしてのローカル Cargo パッケージのコンパイル・インストール、Rustup ツールチェーンの登録と解除、Vim の書き込みを含みます。
+
+両イメージを同じエンジンに読み込んで次を実行します。各標本で新しいホストホームとコンテナを作り、Cargo と rustfmt の起動を確認して破棄します。初回イメージ取得は別途計測します。`--engine docker` で同じ手順を Docker Desktop に適用できます。
+
+```sh
+python3 tests/benchmark-workbench-cold.py --engine apple --samples 5 \
+    --baseline localhost/before/workbench:baseline --candidate localhost/after/workbench:candidate
+```
+
+同じ Mac で他のビルドと転送試験が終了した後、変更前のイメージと統合版を各エンジンで 5 組ずつ交互に起動しました。空のホームから一般ユーザーの `cargo` と `rustfmt` を起動し、Vim の設定ディレクトリに書き込めることを確認するまでの中央値です。VM またはコンテナの終了を含みます。
+
+| 実行環境 | 変更前 | 統合版 | 短縮率 |
+| --- | ---: | ---: | ---: |
+| Apple container | 1.99 秒 | 1.42 秒 | 28.6% |
+| Docker Desktop | 6.60 秒 | 0.84 秒 | 87.3% |
+
+他のビルドと並行した開発途中の計測では、Apple が 3.92 秒から 2.68 秒（各 5 回）、Docker が 20.39 秒から 2.63 秒（各 3 回）でした。[全標本と実行条件](https://github.com/hinoshiba/dockerfiles/pull/349)
+
+## Claude と Codex の開発コマンド
+
+`APPLE_AI_IMAGE` を指定した `make check-apple` は、Claude と Codex の各ランチャーで一般ユーザーの UID、選択した Agent での署名、および外部パッケージを取得しない Go と Rust のビルドを確認します。Go の実行結果を照合し、`cargo install --offline --path` で作ったコマンドをそのユーザーの PATH から実行します。
+
+AI セッションでは `go`、`rustc`、`cargo`、`rustup` を直接呼べます。`cargo install` の保存先は作業ユーザーの `~/.cargo/bin` です。`~/.rustup` に既存の設定やツールチェーンがあればそれを優先し、空のディレクトリではイメージ同梱版を読み取り専用で使います。別の Rust を追加したいセッションでは `export RUSTUP_HOME="$HOME/.rustup"` で個人用の保存先を選べます。
+
+workbench を新しい端末に導入し、その後 AI イメージを追加する場合の転送・展開は、独立した Apple ImageStore で確認できます。[Apple Silicon でのイメージ取得・展開](apple-cold-delivery.md)
+
+## 統合版の実機結果
+
+2026 年 12 月 1 日の Apple Silicon 端末で、`make check` の 208 件と、Apple container・Docker Desktop を対象とする `make check-apple` が成功しました。生成した Go、Rust、Node、Python の各プロジェクトで、通常の Docker 実行と SSH Agent による署名、Apple のオフラインテストを確認しました。通常の Docker 試験では、共有 Makefile の更新時刻がゲストの時計より 0.31〜0.32 秒先だったため GNU Make が警告を出しました。ビルド、出力、実行 UID、各テストの期待値はすべて一致しました。
+
+Docker Desktop を動かしたまま、Mac の PATH から Docker CLI を外し、Docker ソケットを共有しない workbench でも `native-workbench-smoke.py` が成功しました。Apple の子 VM の生成、標準入出力、終了コード、読み取り専用マウント、セッション終了時の片付けを確認しました。

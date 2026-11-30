@@ -53,7 +53,7 @@ jobs:
           import sys
 
           sys.path.insert(0, 'scripts')
-          from image_build import build_args
+          from image_build import build_args, build_layout
 
           repository = Path.cwd()
           docker_gid = grp.getgrnam('docker').gr_gid
@@ -68,12 +68,14 @@ jobs:
               images.insert(0, candidate_product)
           for image in images:
               tag = 'dockerfiles-lifecycle-' + image + ':candidate'
-              command = ['docker', 'buildx', 'build', '--platform', 'linux/amd64', '--load', '--tag', tag]
+              context, dockerfile, target = build_layout(repository, image)
+              command = ['docker', 'buildx', 'build', '--platform', 'linux/amd64', '--load',
+                         '--tag', tag, '--file', str(dockerfile)]
               for argument in build_args(repository, image):
                   command.extend(['--build-arg', argument])
-              if image in ('workbench', 'claude-codex'):
-                  command.extend(['--build-arg', 'local_docker_gid=' + str(docker_gid)])
-              command.append(str(repository / 'dockerfiles' / image))
+              if target:
+                  command.extend(['--target', target, '--build-arg', 'local_docker_gid=' + str(docker_gid)])
+              command.append(str(context))
               subprocess.run(command, check=True)
 
               smoke_scripts = ['composite-image-smoke.sh']

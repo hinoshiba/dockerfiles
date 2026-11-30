@@ -1,24 +1,40 @@
 #!/bin/bash
 set -eu
+source /usr/local/lib/dockerfiles/guest-init.sh
+
+LOCAL_WHOAMI=${LOCAL_WHOAMI:-workbench}
+LOCAL_HOME=${LOCAL_HOME:-/home/${LOCAL_WHOAMI}}
+
+# A second `make`/exec may arrive while the first shell is initializing its home.
+exec 9>/run/workbench-setup.lock
+flock 9
+
+# Apple shares the AI cache once and mounts SSH entries with individual access
+# modes. Recreate the host's SSH symlinks in the guest without following them
+# on the host or replacing a forwarded IdentityAgent socket at the same path.
+if [ "${DOCKERFILES_ENGINE:-}" = apple ] && [ ! -e /run/workbench-apple-links.ready ] &&
+    [ "$(findmnt -n -o TARGET -T "$LOCAL_HOME")" = / ]; then
+    for name in .codex .codex-cstm .claude .claude.json; do
+        if [ -e "${LOCAL_HOME}/.shared_ai_cache/$name" ] && [ ! -e "${LOCAL_HOME}/$name" ]; then
+            ln -snfT ".shared_ai_cache/$name" "${LOCAL_HOME}/$name"
+        fi
+    done
+    stage_apple_ssh_files "$LOCAL_HOME/.host.ssh"
+    touch /run/workbench-apple-links.ready
+fi
 
 # Explicit root mode still receives the shared directories and agent forwarding.
 if [ "${WORKBENCH_ROOT:-}" = 1 ]; then
     [ "$#" -gt 0 ] || set -- /bin/bash
     if [ "$1" = /usr/local/bin/exec_user.sh ]; then shift; fi
     [ "$#" -gt 0 ] || set -- /bin/bash
+    flock -u 9
+    exec 9>&-
     exec "$@"
 fi
 
-LOCAL_WHOAMI=${LOCAL_WHOAMI:-workbench}
-LOCAL_HOME=${LOCAL_HOME:-/home/${LOCAL_WHOAMI}}
 LOCAL_HOSTNAME=${LOCAL_HOSTNAME:-container}
 PATH_DOCKERFILES=${PATH_DOCKERFILES:-${LOCAL_HOME}/git/github.com/hinoshiba/dockerfiles}
-USER_ID=${LOCAL_UID:-9001}
-GROUP_ID=${LOCAL_GID:-9001}
-
-# A second `make`/exec may arrive while the first shell is initializing its home.
-exec 9>/run/workbench-setup.lock
-flock 9
 
 exec_usershell() {
     cd "${LOCAL_HOME}"
@@ -29,36 +45,26 @@ exec_usershell() {
     exec sudo -H -u "${LOCAL_WHOAMI}" env \
         HOME="${LOCAL_HOME}" USER="${LOCAL_WHOAMI}" LOGNAME="${LOCAL_WHOAMI}" \
         SSH_AUTH_SOCK="${SSH_AUTH_SOCK:-}" \
+        DOCKERFILES_SSH_AGENT_DISABLED="${DOCKERFILES_SSH_AGENT_DISABLED:-}" \
+        DOCKERFILES_SSH_FILES_DISABLED="${DOCKERFILES_SSH_FILES_DISABLED:-}" \
         DOCKERFILES_DOCKER_SSH_SOCK="${DOCKERFILES_DOCKER_SSH_SOCK:-}" \
         PATH="${LOCAL_HOME}/.cargo/bin:/usr/local/go/bin:${PATH}" \
         PATH_DOCKERFILES="${PATH_DOCKERFILES}" "$@"
 }
 
+if [ "${DOCKERFILES_ENGINE:-}" = apple ] && [ -S /run/dockerfiles-native.sock ]; then
+    # Apple forwards a guest-local socket owned by root on every VM start.
+    chown "${LOCAL_UID:-9001}:${LOCAL_GID:-9001}" /run/dockerfiles-native.sock
+    chmod 600 /run/dockerfiles-native.sock
+fi
+
 if getent passwd "${LOCAL_WHOAMI}" >/dev/null; then
     exec_usershell "$@"
 fi
 
-printf 'Starting with UID: %s, GID: %s\n' "$USER_ID" "$GROUP_ID"
-getent group docker >/dev/null || groupadd docker
-if [ -n "${LOCAL_DOCKER_GID:-}" ]; then
-    groupmod -g "${LOCAL_DOCKER_GID}" docker
-fi
-useradd -u "$USER_ID" -o -m "${LOCAL_WHOAMI}"
-groupmod -g "$GROUP_ID" "${LOCAL_WHOAMI}"
-passwd -d "${LOCAL_WHOAMI}"
-usermod -L "${LOCAL_WHOAMI}"
-gpasswd -a "${LOCAL_WHOAMI}" docker
-if [ -S /var/run/docker.sock ]; then
-    chown root:docker /var/run/docker.sock
-    chmod 660 /var/run/docker.sock
-elif [ "${DOCKER_SOCKET_DISABLED:-}" != 1 ]; then
-    echo 'ERROR: Docker socket is missing; use docker_socket=n only to explicitly disable Docker integration.' >&2
-    exit 1
-fi
+create_guest_user
+usermod -aG workbench-tools "$LOCAL_WHOAMI"
 chown -R "${LOCAL_WHOAMI}:${LOCAL_WHOAMI}" /etc/dotfiles
-printf '%s ALL=NOPASSWD: ALL\n' "${LOCAL_WHOAMI}" > "/etc/sudoers.d/workbench-user"
-chmod 440 /etc/sudoers.d/workbench-user
-
 mkdir -p "${LOCAL_HOME}"
 chown "${LOCAL_WHOAMI}:${LOCAL_WHOAMI}" "${LOCAL_HOME}"
 if [ "${LOCAL_HOME}" != "/home/${LOCAL_WHOAMI}" ]; then
@@ -73,32 +79,18 @@ sudo -u "${LOCAL_WHOAMI}" cp /etc/dotfiles/bashrc "${LOCAL_HOME}/.bashrc"
     if [ -n "${SSH_AUTH_SOCK:-}" ]; then printf 'export SSH_AUTH_SOCK=%q\n' "${SSH_AUTH_SOCK}"; fi
     if [ -n "${DOCKERFILES_DOCKER_SSH_SOCK:-}" ]; then printf 'export DOCKERFILES_DOCKER_SSH_SOCK=%q\n' "${DOCKERFILES_DOCKER_SSH_SOCK}"; fi
 } >> "${LOCAL_HOME}/.bashrc"
-for socket in "${SSH_AUTH_SOCK:-}" "${SSH_AGENT_ALIAS:-}"; do
-    if [ -n "$socket" ] && [ -S "$socket" ]; then
-        chown "${LOCAL_WHOAMI}:${LOCAL_WHOAMI}" "$socket"
-        if [ "${DOCKERFILES_ENGINE:-}" = apple ]; then chmod 600 "$socket"; fi
-        # Apple creates socket-only parent directories as root/0700. Give the
-        # user access to guest-created parents, never chmod a shared host tree.
-        parent=$(dirname "$socket")
-        while [ "${DOCKERFILES_ENGINE:-}" = apple ] && [[ "$parent" == "${LOCAL_HOME}/"* ]]; do
-            if [ "$(findmnt -n -o FSTYPE -T "$parent")" != virtiofs ]; then
-                chown "${LOCAL_WHOAMI}:${LOCAL_WHOAMI}" "$parent"
-                chmod u+rwx "$parent"
-            fi
-            parent=$(dirname "$parent")
-        done
-    fi
-done
+stage_guest_sockets "$LOCAL_HOME" "$LOCAL_HOME/.host.ssh" required
 
+# COPY creates the root of each toolkit directory with mode 0755. Cargo and
+# rustup write state there; only these two directory inodes need a new owner.
 for directory in .cargo .rustup; do
-    mv "/root/${directory}" "${LOCAL_HOME}/${directory}"
-    chown -R "${LOCAL_WHOAMI}:${LOCAL_WHOAMI}" "${LOCAL_HOME}/${directory}"
+    chown --dereference "$LOCAL_WHOAMI:$LOCAL_WHOAMI" "/root/$directory"
+    mv -T "/root/$directory" "$LOCAL_HOME/$directory"
 done
 for name in vimrc screenrc selected_editor gitignore_global; do
     ln -sf "/etc/dotfiles/${name}" "${LOCAL_HOME}/.${name}"
 done
-cp -r /var/dotfiles/.vim "${LOCAL_HOME}/.vim"
-chown -R "${LOCAL_WHOAMI}:${LOCAL_WHOAMI}" "${LOCAL_HOME}/.vim"
+ln -s /var/dotfiles/.vim "$LOCAL_HOME/.vim"
 if [ -d "${LOCAL_HOME}/.host.ssh" ]; then
     ln -s "${LOCAL_HOME}/.host.ssh" "${LOCAL_HOME}/.ssh"
 fi

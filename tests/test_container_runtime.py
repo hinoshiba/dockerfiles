@@ -31,6 +31,57 @@ class RuntimeTests(unittest.TestCase):
         with patch("container_runtime.apple_supported", return_value=True):
             return Runtime("apple")
 
+    def test_apple_socket_opt_out_checks_metadata_and_actual_mounts(self):
+        environment = ['DOCKERFILES_SSH_AGENT_DISABLED=1', 'DOCKER_SOCKET_DISABLED=1']
+        for ssh, mounts, error in ((False, [], None),
+                                   (True, [], 'ssh_agent=n'),
+                                   (False, ['/run/host-services/ssh-auth.sock'], 'ssh_agent=n'),
+                                   (False, ['/var/run/docker.sock'], 'docker_socket=n')):
+            with self.subTest(ssh=ssh, mounts=mounts):
+                config = dict(ssh=ssh, mounts=[dict(destination=path) for path in mounts],
+                              initProcess=dict(environment=environment))
+                runtime = self.apple()
+                with patch.object(runtime, 'call', return_value=completed(json.dumps([dict(configuration=config)]))):
+                    if error:
+                        with self.assertRaisesRegex(RuntimeError, error):
+                            runtime.require_disabled_integrations('sample', ssh_agent=True, docker_socket=True,
+                                                                  ssh_files=False)
+                    else:
+                        runtime.require_disabled_integrations('sample', ssh_agent=True, docker_socket=True,
+                                                              ssh_files=False)
+
+    def test_ssh_file_opt_out_reuse_checks_reserved_paths_and_link_metadata(self):
+        marker = ['DOCKERFILES_SSH_FILES_DISABLED=1']
+        homes = marker + ['LOCAL_HOME=/Users/example', 'LOCAL_WHOAMI=example']
+        cases = [
+            (homes, '/run/dockerfiles-ssh-agent.sock', True),
+            (homes, '/Users/example/.ssh-backup', True),
+            (homes, '/Users/example/.host.ssh/unknown-name', False),
+            (homes, '/home/example/.ssh', False),
+            (homes + ['DOCKERFILES_APPLE_SSH_LINKS={}'], '/src', False),
+            (homes + ['SSH_AGENT_ALIAS=/configured.sock'], '/src', False),
+            ([], '/src', False),
+            (marker, '/project/.ssh', True),
+        ]
+        for engine in ('apple', 'docker'):
+            runtime = self.apple() if engine == 'apple' else Runtime(engine)
+            for environment, destination, allowed in cases:
+                with self.subTest(engine=engine, destination=destination, allowed=allowed):
+                    if engine == 'apple':
+                        config = dict(ssh=True, mounts=[dict(destination=destination)],
+                                      initProcess=dict(environment=environment))
+                        record = dict(configuration=config)
+                    else:
+                        record = dict(Config=dict(Env=environment), Mounts=[dict(Destination=destination)])
+                    with patch.object(runtime, 'call', return_value=completed(json.dumps([record]))):
+                        if allowed:
+                            runtime.require_disabled_integrations('sample', ssh_agent=False, docker_socket=False,
+                                                                  ssh_files=True)
+                        else:
+                            with self.assertRaisesRegex(RuntimeError, 'ssh_files=n'):
+                                runtime.require_disabled_integrations('sample', ssh_agent=False, docker_socket=False,
+                                                                      ssh_files=True)
+
     def test_supported_os_arch_matrix(self):
         for system, arch, version, expected in [
             ("Darwin", "arm64", "26.5.2", True),
@@ -88,7 +139,7 @@ class RuntimeTests(unittest.TestCase):
                 patch("container_runtime.subprocess.run", return_value=completed("[]")) as run:
             runtime.ensure()
         self.assertEqual(run.call_args_list[0].args[0], ["brew", "install", "container"])
-        self.assertEqual(run.call_args_list[1].args[0], ["container", "list", "--all", "--format", "json"])
+        self.assertEqual(run.call_args_list[1].args[0], ["container", "list", "--quiet"])
 
     def test_service_probe_failure_starts_then_verifies(self):
         runtime = self.apple()
@@ -115,6 +166,14 @@ class RuntimeTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Cannot connect"):
                 runtime.ensure()
 
+    def test_docker_health_checks_the_server_in_the_selected_context(self):
+        runtime = Runtime("docker")
+        with patch("container_runtime.shutil.which", return_value="docker"), \
+                patch.object(runtime, "call", return_value=completed("29.5.3\n")) as call:
+            runtime.ensure()
+        call.assert_called_once_with(("version", "--format", "{{.Server.Version}}"),
+                                     capture=True, check=False, timeout=10)
+
     def test_call_preserves_arguments_and_terminal(self):
         runtime = Runtime("docker")
         args = ["run", "-v", "/a b/$c:/a b/$c", "image", "echo", "$(touch /bad)"]
@@ -128,7 +187,7 @@ class RuntimeTests(unittest.TestCase):
     def test_run_memory_and_exec_terminal_options(self):
         runtime = self.apple()
         with patch.object(runtime, "call") as call:
-            runtime.run(["-i", "-t", "image", "/bin/bash"])
+            runtime.run(["-i", "-t"], "image", ["/bin/bash"])
             self.assertEqual(call.call_args.args[0], ["run", "--memory", "4g", "-i", "-t", "image", "/bin/bash"])
             runtime.exec(["-i", "-t", "workbench", "/bin/bash"])
             self.assertEqual(call.call_args.args[0], ["exec", "-i", "-t", "workbench", "/bin/bash"])
@@ -158,9 +217,9 @@ class RuntimeTests(unittest.TestCase):
                 patch('container_runtime.subprocess.run', side_effect=execute):
             if failure:
                 with self.assertRaises(type(failure)):
-                    runtime.run(['--detach', '--interactive', '--tty', 'image'])
+                    runtime.run(['--detach', '--interactive', '--tty'], 'image', [])
             else:
-                self.assertEqual(runtime.run(['--detach', '--interactive', '--tty', 'image']).returncode, 0)
+                self.assertEqual(runtime.run(['--detach', '--interactive', '--tty'], 'image', []).returncode, 0)
         self.assertEqual(len(descriptors), 2)
         for descriptor in descriptors:
             with self.assertRaises(OSError, msg='temporary host PTY must close after native run'):
@@ -174,40 +233,49 @@ class RuntimeTests(unittest.TestCase):
 
     def test_docker_detach_does_not_create_host_pty(self):
         runtime = Runtime('docker')
-        args = ['--detach', '--interactive', '--tty', 'image']
+        options = ['--detach', '--interactive', '--tty']
         with patch('container_runtime.sys.stdin.isatty', return_value=False), \
                 patch('pty.openpty') as open_terminal, \
                 patch.object(runtime, 'call') as call:
-            runtime.run(args)
+            runtime.run(options, 'image', [])
         open_terminal.assert_not_called()
-        call.assert_called_once_with(['run', *args])
+        call.assert_called_once_with(['run', *options, 'image'])
 
     def test_apple_detach_inherits_existing_terminal(self):
         runtime = self.apple()
-        args = ['--detach', '--interactive', '--tty', 'image']
+        options = ['--detach', '--interactive', '--tty']
         with patch('container_runtime.sys.stdin.isatty', return_value=True), \
                 patch('pty.openpty') as open_terminal, \
                 patch.object(runtime, 'call') as call:
-            runtime.run(args)
+            runtime.run(options, 'image', [])
         open_terminal.assert_not_called()
-        call.assert_called_once_with(['run', '--memory', '4g', *args])
+        call.assert_called_once_with(['run', '--memory', '4g', *options, 'image'])
+
+    def test_guest_detach_and_tty_arguments_preserve_piped_input(self):
+        runtime = self.apple()
+        command = ['example', '--detach', '--tty']
+        with patch('container_runtime.sys.stdin.isatty', return_value=False), \
+                patch('pty.openpty') as open_terminal, patch.object(runtime, 'call') as call:
+            runtime.run(['--interactive'], 'image', command)
+        open_terminal.assert_not_called()
+        call.assert_called_once_with(['run', '--memory', '4g', '--interactive', 'image', *command])
 
     def test_memory_override_does_not_change_docker(self):
         with patch.dict(os.environ, {"CONTAINER_MEMORY": "8g"}):
             runtime = self.apple()
             with patch.object(runtime, "call") as call:
-                runtime.run(["image"])
+                runtime.run([], "image", [])
                 self.assertEqual(call.call_args.args[0], ["run", "--memory", "8g", "image"])
             runtime = Runtime("docker")
             with patch.object(runtime, "call") as call:
-                runtime.run(["image"])
+                runtime.run([], "image", [])
                 self.assertEqual(call.call_args.args[0], ["run", "image"])
 
     def test_empty_make_exports_keep_memory_defaults(self):
         runtime = self.apple()
         with patch.dict(os.environ, {"CONTAINER_MEMORY": "", "CONTAINER_BUILD_MEMORY": ""}), \
                 patch.object(runtime, "call") as call:
-            runtime.run(["image"])
+            runtime.run([], "image", [])
             self.assertEqual(call.call_args.args[0][1:3], ["--memory", "4g"])
             runtime.build(".", "image", [], False)
             self.assertEqual(call.call_args.args[0][1:3], ["--memory", "4g"])
@@ -215,7 +283,7 @@ class RuntimeTests(unittest.TestCase):
     def test_unresponsive_docker_health_is_bounded(self):
         runtime = Runtime("docker")
         with patch("container_runtime.shutil.which", return_value="docker"), \
-                patch.object(runtime, "call", side_effect=subprocess.TimeoutExpired("docker info", 10)) as call:
+                patch.object(runtime, "call", side_effect=subprocess.TimeoutExpired("docker version", 10)) as call:
             with self.assertRaisesRegex(RuntimeError, "Cannot connect"):
                 runtime.ensure()
         self.assertEqual(call.call_args.kwargs["timeout"], 10)
@@ -358,7 +426,7 @@ class SignedInstallerTests(unittest.TestCase):
         return [io.BytesIO(json.dumps(self.metadata).encode()), io.BytesIO(self.package)]
 
     def test_verified_official_package_is_installed_then_deleted(self):
-        with patch('container_runtime.urllib.request.urlopen', side_effect=self.responses()) as download, \
+        with patch('urllib.request.urlopen', side_effect=self.responses()) as download, \
                 patch('container_runtime.subprocess.run', return_value=completed()) as run, \
                 patch('container_runtime.os.geteuid', return_value=501):
             install_apple_package()
@@ -371,7 +439,7 @@ class SignedInstallerTests(unittest.TestCase):
 
     def test_missing_digest_still_requires_valid_package_signature(self):
         self.metadata['assets'][0].pop('digest')
-        with patch('container_runtime.urllib.request.urlopen', side_effect=self.responses()), \
+        with patch('urllib.request.urlopen', side_effect=self.responses()), \
                 patch('container_runtime.subprocess.run', return_value=completed()) as run, \
                 patch('container_runtime.os.geteuid', return_value=0):
             install_apple_package()
@@ -380,14 +448,14 @@ class SignedInstallerTests(unittest.TestCase):
 
     def test_bad_checksum_never_executes_installer(self):
         self.metadata['assets'][0]['digest'] = 'sha256:' + '0' * 64
-        with patch('container_runtime.urllib.request.urlopen', side_effect=self.responses()), \
+        with patch('urllib.request.urlopen', side_effect=self.responses()), \
                 patch('container_runtime.subprocess.run') as run:
             with self.assertRaisesRegex(RuntimeError, 'SHA-256 mismatch'):
                 install_apple_package()
         run.assert_not_called()
 
     def test_bad_signature_never_runs_sudo_or_installer(self):
-        with patch('container_runtime.urllib.request.urlopen', side_effect=self.responses()), \
+        with patch('urllib.request.urlopen', side_effect=self.responses()), \
                 patch('container_runtime.subprocess.run', side_effect=subprocess.CalledProcessError(1, 'pkgutil')) as run:
             with self.assertRaisesRegex(RuntimeError, 'signature validation failed'):
                 install_apple_package()
@@ -396,7 +464,7 @@ class SignedInstallerTests(unittest.TestCase):
 
     def test_unsigned_asset_is_never_selected(self):
         self.metadata['assets'][0]['name'] = 'container-installer-unsigned.pkg'
-        with patch('container_runtime.urllib.request.urlopen', side_effect=self.responses()) as download, \
+        with patch('urllib.request.urlopen', side_effect=self.responses()) as download, \
                 patch('container_runtime.subprocess.run') as run:
             with self.assertRaisesRegex(RuntimeError, 'official signed installer'):
                 install_apple_package()
@@ -405,7 +473,7 @@ class SignedInstallerTests(unittest.TestCase):
 
     def test_asset_must_come_from_apple_container_release(self):
         self.metadata['assets'][0]['browser_download_url'] = 'https://example.invalid/installer.pkg'
-        with patch('container_runtime.urllib.request.urlopen', side_effect=self.responses()) as download, \
+        with patch('urllib.request.urlopen', side_effect=self.responses()) as download, \
                 patch('container_runtime.subprocess.run') as run:
             with self.assertRaisesRegex(RuntimeError, 'official signed installer'):
                 install_apple_package()

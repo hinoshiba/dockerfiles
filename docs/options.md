@@ -50,9 +50,16 @@ $ make target=python mount=/home/john/src/pythoncodes/
 | `engine=apple` / `engine=docker` | 使用する実行環境を明示。イメージとコンテナの保管先は別々 |
 | `auto_install=n` | 未導入の Apple container の自動インストールを無効化。指定しなければ Homebrew 経由、Homebrew がない場合は Apple 公式の署名済み package で導入 |
 | `ssh_agent=<socket>` | 転送元の SSH Agent を明示。1Password の Agent にも使用可能 |
+| `ssh_agent=n` | SSH Agent の自動転送と子コンテナ向けの Agent ブリッジを無効化。Docker ソケットは独立して指定できます |
+| `ssh_files=n` | ホストの `~/.ssh` の自動共有を省きます。Agent を有効にした場合はゲストの `SSH_AUTH_SOCK` で署名できます。子 workbench と新しく生成した言語プロジェクトにも引き継ぎます |
+| `ai_build=n` | Claude/Codex 起動前のプロジェクト内スクリプト（`.claude-build`、`.codex-build`）をスキップ。通常は該当ファイルがあればイメージのユーザー初期化前に実行します |
 | `docker_socket=<path>` | Docker/Compose 連携用の Unix socket を指定 |
 | `docker_ssh_agent=<path>` | Docker daemon 側から見える SSH Agent socket。Apple workbench 内から起動する Docker コンテナへの Agent 転送元を指定 |
 | `docker_socket=n` | Docker 連携を明示的に無効化。通常の workbench では指定不要 |
+| `native_images=<refs>` | Apple workbench から起動を許すローカルイメージ名。空白区切りで 1〜16 個。セッション開始時の digest を固定します |
+| `native_project=<dir>` | Apple 子コンテナに `-v "<dir>:/workspace:ro"` で渡せるディレクトリを 1 つ指定します |
+| `native_memory=1G` | Mac でセッション開始時に選ぶ Apple 子 VM のメモリ。既定 256 MiB、最大 1 GiB |
+| `native_writable=y` | 信頼するイメージで `--read-only` を省略し、一時 VM のルートへ書き込めます |
 | `CONTAINER_MEMORY=4g` | Apple container の実行時メモリ。既定値 4 GiB |
 | `CONTAINER_BUILD_MEMORY=4g` | Apple container のビルド時メモリ。既定値 4 GiB |
 

@@ -18,12 +18,7 @@ macOS の `pkgutil --check-signature` が成功した package だけを `install
 この場合は macOS の管理者パスワードが必要になることがあります。`auto_install=n` では
 どちらの方法による導入も行いません。
 
-Apple container は Docker daemon / Docker API の実装ではありません。
-`engine=apple` は workbench 自体の実行環境を選びます。workbench 内の
-`docker`、`docker compose`、devcontainers、言語テンプレートなどが利用する
-Docker daemon は引き続き別途必要です。Apple と Docker のイメージ保管場所、
-コンテナ一覧、ビルドキャッシュも別です。実行環境を切り替えた後は、その環境で
-イメージを pull または build してください。
+`engine=apple` は workbench 自体を Apple container で起動します。Mac で `make native-workbench` を選ぶと、許可済みイメージのオフライン `docker run` と、新しく生成した言語テンプレートの `make d-test-offline` を Docker daemon なしで実行できます。Docker Compose、devcontainers、書き込み・ネットワークを使う従来のテンプレートコマンド、その他の Docker API 操作には Docker daemon が必要です。Apple と Docker はイメージ、コンテナ一覧、ビルドキャッシュを個別に管理します。使用する環境にイメージを pull または build してください。[オフラインコマンドの実行条件](#workbench-内のオフラインコマンドを-apple-container-で実行する)
 
 この変更の entrypoint を含むイメージを使用してください。公開イメージの更新前や
 ソース変更の検証時は `make target=workbench localimg=y nocache=n` で手元からビルドできます。
@@ -50,6 +45,10 @@ Apple container の `--mount type=bind` は、1.0.0 ではファイルと Unix s
 ([Apple の mount parser](https://github.com/apple/container/blob/1.0.0/Sources/Services/ContainerAPIService/Client/Parser.swift),
 [socket 転送実装](https://github.com/apple/container/blob/1.0.0/Sources/Services/RuntimeLinux/Server/RuntimeService.swift))
 
+Apple container 1.0.0 は、ディレクトリとその直下の単一ファイルを別々にマウントすると、単一ファイルの共有元として親ディレクトリを予約します。workbench では `.ssh` 直下の項目を個別に共有し、通常ファイルの `known_hosts` だけを書き込み可能にします。AI コンテナでは `known_hosts` も読み取り専用です。新しい直下の項目名は次にコンテナを作成したときに反映します。シンボリックリンクはゲスト内に再現するので、共有していないホストのリンク先はゲストから参照できません。Apple workbench の AI 設定は `~/.shared_ai_cache` を一度マウントし、その中の設定にゲスト内からリンクします。[Apple の単一ファイルマウント仕様](https://github.com/apple/containerization/blob/0.33.3/docs/single-file-mounts.md)
+
+表の読み書き権限はコンテナ内のマウント先で確認したものです。Apple の単一ファイル共有では、その親ディレクトリがゲスト VM のファイル共有に使われます。VM に渡す範囲そのものを限定する必要がある資料は、専用のホストディレクトリに置いて共有します。[Apple の共有範囲の説明](https://github.com/apple/containerization/blob/0.33.3/docs/single-file-mounts.md#trade-offs)
+
 1Password の SSH Agent も通常の SSH Agent と同様に転送します。転送元は
 `ssh_agent=<socket>` の明示指定、`ssh -G github.com` が返す使用可能な
 `IdentityAgent`、`SSH_AUTH_SOCK` の順に選びます。これにより、macOS の標準 Agent と
@@ -66,6 +65,8 @@ Apple container では `--ssh` を使用し、コンテナ内の `SSH_AUTH_SOCK`
 書き換える必要はありません。AI 用コンテナではホームパスを `/home/<user>` に、
 workbench の `.ssh` 配下は共有先の `.host.ssh` に対応させます。ホストごとに異なる
 複数の Agent を選択する設定は、利用する接続先それぞれで確認してください。
+
+1Password を使い、Mac の SSH 設定や鍵ファイルをコンテナに渡したくない場合は `ssh_files=n` を指定します。ホスト側で `IdentityAgent` を読み取って転送元を選び、ゲスト側は `SSH_AUTH_SOCK` を使用します。この起動ではホストの `config`、`known_hosts`、鍵ファイルの自動共有と設定用ソケット別名を省きます。ホスト固有の接続先別名や既知ホストの記録を必要とする作業には既定の共有を使えます。
 
 ```sh
 make target=workbench ssh_agent="$HOME/.1password/agent.sock"
@@ -88,9 +89,38 @@ Docker Desktop 経由の転送は Desktop 側の Agent 設定を使用します�
 終了時に削除します。これにより Apple workbench 内から Docker を起動する場合も、
 Docker daemon が同じ絶対パスのマスクを参照できます。
 
-`docker_socket=n` を明示した場合だけ、コンテナ内の Docker 連携を無効にできます。
+通常の workbench では `docker_socket=n` を指定すると Docker ソケットの共有を省けます。
 指定がない場合は必要な Docker daemon/socket が利用できなければ、原因を表示して
 起動を止めます。
+
+## workbench 内のオフラインコマンドを Apple container で実行する
+
+Apple silicon の Mac で、Docker Desktop を起動せず、許可したイメージの単発コマンドを実行できます。Mac でイメージを準備し、名前付きの workbench をフォアグラウンドで開きます。
+
+```sh
+container image pull alpine:3.22
+make native-workbench cname=offline native_images=alpine:3.22 native_project="$PWD"
+```
+
+workbench 内では、通常の `docker` コマンドで実行します。`/absolute/project` には Mac 側で指定したディレクトリの正規化済み絶対パスを入れます。
+
+```sh
+docker run --rm --network none --read-only alpine:3.22 uname -m
+printf 'hello\n' | docker run -i --rm --network none --read-only alpine:3.22 wc -c
+docker run --rm --network none --read-only -v '/absolute/project:/workspace:ro' -w /workspace alpine:3.22 ls
+```
+
+- `make target=workbench native_images=alpine:3.22` では従来どおり Docker ソケットも利用します。専用の `make native-workbench` はソケット共有を既定で省きます。この専用ターゲットでも `docker_socket=/absolute/path/to/docker.sock` で Docker の併用が可能です。
+- 同じセッションに別の Mac 端末から `make attach target=workbench cname=offline` で参加できます。最初のシェルを終了するか、`make stop target=workbench cname=offline` を実行すると、VM、セッション用ソケット、固定 digest の一時参照を片付けます。既存の同名コンテナがある場合は別の名前を指定します。
+- Apple で扱うのは `run --rm --network none --read-only IMAGE [引数...]` です。`-i`（パイプ・ファイル入力）、`-e KEY=value`、`-w /dir`、指定済みプロジェクトの `-v "<dir>:/workspace:ro"` に対応します。書き込み用の一時ルートが必要なら、Mac の起動時に `native_writable=y` を指定すると `--read-only` を省略できます。書き込み分は VM の終了まで Mac のディスクを使用します。
+- 名前付き・バックグラウンドの子、TTY、任意のマウント、通常のネットワーク、Compose、ビルド、devcontainers、未登録イメージ、Docker コンテキストやグローバルオプションを使う処理は、その引数のまま Docker CLI に渡します。デーモンが必要な処理には Docker ソケットまたは明示した Docker の接続先が必要です。Apple が受理した処理は一度だけ実行し、終了コードと出力を呼び出し元に返します。
+- Mac の仲介処理はこの workbench の専用 Unix ソケットで受け付けます。子 VM は Linux arm64、CPU 1 個、メモリは既定 256 MiB、同時 1 個、1 回 120 秒まで。標準入力、および標準出力と標準エラーの合計はそれぞれ 16 MiB までです。上限に達した処理はエラーを返します。子への Agent、Docker ソケット、ホスト環境の自動転送はありません。プロジェクトの読み取り許可は開いたディレクトリの inode に固定し、Mac 側でそのパスが置き換わっても元のディレクトリを指します。対応する inode パスを提供しないボリュームは起動時にエラーになります。
+
+Apple container 1.0.0 の tmpfs はマウントオプションを指定できません。通常の `docker run --tmpfs` は Docker に委譲します。[Apple container の tmpfs 解析](https://github.com/apple/container/blob/1.0.0/Sources/Services/ContainerAPIService/Client/Parser.swift#L332-L339)
+
+生成した言語プロジェクトの `make d-test-offline` は `--pull=never`、呼び出しユーザーの数値 UID/GID、許可済みディレクトリの読み取り専用 bind を使います。Go と Rust は一時ファイル上のテストバイナリを実行します。必要に応じて Mac のセッション開始時に `native_memory=512M` または `native_memory=1G` で子 VM の上限を選べます。[オフラインテスト](workbench/templates.md#読み取り専用でオフラインテストを実行する)
+
+Mac 上の再現試験は `python3 tests/native-workbench-smoke.py --image <creator>/workbench:<tag>` で実行できます。作成した workbench に変更版のラッパーを含め、事前に Apple ストアに `alpine:3.22` を用意してください。Docker 側にも同じイメージを用意して `--docker-socket <path>` を追加すると、同一ゲストから各エンジンの実行時間を計測します。Apple container 1.0.0 のこの Mac では `true` を 5 回起動した中央値が Apple 1.040 秒、Docker Desktop 0.226 秒でした。このモードで削減できるのは、対象コマンドだけを実行するときに常駐させる Docker デーモンです。[Apple の実行アーキテクチャ](https://github.com/apple/container/blob/1.0.0/docs/technical-overview.md)
 
 ## ネットワークと端末の差異
 
@@ -116,6 +146,8 @@ container には適用されないので、普段の作業では `screen` の de
 `make target=workbench` による追加シェルも確認してください。
 
 ## 回帰確認の一覧
+
+コマンド別の合格条件、実機での `make check-apple`、1Password の対話確認、性能比較の再現手順は [Mac の受け入れテスト](apple-acceptance.md) にまとめています。
 
 以下は移行時・実行環境更新時の確認項目です。自動テストの成功だけで、1Password の
 実際の承認操作やネットワークの個別設定まで検証済みという意味にはなりません。
@@ -180,3 +212,79 @@ Docker Engine 29.10.0（Linux arm64）で確認しました。
 AI サービスへの実ログインはこの検証に含めません。自動インストールは既存環境を変更せず
 モックで分岐・署名検証・失敗時の中止を確認しました。Docker Desktop 固有のネットワーク・
 Agent 動作が必要な場合は `engine=docker` を使用できます。
+
+## Issue #336 の AI イメージ容量と互換性（2026-11-30）
+
+Apple silicon、macOS 26.5.2、Apple container 1.0.0 で `claude-codex` を Linux arm64 向けにビルドしました。比較対象は 2026-11-28 公開の arm64 マニフェスト `hinoshiba/claude-codex@sha256:bcb990cd580608fdfb7c654100f83532e078d71e1f2d00924c161138727e9cb4` です。両方とも Python 3.12.16、Node 26.13.1、Go 1.27.4、Rust 1.100.0 を使用しています。
+
+| Linux arm64 の OCI レイヤー | 公開イメージ | 改修後 | 削減率 |
+| --- | ---: | ---: | ---: |
+| 圧縮済みレイヤーの合計 | 1,402,768,132 bytes | 960,690,338 bytes | 31.5% |
+| 展開したレイヤー tar の合計 | 4,454,181,888 bytes | 3,544,189,440 bytes | 20.4% |
+
+Python のソースとアーカイブ、`n` が展開した Node の二重コピー、pip と npm の取得キャッシュをビルド中に削除しました。測定値は初回配布のレイヤー容量です。既存レイヤーを共有する環境での転送量はローカルにある内容で変わります。[Docker のビルド推奨事項](https://docs.docker.com/build/building/best-practices/)
+
+PATH 内の実行可能コマンド名 703 個とインストール済み Debian パッケージ名 233 個は、公開イメージと全件一致しました。以前は読み込めなかった Python の `bz2`、`lzma`、`sqlite3` は、圧縮・展開とインメモリ SQL の実行で検証しています。オフラインのコンパイル試験は C++、CGo、Rust で成功し、同梱 Codex 0.169.0、Dev Container CLI 0.90.0 と Docker Compose の起動も確認しました。
+
+候補のビルドと機能試験は次のコマンドで再実行できます。
+
+```sh
+make build target=claude-codex engine=apple localimg=y nocache=n
+image=localhost/claude-codex:latest
+container run --rm --network none --interactive --entrypoint /bin/bash \
+    --env "EXPECTED_PYTHON=$(cat version/python/strict)" \
+    --env "EXPECTED_NODE=$(cat version/node/strict)" \
+    --env "EXPECTED_GO=$(cat version/golang/strict)" \
+    --env "EXPECTED_RUST=$(cat version/rust/strict)" \
+    "$image" -s < tests/composite-image-smoke.sh
+```
+
+レイヤー容量は `container image save --platform linux/arm64` で保存した OCI アーカイブから集計します。`container image inspect` の arm64 variant の digest に対応するマニフェストを読み、各 `layers[].size` を合算します。展開容量は各 gzip レイヤーを解凍した tar ストリームのバイト数の合計です。
+
+## workbench と AI イメージの初期化
+
+workbench・Claude・Codex は、イメージに同梱した `/usr/local/lib/dockerfiles/guest-init.sh` で作業ユーザー、SSH のファイル別マウント、転送ソケットを準備します。workbench は初回セットアップと再接続をロックで調停し、AI イメージはその後に選択した CLI と skills を準備します。Docker の bind mount は既存グループへの参加でアクセスを許し、Apple 側でゲストに作ったソケットにはゲストの所有権を設定します。
+
+通常のビルドは `make build target=workbench` または `make build target=claude-codex` です。低レベルのビルドコマンドを使う場合は、`python3 scripts/image_build.py workbench` などで、その checkout のコンテキスト、Dockerfile、target、バージョン引数を確認できます。共通の初期化コードを変更すると、CI とローカルの両方で 2 イメージが再ビルド対象になります。
+
+## 複合イメージのコールドビルドを比較する
+
+`claude` と `codex` は同じ `claude-codex` イメージを使います。`workbench` と `claude-codex` は、Ubuntu、Rust、Go、Node、Python の各ビルド段階を共有します。Python は Ubuntu 上で PGO を有効にしてコンパイルします。静的ライブラリと標準ライブラリのテストも残し、組み込み用の C プログラムを実行して検証します。Node はリリース署名から検証したアーカイブを展開し、Go は公開チェックサムと照合します。[Node.js の署名検証](https://github.com/nodejs/release-keys) ・ [Go の配布物と SHA-256](https://go.dev/dl/)
+
+以下はリポジトリのルートから実行します。2 イメージを別々に `--no-cache` でビルドし、ビルダーの既存キャッシュを削除せずに各工程を実行します。Apple の基本イメージ、OS のファイルキャッシュ、ネットワーク経路は Mac の現状を使用します。同じビルダーの共有キャッシュを試す際は、1 個目を `--no-cache` でビルドした直後に、2 個目の `--no-cache` を外します。[Apple container のビルドコマンド](https://github.com/apple/container/blob/1.0.0/docs/command-reference.md#container-build) ・ [BuildKit の並列ビルド](https://docs.docker.com/build/buildkit/)
+
+```bash
+args=(
+    --build-arg "strict=$(cat version/ubuntu/strict)"
+    --build-arg "PYTHON_VERSION=$(cat version/python/strict)"
+    --build-arg "PYTHON_MAJOR=$(cat version/python/major)"
+    --build-arg "NODE_VERSION=$(cat version/node/strict)"
+    --build-arg "GO_VERSION=$(cat version/golang/strict)"
+    --build-arg "RUST_VERSION=$(cat version/rust/strict)"
+)
+for target in workbench claude-codex; do
+    (cd dockerfiles && /usr/bin/time -p container build --no-cache --arch arm64 --memory 4g \
+        --progress plain --target "$target" --file shared/Dockerfile \
+        "${args[@]}" --tag "localhost/comparison/$target:test" .)
+done
+python3 tests/measure-composite-layers.py \
+    localhost/comparison/workbench:test localhost/comparison/claude-codex:test
+```
+
+容量の測定では、Linux arm64 の OCI マニフェストから圧縮済みレイヤーのサイズを読みます。`unique_pair_bytes` は両方のイメージを取得する際に必要な異なるレイヤーの合計、`ai_after_workbench_bytes` は workbench を取得した後に AI イメージのために追加で必要なレイヤーの合計です。マニフェストや通信ヘッダーのサイズは含みません。
+
+### Issue #345 の実測結果（2026-11-30〜12-01）
+
+M1 Pro の Mac（macOS 26.5.2、Apple container 1.0.0、ビルダー 2 CPU / 4 GiB）で同じバージョンの Ubuntu、Rust、Go、Node、Python を使用しました。旧 Dockerfile は `c2be756`、共有 Dockerfile の初稿は Rust の一覧順と Python のレイヤー分割を変更する前の実装です。時間はコマンド開始からローカルのイメージ読み込み完了までの各1回の実測値です。「独立」は両方とも `--no-cache`、「連続」は workbench を `--no-cache` でビルドした直後に同じビルダーで AI をビルドした場合です。
+
+| ビルド構成 | workbench 秒 | AI 秒 | 両方で共有する B | workbench 取得後の追加 B | 2 イメージ合計 B |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 旧 Dockerfile、独立 | 734.37 | 689.34 | 28,965,318 | 931,757,066 | 1,800,231,407 |
+| 共有 Dockerfile 初稿、独立 | 416.62 | 438.28 | 162,328,940 | 798,272,095 | 1,665,090,318 |
+| 共有 Dockerfile 初稿、連続 | 416.62 | 59.25 | 786,255,993 | 174,339,164 | 1,041,157,387 |
+| 最終版、独立 | 400.41 | 381.92 | 562,322,841 | 398,269,991 | 1,265,086,801 |
+| 最終版、連続 | 400.41 | 47.01 | 786,254,537 | 174,338,355 | 1,041,155,165 |
+
+最終版の独立ビルドでは、workbench 取得後の AI 追加レイヤーが旧版比で 57.3% 減り、空のストアに 2 イメージを取得する合計が 29.7% 減りました。2 回のビルド時間の合計は 1,423.71 秒から 782.33 秒へ 45.0% 短縮しました。共有キャッシュを使う連続ビルドの追加レイヤーは旧版比 81.3% 減、2 イメージの合計は 42.2% 減でした。単体の圧縮サイズは独立ビルドで workbench が 866,816,810 B、AI が 960,592,832 B です。レジストリの料金は計測対象外です。
+
+独立ビルドでは Rust のコンポーネント一覧をソートすることで、301,106,019 B のレイヤーが同じ SHA-256 になりました。Python では PGO を有効にしてコンパイルした実行ファイル、ライブラリ、拡張を標準ライブラリと追加パッケージから分け、98,887,882 B のレイヤーが同じ SHA-256 になりました。最終版と旧版で PATH 上の実行可能コマンド名（workbench 804、AI 703）、インストール済み Debian パッケージ名（297、233）、CPython の動的拡張名（各 75）の集合が一致しました。

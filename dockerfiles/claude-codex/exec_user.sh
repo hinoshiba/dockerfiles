@@ -1,33 +1,69 @@
 #!/bin/bash
 set -eu
+source /usr/local/lib/dockerfiles/guest-init.sh
 
 if [ "$#" -eq 0 ]; then
 	set -- /bin/bash
 fi
 
-function update_startup_tools() {
+function update_latest_tools() {
 	command -v npm > /dev/null || {
 		echo "ERROR: npm not found; cannot update codex" >&2
 		exit 1
 	}
-	echo "Updating codex..."
-	npm install -g @openai/codex@latest
+	# Anthropic's npm package installs the same native executable. Its
+	# per-user prefix is VM-local and independent of Codex's image prefix.
+	echo "Updating Claude and Codex..."
+	sudo -H -u "${LOCAL_WHOAMI}" npm install --global --prefix "$user_home/.local" \
+		--registry=https://registry.npmjs.org --include=optional --allow-scripts=@anthropic-ai/claude-code \
+		--no-audit --no-fund @anthropic-ai/claude-code@latest &
+	local claude_install=$! status=0
+	npm install -g @openai/codex@latest || status=$?
+	wait "$claude_install" || status=$?
+	[[ $status == 0 ]] || return "$status"
 	hash -r
+}
 
-	echo "Updating claude..."
-	sudo -iu "${LOCAL_WHOAMI}" bash -c "curl -fsSL https://claude.ai/install.sh | bash"
-	for profile in /home/${LOCAL_WHOAMI}/.bashrc /home/${LOCAL_WHOAMI}/.profile; do
-		grep -qxF 'export PATH="${HOME}/.local/bin:$PATH"' "${profile}" || \
-			echo 'export PATH="${HOME}/.local/bin:$PATH"' >> "${profile}"
+function setup_startup_tools() {
+	local profile path_export
+	local skills_scope=all
+	case "${AI_TOOLS:-latest}" in
+		latest) update_latest_tools ;;
+		cached|refresh)
+			command -v codex >/dev/null || { echo "The AI image must contain codex." >&2; exit 1; }
+			sudo -H -u "${LOCAL_WHOAMI}" python3 /usr/local/bin/setup_cached_claude.py "${AI_TOOLS}"
+			tool_env=(DISABLE_AUTOUPDATER=1)
+			;;
+		on-demand)
+			# This per-VM directory contains only the guest's two command links.
+			# Each link switches to the real executable after first use.
+			local stage=/run/dockerfiles-ai tool
+			install -d -m 700 -o "${LOCAL_WHOAMI}" "$stage"
+			for tool in claude codex; do
+				sudo -u "${LOCAL_WHOAMI}" ln -sfT /usr/local/libexec/ai-on-demand "$stage/$tool"
+			done
+			guest_bins="$stage:$guest_bins"
+			tool_env=(DISABLE_AUTOUPDATER=1 "SKILLS_BOOTSTRAP=${SKILLS_BOOTSTRAP:-}"
+				"SKILLS_REFRESH=${SKILLS_REFRESH:-}" "ECC_BOOTSTRAP=${ECC_BOOTSTRAP:-}")
+			skills_scope=local
+			;;
+		*) echo 'AI_TOOLS must be latest, cached, refresh, or on-demand.' >&2; exit 1 ;;
+	esac
+	guest_path="$guest_bins:$PATH"
+	printf -v path_export 'export PATH=%q:"$PATH"' "$guest_bins"
+	for profile in "${user_home}/.bashrc" "${user_home}/.profile"; do
+		grep -qxF "$path_export" "$profile" 2>/dev/null || \
+			printf '%s\n' "$path_export" | sudo -u "${LOCAL_WHOAMI}" tee -a "$profile" >/dev/null
 	done
 
 	echo "Setting up standard skills (claude/codex plugins)..."
 	sudo -iu "${LOCAL_WHOAMI}" env \
 		HOME="/home/${LOCAL_WHOAMI}" \
+		PATH="$guest_path" RUSTUP_HOME="$rustup_home" "${tool_env[@]}" \
 		SKILLS_BOOTSTRAP="${SKILLS_BOOTSTRAP:-}" \
 		SKILLS_REFRESH="${SKILLS_REFRESH:-}" \
 		ECC_BOOTSTRAP="${ECC_BOOTSTRAP:-}" \
-		bash /usr/local/bin/setup_skills.sh || true
+		bash /usr/local/bin/setup_skills.sh "$skills_scope" || true
 }
 
 function exec_usershell() {
@@ -37,8 +73,10 @@ function exec_usershell() {
 		USER="${LOCAL_WHOAMI}" \
 		LOGNAME="${LOCAL_WHOAMI}" \
 		SSH_AUTH_SOCK="${SSH_AUTH_SOCK:-}" \
+		DOCKERFILES_SSH_AGENT_DISABLED="${DOCKERFILES_SSH_AGENT_DISABLED:-}" \
+		DOCKERFILES_SSH_FILES_DISABLED="${DOCKERFILES_SSH_FILES_DISABLED:-}" \
 		DOCKERFILES_DOCKER_SSH_SOCK="${DOCKERFILES_DOCKER_SSH_SOCK:-}" \
-		PATH="/home/${LOCAL_WHOAMI}/.local/bin:${PATH}" \
+		PATH="$guest_path" RUSTUP_HOME="$rustup_home" "${tool_env[@]}" \
 		bash -c 'cd "$1" || exit 1; shift; exec "$@"' bash "${WORK_DIR}" "$@"
 }
 
@@ -73,45 +111,45 @@ function notice_codex_setup() {
 EOF
 }
 
-USER_ID=${LOCAL_UID:-9001}
-GROUP_ID=${LOCAL_GID:-9001}
+user_home="/home/${LOCAL_WHOAMI}"
 
-if ! getent passwd ${LOCAL_WHOAMI} > /dev/null; then
-	echo "Starting with UID : $USER_ID, GID: $GROUP_ID"
-	test -z "${LOCAL_DOCKER_GID}" || groupmod -g "${LOCAL_DOCKER_GID}" docker
-	useradd -u $USER_ID -o -m ${LOCAL_WHOAMI}
-	groupmod -g $GROUP_ID ${LOCAL_WHOAMI}
-	passwd -d ${LOCAL_WHOAMI}
-	usermod -L ${LOCAL_WHOAMI}
-	gpasswd -a ${LOCAL_WHOAMI} docker
-	echo "${LOCAL_WHOAMI} ALL=NOPASSWD: ALL" | sudo EDITOR='tee -a' visudo
+if ! getent passwd "${LOCAL_WHOAMI}" > /dev/null; then
+    create_guest_user
 fi
 
-if [ -S /var/run/docker.sock ]; then
-	chown root:docker /var/run/docker.sock
-	chmod 660 /var/run/docker.sock
+# Mounts under /home may cause the runtime to create the guest home as root
+# before useradd. Leave ownership of every host-mounted cache and profile intact.
+if [ "$(findmnt -n -o TARGET -T "$user_home")" = / ]; then
+	chown "${LOCAL_WHOAMI}:${LOCAL_WHOAMI}" "$user_home"
 fi
 
-test -n "${SSH_AUTH_SOCK:-}" && grep -qxF "export SSH_AUTH_SOCK=${SSH_AUTH_SOCK}" /home/${LOCAL_WHOAMI}/.bashrc || \
-	test -z "${SSH_AUTH_SOCK:-}" || sudo -u ${LOCAL_WHOAMI} echo "export SSH_AUTH_SOCK=${SSH_AUTH_SOCK}" >> /home/${LOCAL_WHOAMI}/.bashrc
-for socket in "${SSH_AUTH_SOCK:-}" "${SSH_AGENT_ALIAS:-}"; do
-	if [ -n "${socket}" ] && [ -S "${socket}" ]; then
-		chown "${LOCAL_WHOAMI}:${LOCAL_WHOAMI}" "${socket}"
-		if [ "${DOCKERFILES_ENGINE:-}" = apple ]; then chmod 600 "${socket}"; fi
-		parent=$(dirname "${socket}")
-		while [ "${DOCKERFILES_ENGINE:-}" = apple ] && [[ "${parent}" == "/home/${LOCAL_WHOAMI}/"* ]]; do
-			if [ "$(findmnt -n -o FSTYPE -T "${parent}")" != virtiofs ]; then
-				chown "${LOCAL_WHOAMI}:${LOCAL_WHOAMI}" "${parent}"
-				chmod u+rwx "${parent}"
-			fi
-			parent=$(dirname "${parent}")
-		done
+if [ "${DOCKERFILES_ENGINE:-}" = apple ] && [ "$(findmnt -n -o TARGET -T "$user_home")" = / ]; then
+    stage_apple_ssh_files "$user_home/.ssh"
+fi
+
+if [ -n "${SSH_AUTH_SOCK:-}" ]; then
+	printf -v ssh_export 'export SSH_AUTH_SOCK=%q' "${SSH_AUTH_SOCK}"
+	if ! grep -qxF "$ssh_export" "${user_home}/.bashrc" 2>/dev/null; then
+		printf '%s\n' "$ssh_export" | sudo -u "${LOCAL_WHOAMI}" tee -a "${user_home}/.bashrc" >/dev/null
 	fi
-done
-test -d /home/${LOCAL_WHOAMI}/.host.ssh && test ! -e /home/${LOCAL_WHOAMI}/.ssh && ln -s /home/${LOCAL_WHOAMI}/.host.ssh /home/${LOCAL_WHOAMI}/.ssh
+fi
+# Standalone AI images have no launcher to provide a Docker endpoint.
+docker_required=optional
+if [ -n "${DOCKERFILES_ENGINE:-}" ]; then docker_required=required; fi
+stage_guest_sockets "$user_home" "$user_home/.ssh" "$docker_required"
+if [ -d "${user_home}/.host.ssh" ] && [ ! -e "${user_home}/.ssh" ]; then
+	sudo -u "${LOCAL_WHOAMI}" ln -s "${user_home}/.host.ssh" "${user_home}/.ssh"
+fi
 
-chown -R ${LOCAL_WHOAMI}:${LOCAL_WHOAMI} /home/${LOCAL_WHOAMI} || :
-update_startup_tools
+guest_bins="$user_home/.local/bin:$user_home/.cargo/bin:/opt/workbench-tools/cargo/bin:/usr/local/go/bin"
+# Cargo installs into the guest home. Rustup can use the image's toolchain
+# without copying it or granting the guest write access to shared binaries.
+rustup_home=${RUSTUP_HOME:-$user_home/.rustup}
+if [[ -z ${RUSTUP_HOME:-} && ! -f $rustup_home/settings.toml && ! -d $rustup_home/toolchains ]]; then
+	rustup_home=/opt/workbench-tools/rustup
+fi
+tool_env=()
+setup_startup_tools
 
 notice_codex_setup "$@"
 exec_usershell "$@"

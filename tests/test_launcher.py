@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -29,7 +30,8 @@ class FakeRuntime:
     def pull(self, image):
         pass
 
-    def run(self, args):
+    def run(self, options, image, command):
+        args = [*options, image, *command]
         self.runs.append(args)
         self.environment = os.environ.copy()
         return subprocess.CompletedProcess(args, 0)
@@ -83,6 +85,9 @@ if argv[:1] == ["info"]:
 elif argv[:1] == ["ps"]:
     for item in json.loads(os.environ.get("DF_TEST_STATE") or "[]"):
         print(json.dumps(item))
+elif argv[:2] == ["container", "inspect"]:
+    env = json.loads(os.environ.get("DF_TEST_CONTAINER_ENV", "[]"))
+    print(json.dumps([{"Config": {"Env": env}, "Mounts": []}]))
 elif argv[:2] == ["image", "inspect"]:
     if "--format" not in argv and os.environ.get("DF_TEST_IMAGE_EXISTS", "1") == "0":
         sys.exit(1)
@@ -170,6 +175,49 @@ elif argv[:1] == ["run"]:
             path = str(self.home / relative)
             self.assertEqual(mounts[path], (path, True))
 
+    def test_apple_ssh_files_preserve_links_without_forwarding_unselected_sockets(self):
+        source = self.home / '.ssh'
+        for name in ('config', 'known_hosts'):
+            (source / name).touch()
+        (source / 'config.d').mkdir()
+        (source / 'external').symlink_to('/some/unshared/host-file')
+        with socket.socket(socket.AF_UNIX) as agent:
+            # Keep the listener path within AF_UNIX limits on both Mac and Linux.
+            with tempfile.TemporaryDirectory(dir='/tmp') as short_home:
+                ssh = Path(short_home) / '.ssh'
+                shutil.copytree(source, ssh, symlinks=True)
+                agent.bind(str(ssh / 'unselected.sock'))
+                with mock.patch.dict(os.environ, dict(self.env, HOME=short_home), clear=True):
+                    args = []
+                    Launcher(Options(), FakeRuntime()).ssh_files(args, Path(short_home) / '.host.ssh', True)
+                mounts = self.mounts(args)
+                guest = Path(short_home) / '.host.ssh'
+                self.assertEqual(next(iter(mounts)), str(guest / 'known_hosts'))
+                self.assertEqual(mounts, {
+                    str(guest / name): (str(ssh / name), name != 'known_hosts')
+                    for name in ('config', 'known_hosts', 'config.d')
+                })
+                self.assertEqual(json.loads(self.envs(args)['DOCKERFILES_APPLE_SSH_LINKS']),
+                                 {'external': '/some/unshared/host-file'})
+
+    def test_nested_workbench_uses_its_own_screen_layout_fallback(self):
+        layout = self.home / ".screen_layout"
+        custom = self.home / "custom layout"
+        custom.write_text("fixture")
+        layout.symlink_to(custom)
+        env = dict(self.env, DF_TARGET="workbench", DF_DOCKER_SOCKET="n", PATH_DOCKERFILES=str(REPO))
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch("launch.platform.system", return_value="Linux"):
+            runtime = FakeRuntime()
+            runtime.engine = "docker"
+            launcher = Launcher(Options(), runtime)
+            args = []
+            launcher.workbench_options(args)
+            self.assertEqual(self.mounts(args)[str(layout)], (str(layout), True))
+            with mock.patch("launch.os.readlink", return_value="/etc/dotfiles/screen_layout"):
+                args = []
+                launcher.workbench_options(args)
+                self.assertNotIn(str(layout), self.mounts(args))
+
     def test_partial_gpg_configuration_only_mounts_existing_files(self):
         (self.home / ".gnupg").mkdir()
         keyring = self.home / ".gnupg/pubring.kbx"
@@ -184,13 +232,39 @@ elif argv[:1] == ["run"]:
         for name in (".codex", ".codex-cstm", ".claude"):
             (cache / name).mkdir(parents=True)
         (cache / ".claude.json").write_text("{}")
-        self.invoke(daemon="n")
-        mounts = self.mounts(self.run_call())
+        with mock.patch.dict(os.environ, dict(self.env, DF_TARGET="workbench", DF_DOCKER_SOCKET="n"), clear=True):
+            args = []
+            Launcher(Options(), FakeRuntime()).workbench_options(args)
+        mounts = self.mounts(args)
         self.assertEqual(mounts[str(cache)], (str(cache), False))
         for name in (".codex", ".codex-cstm", ".claude", ".claude.json"):
-            self.assertEqual(mounts[str(self.home / name)], (str(cache / name), False))
+            self.assertNotIn(str(self.home / name), mounts)
+        self.invoke(daemon="n")
+        docker_mounts = self.mounts(self.run_call())
+        for name in (".codex", ".codex-cstm", ".claude", ".claude.json"):
+            self.assertEqual(docker_mounts[str(self.home / name)], (str(cache / name), False))
         self.assertFalse((self.home / ".codex").exists())
         self.assertFalse((self.home / ".claude").exists())
+
+    def test_new_private_cache_and_state_survive_repeated_launches(self):
+        (self.home / ".shared_cache").rmdir()
+        with mock.patch.dict(os.environ, dict(self.env, DF_TARGET="codex"), clear=True):
+            launcher = Launcher(Options(), FakeRuntime())
+            previous_umask = os.umask(0)
+            try:
+                launcher.install()
+            finally:
+                os.umask(previous_umask)
+            for name in (".shared_cache", ".shared_ai_cache", ".shared_ai_cache/.codex",
+                         ".shared_ai_cache/.claude"):
+                self.assertEqual(stat.S_IMODE((self.home / name).stat().st_mode), 0o700)
+            state = self.home / ".shared_ai_cache/.claude.json"
+            self.assertEqual(stat.S_IMODE(state.stat().st_mode), 0o600)
+            state.write_text("fixture")
+            os.utime(state, (100, 100))
+            launcher.install()
+            self.assertEqual(state.stat().st_mtime, 100)
+            self.assertEqual(state.read_text(), "fixture")
 
     def test_custom_mount_port_name_tag_and_command_arguments(self):
         extra = self.home / "extra files"
@@ -285,6 +359,102 @@ elif argv[:1] == ["run"]:
         self.assertEqual(self.apple_runtime.environment["SSH_AUTH_SOCK"], str(override))
         self.assertEqual(self.mounts(call)[str(configured)], (str(override), False))
 
+    def test_apple_agent_only_uses_host_identityagent_without_file_or_alias_mounts(self):
+        agent = self.configured_agent()
+        fallback = self.agent_socket("fallback.sock")
+        ssh = self.home / ".ssh"
+        (ssh / "opaque-private-material").write_text("fixture")
+        (ssh / "directory").mkdir()
+        (ssh / "known_hosts").touch()
+        (ssh / "key-link").symlink_to("opaque-private-material")
+        for target in ("workbench", "claude", "codex", "python"):
+            with self.subTest(target=target):
+                call = self.apple_launch(DF_TARGET=target, DF_SSH_FILES="n", SSH_AUTH_SOCK=str(fallback),
+                                         DF_TEST_IDENTITY_AGENT=str(agent))
+                env = self.envs(call)
+                self.assertEqual(env["DOCKERFILES_SSH_FILES_DISABLED"], "1")
+                self.assertIn("--ssh", call)
+                self.assertEqual(self.apple_runtime.environment["SSH_AUTH_SOCK"], str(agent))
+                self.assertNotIn("DOCKERFILES_APPLE_SSH_LINKS", env)
+                self.assertNotIn("SSH_AGENT_ALIAS", env)
+                for destination, (source, _) in self.mounts(call).items():
+                    self.assertNotIn(".ssh", Path(source).parts)
+                    self.assertNotIn(".host.ssh", Path(destination).parts)
+                    self.assertNotEqual(source, str(agent))
+
+    def test_nested_docker_keeps_agent_only_mode_and_workspace_masks(self):
+        (self.home / ".ssh" / "nested-credential").write_text("fixture")
+        agent = self.home / ".ssh" / "daemon-agent.sock"
+        (self.home / ".ai-ignore").write_text("*.env\n")
+        secret = self.work / "project.env"
+        secret.touch()
+        self.env["DOCKERFILES_SSH_FILES_DISABLED"] = "1"
+        self.env["DOCKERFILES_DOCKER_SSH_SOCK"] = str(agent)
+        for target in ("workbench", "codex"):
+            with self.subTest(target=target):
+                self.calls_path.unlink(missing_ok=True)
+                self.invoke(target=target, daemon="n", ssh_files="y")
+                call = self.run_call()
+                env = self.envs(call)
+                self.assertEqual(env["DOCKERFILES_SSH_FILES_DISABLED"], "1")
+                self.assertEqual(env["DOCKERFILES_DOCKER_SSH_SOCK"], str(agent))
+                forwarded = env["SSH_AUTH_SOCK"]
+                self.assertNotIn(".ssh", Path(forwarded).parts)
+                mounts = self.mounts(call)
+                self.assertEqual(mounts[forwarded], (str(agent), False))
+                self.assertNotIn("SSH_AGENT_ALIAS", env)
+                for destination, (source, _) in mounts.items():
+                    self.assertNotIn(".host.ssh", Path(destination).parts)
+                    if destination != forwarded:
+                        self.assertNotIn(".ssh", Path(source).parts)
+                if target == "codex":
+                    self.assertTrue(mounts[str(secret)][1])
+
+    def test_make_can_disable_agent_and_files_independently(self):
+        self.invoke(daemon="n", ssh_files="n", ssh_agent="n")
+        call = self.run_call()
+        env = self.envs(call)
+        self.assertEqual(env["DOCKERFILES_SSH_FILES_DISABLED"], "1")
+        self.assertEqual(env["DOCKERFILES_SSH_AGENT_DISABLED"], "1")
+        self.assertNotIn("SSH_AUTH_SOCK", env)
+        self.assertIn("/var/run/docker.sock", self.mounts(call))
+
+    def test_agent_only_masks_ssh_paths_only_for_an_explicit_share(self):
+        ssh = self.home / ".ssh"
+        hidden = ssh / "sensitive-name"
+        hidden.touch()
+        (self.home / ".ai-ignore").write_text(str(hidden) + "\n")
+        self.invoke(target="codex", ssh_files="n")
+        call = self.run_call()
+        alias = Path("/home") / self.envs(call)["LOCAL_WHOAMI"] / ".ssh" / hidden.name
+        self.assertNotIn(str(hidden), self.mounts(call))
+        self.assertNotIn(str(alias), self.mounts(call))
+        for explicit in ({"mount": str(ssh)}, {"work_dir": str(ssh)}):
+            with self.subTest(explicit=explicit):
+                self.calls_path.unlink(missing_ok=True)
+                self.invoke(target="codex", ssh_files="n", **explicit)
+                mounts = self.mounts(self.run_call())
+                self.assertTrue(mounts[str(hidden)][1])
+                self.assertNotEqual(mounts[str(hidden)][0], str(hidden))
+                self.assertNotIn(str(alias), mounts)
+
+    def test_agent_opt_out_omits_all_bridges_with_docker_enabled(self):
+        configured = self.configured_agent()
+        for target in ("workbench", "codex", "python"):
+            with self.subTest(target=target):
+                call = self.apple_launch(DF_TARGET=target, DF_TEST_IDENTITY_AGENT=str(configured),
+                                         DF_SSH_AGENT="n", SSH_AUTH_SOCK=str(configured),
+                                         DOCKERFILES_DOCKER_SSH_SOCK="/run/example.sock")
+                self.assertNotIn("--ssh", call)
+                self.assertNotIn(str(configured), self.mounts(call))
+                env = self.envs(call)
+                self.assertNotIn("SSH_AUTH_SOCK", env)
+                self.assertNotIn("SSH_AGENT_ALIAS", env)
+                self.assertNotIn("DOCKERFILES_DOCKER_SSH_SOCK", env)
+                self.assertEqual(env["DOCKERFILES_SSH_AGENT_DISABLED"], "1")
+                if target != "python":
+                    self.assertIn("/var/run/docker.sock", self.mounts(call))
+
     def test_ai_identity_agent_alias_uses_container_home(self):
         configured = self.configured_agent()
         call = self.apple_launch(DF_TEST_IDENTITY_AGENT=str(configured), DF_TARGET="codex")
@@ -374,6 +544,25 @@ elif argv[:1] == ["run"]:
         self.invoke()
         self.assertFalse(any(call[:1] == ["run"] for call in self.calls()))
 
+    def test_reuse_requires_existing_socket_opt_outs_for_start_and_attach(self):
+        for action, state in (("start", "exited"), ("all", "running"), ("attach", "running")):
+            with self.subTest(action=action):
+                self.env["DF_TEST_STATE"] = json.dumps([{"Names": "workbench", "State": state}])
+                self.env.pop("DF_TEST_CONTAINER_ENV", None)
+                for option in ("ssh_agent", "docker_socket", "ssh_files"):
+                    self.calls_path.unlink(missing_ok=True)
+                    result = self.invoke(action, ok=False, **{option: "n"})
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(option + "=n", result.stderr)
+                    self.assertFalse(any(call[0] in ("run", "start", "exec") for call in self.calls()))
+                self.calls_path.unlink(missing_ok=True)
+                self.env["DF_TEST_CONTAINER_ENV"] = json.dumps(
+                    ["DOCKERFILES_SSH_AGENT_DISABLED=1", "DOCKER_SOCKET_DISABLED=1",
+                     "DOCKERFILES_SSH_FILES_DISABLED=1"])
+                self.invoke(action, ssh_agent="n", docker_socket="n", ssh_files="n")
+                expected = "start" if state == "exited" else "exec"
+                self.assertTrue(any(call[0] == expected for call in self.calls()))
+
     def test_similar_container_name_does_not_suppress_start(self):
         self.env["DF_TEST_STATE"] = json.dumps([{"Names": "workbench-backup", "State": "running"}])
         self.invoke(daemon="n")
@@ -406,7 +595,10 @@ elif argv[:1] == ["run"]:
         shutil.copytree(REPO / "scripts", self.repo / "scripts")
         context = self.repo / "dockerfiles/workbench"
         context.mkdir(parents=True)
-        (context / "Dockerfile").write_text("ARG strict\nFROM ubuntu:${strict}\nARG local_docker_gid\n")
+        shared = context.parent / "shared"
+        shared.mkdir()
+        (context / "Dockerfile").symlink_to("../shared/Dockerfile")
+        (shared / "Dockerfile").write_text("ARG strict\nFROM ubuntu:${strict}\nARG local_docker_gid\n")
         versions = self.repo / "version/ubuntu"
         versions.mkdir(parents=True)
         (versions / "strict").write_text("24.04\n")
@@ -422,10 +614,10 @@ elif argv[:1] == ["run"]:
         self.assertIn("localhost/workbench:latest", self.run_call())
 
     def test_ai_skill_bootstrap_controls_are_forwarded(self):
-        self.env.update(SKILLS_BOOTSTRAP="1", SKILLS_REFRESH="1", ECC_BOOTSTRAP="0")
+        self.env.update(AI_TOOLS="cached", SKILLS_BOOTSTRAP="1", SKILLS_REFRESH="1", ECC_BOOTSTRAP="0")
         self.invoke(target="claude")
         call = self.run_call()
-        for value in ("SKILLS_BOOTSTRAP=1", "SKILLS_REFRESH=1", "ECC_BOOTSTRAP=0"):
+        for value in ("AI_TOOLS=cached", "SKILLS_BOOTSTRAP=1", "SKILLS_REFRESH=1", "ECC_BOOTSTRAP=0"):
             self.assertIn(value, call)
 
     def test_ai_aliases_use_composite_image_and_forward_args(self):
@@ -476,6 +668,16 @@ elif argv[:1] == ["run"]:
         self.assertIn(".codex-build", " ".join(call))
         self.assertEqual(call[-2:], ["--fixture", "argument with spaces"])
 
+    def test_ai_project_build_hook_can_be_disabled(self):
+        for target in ('claude', 'codex'):
+            with self.subTest(target=target):
+                (self.work / ('.' + target + '-build')).touch()
+                self.calls_path.unlink(missing_ok=True)
+                self.invoke(target=target, ai_build='n', ARGS="'path with spaces'")
+                call = self.run_call()
+                self.assertNotIn('--entrypoint', call)
+                self.assertEqual(call[-1], 'path with spaces')
+
     def test_ai_ignore_masks_only_matching_paths(self):
         private_dir = self.work / "private directory"
         private_dir.mkdir()
@@ -508,6 +710,67 @@ elif argv[:1] == ["run"]:
         self.assertIn(str(secret), mounts)
         self.assertTrue(mounts[str(secret)][1])
         self.assertNotEqual(mounts[str(secret)][0], str(secret))
+
+    def test_ai_ignore_overlaps_reuse_sources_without_duplicate_or_nested_mounts(self):
+        for dirname in ("one", "two"):
+            (self.work / dirname).mkdir()
+            (self.work / dirname / "private.env").touch()
+        for filename in ("a.env", "b.env"):
+            (self.work / filename).touch()
+        (self.home / ".ai-ignore").write_text("one\ntwo\n**/*.env\n*.env\n")
+        self.invoke(target="codex")
+        call = self.run_call()
+        mounts = self.mounts(call)
+        self.assertEqual(call.count("--mount"), len(mounts))
+        self.assertNotIn(str(self.work / "one/private.env"), mounts)
+        self.assertNotIn(str(self.work / "two/private.env"), mounts)
+        self.assertEqual(mounts[str(self.work / "a.env")], mounts[str(self.work / "b.env")])
+        self.assertEqual(mounts[str(self.work / "one")], mounts[str(self.work / "two")])
+        self.assertNotEqual(mounts[str(self.work / "one")], mounts[str(self.work / "a.env")])
+        self.assertTrue(mounts[str(self.work / "one")][1])
+        self.assertTrue(mounts[str(self.work / "a.env")][1])
+
+    def test_explicit_mount_inside_mask_fails_before_running_guest(self):
+        nested = self.work / "private" / "nested"
+        nested.mkdir(parents=True)
+        (self.home / ".ai-ignore").write_text("private\n")
+        result = self.invoke(target="codex", mount=str(nested), ok=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("conflicts with .ai-ignore", result.stderr)
+        self.assertFalse(any(call[:1] == ["run"] for call in self.calls()))
+
+    def test_ignored_host_file_is_masked_at_aliased_guest_mount(self):
+        fixture = self.home / ".ssh" / "ignored.conf"
+        fixture.write_text("fixture")
+        (self.home / ".ai-ignore").write_text(str(fixture) + "\n")
+        self.invoke(target="codex")
+        call = self.run_call()
+        guest = Path("/home") / self.envs(call)["LOCAL_WHOAMI"] / ".ssh" / fixture.name
+        mounts = self.mounts(call)
+        self.assertEqual(mounts[str(guest)], mounts[str(fixture)])
+        self.assertTrue(mounts[str(guest)][1])
+
+    def test_conflicting_workspace_mask_can_be_corrected_and_retried(self):
+        ignore = self.home / ".ai-ignore"
+        env = dict(self.env, DF_TARGET="codex", DF_WORK_DIR=str(self.work),
+                   DF_DOCKER_SOCKET="n", DF_SSH_AGENT="n")
+        with mock.patch.dict(os.environ, env, clear=True):
+            runtime = FakeRuntime()
+            launcher = Launcher(Options(), runtime)
+            for pattern in ("/", "."):
+                ignore.write_text(pattern + "\n")
+                with self.assertRaisesRegex(RuntimeError, "conflicts with .ai-ignore"):
+                    launcher.start(testing=True)
+            self.assertEqual(runtime.runs, [])
+            fixture = self.work / "ignored"
+            fixture.touch()
+            ignore.write_text("ignored\n")
+            launcher.start(testing=True)
+            launcher.start(testing=True)
+            self.assertEqual(len(runtime.runs), 2)
+            for call in runtime.runs:
+                self.assertTrue(self.mounts(call)[str(fixture)][1])
+            self.assertEqual(list((self.home / ".shared_cache").iterdir()), [])
 
     def test_generic_images_keep_uid_gid_and_temporary_home(self):
         self.invoke(target="python", daemon="n", cmd="python --version")

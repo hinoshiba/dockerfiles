@@ -1,0 +1,142 @@
+from pathlib import Path
+import sys
+import contextlib
+import importlib.util
+import json
+import subprocess
+import socket
+import tempfile
+import threading
+from unittest import mock
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+from native_workbench import Project, Session, native_command
+
+
+class NativeCommandTests(unittest.TestCase):
+    project = Project(Path('/private/tmp/fixture dir'), Path('/.vol/1/2'))
+    images = {'tool:1': 'localhost/private@sha256:test'}
+    prefix = ['run', '--rm', '--read-only', '--network', 'none']
+
+    def parse(self, args, **kwargs):
+        return native_command(args, self.images, self.project, **kwargs)
+
+    def test_options_reconstructed_before_immutable_image_and_argv_boundary(self):
+        args = ['--interactive', '-v', str(self.project.requested) + ':/workspace:ro', '-e', 'LABEL=$HOME',
+                '-w', '/workspace']
+        result = self.parse([*self.prefix, *args, 'tool:1', 'printf', '--version', 'x y'])
+        self.assertEqual(result, (True, ['--volume', str(self.project.source) + ':/workspace:ro',
+                                        '--env', 'LABEL=$HOME', '--workdir', '/workspace',
+                                        '--read-only', '--interactive', '--', self.images['tool:1'],
+                                        'printf', '--version', 'x y']))
+
+    def test_fallback_for_docker_features_unknown_images_and_malformed_requests(self):
+        for argv in [[], None, {}, ['--version'], ['compose', 'version'], ['run', 'tool:1'],
+                     [*self.prefix, 'other:1'], [*self.prefix, '-it', 'tool:1'], [*self.prefix, '-t', 'tool:1'],
+                     [*self.prefix, '-v', '/tmp:/workspace:ro', 'tool:1'],
+                     [*self.prefix, '-v', str(self.project.requested) + ':/workspace', 'tool:1'],
+                     [*self.prefix, '--env', 'HOME', 'tool:1'], [*self.prefix, '--network', 'bridge', 'tool:1'],
+                     [*self.prefix, '--entrypoint', 'sh', 'tool:1'], [*self.prefix, 'tool:1', 'a\x00b'],
+                     [*self.prefix, '--env'], [*self.prefix, []], [*self.prefix, '--name', 'test', 'tool:1']]:
+            with self.subTest(argv=argv):
+                self.assertIsNone(self.parse(argv))
+
+    @mock.patch('native_workbench.os.getuid', return_value=501)
+    def test_offline_tmpfs_requires_the_exact_unprivileged_profile(self, _uid):
+        args = ['run', '--rm', '--pull=never', '--network', 'none', '--read-only', '--cap-drop', 'ALL',
+                '--label', 'io.github.hinoshiba.native-tmpfs=private-test', '--tmpfs', '/tmp:exec',
+                '--user', '501:501', '--mount', f'type=bind,src={self.project.requested},dst=/workspace,readonly',
+                '-w', '/workspace', '-e', 'HOME=/tmp', 'tool:1', '/bin/setpriv', '--no-new-privs', 'go', 'test']
+        self.assertEqual(self.parse(args), (False, ['--read-only', '--cap-drop', 'ALL', '--tmpfs', '/tmp',
+                                                    '--user', '501:501', '--volume', '/.vol/1/2:/workspace:ro',
+                                                    '--workdir', '/workspace', '--env', 'HOME=/tmp', '--',
+                                                    self.images['tool:1'], '/bin/setpriv', '--no-new-privs', 'go', 'test']))
+        for value, replacement in [('--pull=never', '--pull=always'), ('501:501', '0:0'), ('ALL', 'CHOWN'),
+                                   ('/tmp:exec', '/other:exec'), ('--no-new-privs', '--help'),
+                                   ('/bin/setpriv', 'setpriv'), ('/workspace', '/'),
+                                   (args[15], args[15].removesuffix(',readonly')), ('tool:1', 'other:1'),
+                                   (args[9], 'some-label'), ('HOME=/tmp', 'LD_PRELOAD=/workspace/override')]:
+            with self.subTest(value=value):
+                self.assertIsNone(self.parse([replacement if word == value else word for word in args]))
+        self.assertIsNone(self.parse([*self.prefix, '--tmpfs', '/tmp', 'tool:1']))
+        self.assertIsNone(self.parse([*self.prefix, '--tmpfs', '/tmp:exec', 'tool:1']))
+        self.assertIsNone(self.parse([*self.prefix, '--memory', '1G', 'tool:1']))
+        with mock.patch('native_workbench.os.getuid', return_value=0):
+            self.assertIsNone(self.parse(args))
+
+    def test_optional_writable_root_retains_explicit_readonly_and_exact_project(self):
+        args = ['run', '--rm', '--network=none', 'tool:1', 'true']
+        self.assertIsNone(self.parse(args))
+        self.assertEqual(self.parse(args, writable=True), (False, ['--', self.images['tool:1'], 'true']))
+        self.assertIn('--read-only', self.parse([*self.prefix, 'tool:1'], writable=True)[1])
+        self.assertIsNone(native_command([*self.prefix, '-v', str(self.project.requested) + ':/workspace:ro', 'tool:1'],
+                                         self.images, None))
+
+
+class NativeSessionTests(unittest.TestCase):
+    def test_memory_is_a_bounded_host_session_option(self):
+        self.assertEqual(Session('true', ['tool:1']).memory, '256M')
+        self.assertEqual(Session('true', ['tool:1'], memory='1G').memory, '1G')
+        with self.assertRaisesRegex(ValueError, 'native_memory'):
+            Session('true', ['tool:1'], memory='4G')
+
+    def test_private_image_reference_accepts_all_tempdir_characters(self):
+        digest = 'sha256:' + 'a' * 64
+        metadata = [{'configuration': {'descriptor': {'digest': digest}},
+                     'variants': [{'platform': {'os': 'linux', 'architecture': 'arm64'}}]}]
+        session = Session('true', ['tool:1'])
+        with tempfile.TemporaryDirectory(dir='/tmp') as temporary:
+            directory = Path(temporary) / 'df-native-__test_'
+            directory.mkdir()
+            with mock.patch('native_workbench.tempfile.TemporaryDirectory', return_value=contextlib.nullcontext(directory)), \
+                    mock.patch.object(session, 'cli', return_value=subprocess.CompletedProcess([], 0, json.dumps(metadata))) as cli:
+                with session.open():
+                    pinned = session.images['tool:1']
+                    self.assertRegex(pinned, r'^localhost/[a-z0-9]+(?:-[a-z0-9]+)*@sha256:[a-f0-9]{64}$')
+                cli.assert_any_call('image', 'tag', 'tool:1', pinned)
+                cli.assert_any_call('image', 'delete', pinned)
+
+
+class NativeClientTests(unittest.TestCase):
+    def setUp(self):
+        resources = contextlib.ExitStack()
+        self.addCleanup(resources.close)
+        spec = importlib.util.spec_from_file_location('native_client', ROOT / 'dockerfiles/workbench/scripts/native-docker.py')
+        self.client = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.client)
+        directory = resources.enter_context(tempfile.TemporaryDirectory(dir='/tmp'))
+        self.client.SOCKET = str(Path(directory) / 'bridge')
+        self.listener = resources.enter_context(socket.socket(socket.AF_UNIX))
+        self.listener.bind(self.client.SOCKET)
+        self.listener.listen(1)
+        self.fallback = resources.enter_context(mock.patch.object(self.client, 'fallback', side_effect=SystemExit(49)))
+        resources.enter_context(mock.patch.object(sys, 'argv', ['docker', 'run', 'fixture']))
+
+    def reply(self, frames):
+        def server():
+            with self.listener.accept()[0] as connection, connection.makefile('rb') as stream:
+                self.client.receive(stream)
+                for kind, data in frames:
+                    connection.sendall(self.client.HEADER.pack(kind, len(data)) + data)
+        thread = threading.Thread(target=server)
+        thread.start()
+        self.addCleanup(thread.join, 2)
+
+    def test_server_declines_before_acceptance(self):
+        self.reply([(b'F', b'')])
+        with self.assertRaises(SystemExit):
+            self.client.main()
+        self.fallback.assert_called_once()
+
+    def test_no_retry_after_acceptance_and_disconnect(self):
+        self.reply([(b'A', b'')])
+        with self.assertRaisesRegex(OSError, 'disconnected'):
+            self.client.main()
+        self.fallback.assert_not_called()
+
+    def test_child_failure_status_is_not_a_fallback(self):
+        self.reply([(b'A', b''), (b'X', bytes([125]))])
+        self.assertEqual(self.client.main(), 125)
+        self.fallback.assert_not_called()
