@@ -350,17 +350,21 @@ def smoke(image, child_image, docker_socket, docker_image, ai_image=None):
                 subprocess.run([*make, 'docker_socket=n', 'ssh_files=n', 'cmd=' + sign],
                                env=restricted_env, check=True)
                 if ai_image:
-                    # SSH is under test. Keep the AI launcher's tool setup offline.
+                    # Keep CLI updates offline while checking SSH and compilers as the guest.
                     cached_claude = ai_state / '.claude/.dockerfiles-tools/aarch64/claude'
                     cached_claude.parent.mkdir(parents=True)
                     cached_claude.write_text('#!/bin/sh\nexit 1\n')
                     cached_claude.chmod(0o700)
-                    subprocess.run([
-                        'make', '-C', str(checkout), 'test', 'engine=apple', 'auto_install=n',
-                        'target=codex', 'creater=' + ai_creator, 'tag=' + ai_tag,
-                        'work_dir=' + str(workspace), 'docker_socket=n', 'ssh_files=n',
-                        'AI_TOOLS=cached', 'SKILLS_BOOTSTRAP=0', 'CODEX_CMD=' + sign,
-                    ], env=restricted_env, check=True)
+                    compiler_test = workspace / 'ai-toolchains.sh'
+                    shutil.copy2(REPO / 'tests/ai-toolchains-smoke.sh', compiler_test)
+                    checks = shlex.join(['bash', '-ec', sign + ' && ' + shlex.join(['bash', str(compiler_test)])])
+                    for tool in ('claude', 'codex'):
+                        subprocess.run([
+                            'make', '-C', str(checkout), 'test', 'engine=apple', 'auto_install=n',
+                            'target=' + tool, 'creater=' + ai_creator, 'tag=' + ai_tag,
+                            'work_dir=' + str(workspace), 'docker_socket=n', 'ssh_files=n',
+                            'AI_TOOLS=cached', 'SKILLS_BOOTSTRAP=0', tool.upper() + '_CMD=' + checks,
+                        ], env=restricted_env, check=True)
             (ssh / 'config').write_text('Host github.com\n    IdentityAgent "' + str(socket) + '"\n')
             if docker_image:
                 docker_creator, docker_target, docker_tag = split_image(docker_image)
