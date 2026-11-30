@@ -595,7 +595,10 @@ elif argv[:1] == ["run"]:
         shutil.copytree(REPO / "scripts", self.repo / "scripts")
         context = self.repo / "dockerfiles/workbench"
         context.mkdir(parents=True)
-        (context / "Dockerfile").write_text("ARG strict\nFROM ubuntu:${strict}\nARG local_docker_gid\n")
+        shared = context.parent / "shared"
+        shared.mkdir()
+        (context / "Dockerfile").symlink_to("../shared/Dockerfile")
+        (shared / "Dockerfile").write_text("ARG strict\nFROM ubuntu:${strict}\nARG local_docker_gid\n")
         versions = self.repo / "version/ubuntu"
         versions.mkdir(parents=True)
         (versions / "strict").write_text("24.04\n")

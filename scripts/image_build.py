@@ -26,12 +26,13 @@ COMPOSITES = ('workbench', 'claude-codex')
 def build_layout(repo, image):
     directory = repo / 'dockerfiles' / image
     if image in COMPOSITES:
-        return directory.parent, directory / 'Dockerfile', image
+        return directory.parent, directory.parent / 'shared/Dockerfile', image
     return directory, directory / 'Dockerfile', ''
 
 
 def version_inputs(repo, image):
-    dockerfile = (repo / 'dockerfiles' / image / 'Dockerfile').read_text()
+    _, path, _ = build_layout(repo, image)
+    dockerfile = path.read_text()
     base = next(line for line in dockerfile.splitlines() if line.startswith('FROM ')).split()[1]
     match = re.fullmatch(r'([^:]+):\$\{([^}]+)\}', base)
     inputs = {match[2]: (match[1], match[2])} if match else {}
@@ -67,7 +68,7 @@ def affected(repo, image, paths):
     if image == 'workbench':
         shared.add('tests/workbench-image-smoke.sh')
     if image == 'claude-codex':
-        shared.add('tests/ai-user-smoke.sh')
+        shared.update(('tests/ai-user-smoke.sh', 'tests/ai-on-demand-smoke.sh'))
     return any(path.startswith(f'dockerfiles/{image}/') or path in versions | shared for path in paths)
 
 

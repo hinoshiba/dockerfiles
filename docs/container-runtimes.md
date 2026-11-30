@@ -265,7 +265,7 @@ args=(
 )
 for target in workbench claude-codex; do
     (cd dockerfiles && /usr/bin/time -p container build --no-cache --arch arm64 --memory 4g \
-        --progress plain --target "$target" --file "$target/Dockerfile" \
+        --progress plain --target "$target" --file shared/Dockerfile \
         "${args[@]}" --tag "localhost/comparison/$target:test" .)
 done
 python3 tests/measure-composite-layers.py \

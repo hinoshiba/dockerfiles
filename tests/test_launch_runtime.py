@@ -228,7 +228,10 @@ class BuildStampTests(unittest.TestCase):
         self.repo = Path(temporary.name)
         context = self.repo / 'dockerfiles/workbench'
         context.mkdir(parents=True)
-        (context / 'Dockerfile').write_text('ARG strict\nFROM ubuntu:${strict}\nARG local_docker_gid\n')
+        shared = context.parent / 'shared'
+        shared.mkdir()
+        (context / 'Dockerfile').symlink_to('../shared/Dockerfile')
+        (shared / 'Dockerfile').write_text('ARG strict\nFROM ubuntu:${strict}\nARG local_docker_gid\n')
         versions = self.repo / 'version/ubuntu'
         versions.mkdir(parents=True)
         (versions / 'strict').write_text('24.04\n')
@@ -245,10 +248,22 @@ class BuildStampTests(unittest.TestCase):
         self.launcher.build()
         self.runtime.build.assert_called_once()
 
+    def test_image_specific_file_edit_invalidates_shared_dockerfile_build(self):
+        script = self.repo / 'dockerfiles/workbench/exec_user.sh'
+        script.write_text('echo first')
+        self.launcher.build()
+        marker = next((self.repo / '.mtx').iterdir())
+        script.write_text('echo updated')
+        later = marker.stat().st_mtime + 2
+        os.utime(script, (later, later))
+        self.runtime.reset_mock()
+        self.runtime.image_exists.return_value = True
+        self.launcher.build()
+        self.runtime.build.assert_called_once()
+
     def test_shared_guest_stage_changes_invalidate_build_stamp(self):
         self.launcher.build()
         shared = self.repo / 'dockerfiles/shared'
-        shared.mkdir()
         helper = shared / 'guest-init.sh'
         helper.write_text('# updated shared stage')
         marker = next((self.repo / '.mtx').iterdir())
