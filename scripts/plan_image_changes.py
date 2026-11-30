@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from image_build import IMAGES, affected, changed_paths, publish_groups
+from image_build import APPLE_PUBLISH_ACTION, IMAGES, affected, changed_paths, publish_groups
 
 
 # These files can change the contents, platforms, or tags that reach a registry.
@@ -23,7 +23,7 @@ def plan(repo, paths):
         return list(IMAGES), publish_groups(IMAGES)
 
     publish_paths = [path for path in paths
-                     if path.startswith(('dockerfiles/', 'version/')) or path in PUBLISH_INPUTS]
+                     if path.startswith(('dockerfiles/', 'version/', APPLE_PUBLISH_ACTION)) or path in PUBLISH_INPUTS]
     validate_all = 'scripts/plan_image_changes.py' in paths
     screen_changed = not SCREEN_FIXTURES.isdisjoint(paths)
     validate = [image for image in IMAGES

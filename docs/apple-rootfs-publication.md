@@ -19,6 +19,8 @@ oras manifest fetch docker.io/hinoshiba/claude-codex:latest |
 
 Apple 用の識別子は `application/vnd.hinoshiba.apple-rootfs.v1` です。descriptor の `io.hinoshiba.apple-rootfs.subject` と artifact 内の `subject.digest` は同じ arm64 manifest を指します。Docker 通常利用の際には、追加のディスクを取得する必要はありません。
 
+Bake の出力から各対象の `containerimage.digest`（`sha256:` と小文字の16進数64桁）を選び、公開処理に渡します。対象のダイジェストが1つでも欠ける場合は、レジストリ操作を始める前に停止します。過去の2イメージ同時公開では、来歴情報を含む Bake JSON が137,740文字（UTF-8 で137,772バイト）となり、環境変数1個に設定したため Ubuntu のランナーでシェルを起動できませんでした。現在のダイジェスト入力は1対象71バイトです。[当該 GitHub Actions 実行](https://github.com/hinoshiba/dockerfiles/actions/runs/46520937516/job/142209274137)
+
 ## コストと検証
 
 同じ展開済み tar を使った Linux arm64 の検証で、workbench の追加 blob は 892.60 MB（Linux 上のディスク実割当 3.56 GB）、claude-codex は 984.30 MB（同 3.77 GB）でした。通常の gzip で圧縮した試作では 878.34 MB と 968.77 MB で、BGZF による増加はそれぞれ 1.62%、1.60% です。両方式を再展開して tar 全体の SHA-256 が一致することを確認しました。
@@ -34,3 +36,15 @@ Linux の開発・CI 環境でファイルの意味を検証するには、`umoc
 ```sh
 sudo python3 tests/apple-rootfs-metadata-smoke.py
 ```
+
+## 公開済みイメージのディスク配布を再開する
+
+Bake が両アーキテクチャのイメージを公開した後で Apple ディスクの配布が止まった場合は、成功した Bake の build record から各ターゲットの OCI index digest と週タグを取得します。build record のターゲット名、exporter の出力先と週タグ、`Result` の OCI index digest を確認してください。次の変数にその値を設定してから実行します。
+
+```sh
+gh workflow run repair_apple_rootfs.yml --ref master \
+  -f release_week="$BAKE_WEEK" -f workbench_digest="$WORKBENCH_INDEX" \
+  -f ai_digest="$AI_INDEX"
+```
+
+Workbench だけを配布した回は `-f ai_digest=...` を省きます。通常配布と同じキューに入り、選んだ全イメージの `latest` と元の週タグを検証してからディスクの配布を開始します。同じ index・ディスクで一部のタグまで更新できていれば続きから処理します。新しい公開によってタグが別の index に進んでいれば停止します。その場合は現在の配布に対応する Bake の記録を確認してください。

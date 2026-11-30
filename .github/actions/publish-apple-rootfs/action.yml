@@ -1,0 +1,58 @@
+name: Publish prepared Apple root volumes
+description: Attach verified volumes to the canonical composite indexes selected by the release plan.
+inputs:
+  plan:
+    description: Path to the Bake release plan for these tags.
+    required: true
+  workbench-digest:
+    description: Canonical workbench index digest when selected in the plan.
+    required: false
+  ai-digest:
+    description: Canonical claude-codex index digest when selected in the plan.
+    required: false
+  builder:
+    description: Job-owned ephemeral Bake builder to prune under disk pressure.
+    required: false
+  repair-preflight:
+    description: Verify all repair targets against current tags before publishing.
+    required: false
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Validate every selected composite digest
+      shell: bash
+      env:
+        PLAN: ${{ inputs.plan }}
+        WORKBENCH_DIGEST: ${{ inputs.workbench-digest }}
+        AI_DIGEST: ${{ inputs.ai-digest }}
+        REPAIR_PREFLIGHT: ${{ inputs.repair-preflight }}
+      run: |
+        case "$REPAIR_PREFLIGHT" in true|false) ;; *) exit 1 ;; esac
+        python3 "$GITHUB_ACTION_PATH/metadata.py" "$PLAN" > "$RUNNER_TEMP/apple-rootfs-metadata.json"
+    - name: Set up ORAS for the Apple root volume
+      uses: oras-project/setup-oras@22ce207df3b08e061f537244349aac6ae1d214f6
+      with:
+        url: https://github.com/oras-project/oras/releases/download/v1.4.0/oras_1.4.0_linux_amd64.tar.gz
+        checksum: d8e1dce2fd8ce996f1d901845b688eb0cf505a6082897606f053825bb47935d1
+    - name: Install Linux root volume tools
+      shell: bash
+      env:
+        RELEASE_BUILDER: ${{ inputs.builder }}
+      run: |
+        if [ -n "$RELEASE_BUILDER" ] && [ "$(df --output=avail -k "$RUNNER_TEMP" | tail -1)" -lt 10485760 ]; then
+          docker buildx prune --builder "$RELEASE_BUILDER" --force
+        fi
+        sudo apt-get update -qq
+        sudo apt-get install -y --no-install-recommends e2fsprogs tabix skopeo umoci
+    - name: Verify repair tags and existing volumes as a group
+      if: inputs.repair-preflight == 'true'
+      shell: bash
+      env:
+        PLAN: ${{ inputs.plan }}
+      run: python3 scripts/repair_apple_rootfs.py --preflight --plan "$PLAN" --metadata "$RUNNER_TEMP/apple-rootfs-metadata.json"
+    - name: Publish each verified Apple root volume
+      shell: bash
+      env:
+        PLAN: ${{ inputs.plan }}
+      run: python3 scripts/publish_apple_rootfs.py --plan "$PLAN" --metadata "$RUNNER_TEMP/apple-rootfs-metadata.json"
