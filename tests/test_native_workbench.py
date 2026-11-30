@@ -1,6 +1,8 @@
 from pathlib import Path
 import sys
 import contextlib
+import concurrent.futures
+import os
 import importlib.util
 import json
 import subprocess
@@ -125,7 +127,7 @@ class NativeClientTests(unittest.TestCase):
     def reply(self, frames):
         def server():
             with self.listener.accept()[0] as connection, connection.makefile('rb') as stream:
-                self.client.receive(stream)
+                self.client.receive(stream.read)
                 for kind, data in frames:
                     connection.sendall(self.client.HEADER.pack(kind, len(data)) + data)
         thread = threading.Thread(target=server)
@@ -147,6 +149,55 @@ class NativeClientTests(unittest.TestCase):
                 inspect.reset_mock()
                 self.assertFalse(self.client.matches_docker('tool:1', digest, ''))
                 inspect.assert_not_called()
+
+    def test_docker_request_headers_always_use_the_real_client(self):
+        with tempfile.TemporaryDirectory() as home, mock.patch.object(Path, 'home', return_value=Path(home)), \
+                mock.patch.object(self.client.subprocess, 'run') as inspect:
+            config = Path(home) / '.docker/config.json'
+            config.parent.mkdir()
+            for key in ('HttpHeaders', 'httpHeaders'):
+                config.write_text(json.dumps({key: {'X-Audit': 'fixture'}}))
+                self.assertFalse(self.client.matches_docker('tool:1', 'index', 'variant'))
+            inspect.assert_not_called()
+
+    def test_automatic_disconnect_before_offer_falls_back(self):
+        self.reply([])
+        with mock.patch.dict(os.environ, DOCKERFILES_DOCKER_ROUTING='auto'), self.assertRaises(SystemExit):
+            self.client.main()
+        self.fallback.assert_called_once()
+
+    def test_unresponsive_offer_times_out_before_native_commit(self):
+        with mock.patch.dict(os.environ, DOCKERFILES_DOCKER_ROUTING='auto'), \
+                mock.patch.object(self.client, 'HANDSHAKE_SECONDS', 0.1), self.assertRaises(SystemExit):
+            # The listening socket accepts the request into its backlog, with no reply.
+            self.client.main()
+        self.fallback.assert_called_once()
+
+    def test_automatic_never_replays_after_sending_match(self):
+        def server(response):
+            with self.listener.accept()[0] as connection, connection.makefile('rb') as stream:
+                self.assertEqual(self.client.receive(stream.read)[0], b'D')
+                offer = json.dumps(['fixture', 'sha256:index', 'sha256:variant']).encode()
+                connection.sendall(self.client.HEADER.pack(b'V', len(offer)) + offer)
+                self.assertEqual(self.client.receive(stream.read), (b'M', b''))
+                if response == 'declined':
+                    connection.sendall(self.client.HEADER.pack(b'F', 0))
+                if response == 'executed':
+                    connection.sendall(self.client.HEADER.pack(b'A', 0) + self.client.HEADER.pack(b'X', 1) + bytes([17]))
+
+        with mock.patch.dict(os.environ, DOCKERFILES_DOCKER_ROUTING='auto'), \
+                mock.patch.object(self.client, 'matches_docker', return_value=True), \
+                concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            for response in ('disconnected', 'declined', 'executed'):
+                with self.subTest(response=response):
+                    completed = pool.submit(server, response)
+                    if response == 'executed':
+                        self.assertEqual(self.client.main(), 17)
+                    else:
+                        with self.assertRaises(OSError):
+                            self.client.main()
+                    completed.result(timeout=2)
+                    self.fallback.assert_not_called()
 
     def test_server_declines_before_acceptance(self):
         self.reply([(b'F', b'')])
