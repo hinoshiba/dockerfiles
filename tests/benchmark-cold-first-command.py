@@ -61,15 +61,20 @@ class PublisherLink:
     """Reserve transmission time across all downloads sharing this application link."""
     def __init__(self, mbps):
         self.bytes_per_second = mbps * 1_000_000 / 8
-        self.next_send = 0
+        self.next_send = None
         self.lock = threading.Lock()
 
     def wait(self, size):
         with self.lock:
             now = time.monotonic()
-            self.next_send = max(now, self.next_send) + size / self.bytes_per_second
+            # Keep the cumulative deadline across packets. Discarding each
+            # oversleep systematically penalizes a single large download on macOS.
+            if self.next_send is None or now - self.next_send > 0.1:
+                self.next_send = now
+            self.next_send += size / self.bytes_per_second
             delay = self.next_send - now
-        time.sleep(delay)
+        if delay > 0:
+            time.sleep(delay)
 
 
 class LimitedWriter:
@@ -379,7 +384,10 @@ def trial(case, images, kernel, server, kernel_desc, opts):
                                              prepared, receipts, kernel_finished)
         app_receipts = [event for event in receipts if event[3] >= kernel_finished and event[1] in app_digests]
         first_request = min(event[3] for event in app_receipts)
-        last_response = max(event[4] for event in app_receipts)
+        bodies = [event for event in app_receipts if event[0] == 'GET' and event[2] > 0]
+        last_response = max(event[4] for event in bodies)
+        app_bytes = sum(event[2] for event in bodies)
+        transfer_seconds = last_response - min(event[3] for event in bodies)
         if len(tool['versions']) != (2 if target == 'workbench' else 1):
             raise RuntimeError('Genuine guest CLI versions are missing')
         if 'bothCommandsSeconds' in tool:
@@ -394,6 +402,8 @@ def trial(case, images, kernel, server, kernel_desc, opts):
                     startAndInitSeconds=round(init_finished - started, 6),
                     kernelSeconds=round(kernel_finished - init_finished, 6),
                     imagePullAndUnpackSeconds=None if prepared else round(image_finished - kernel_finished, 6),
+                    applicationHTTPBodyBytes=app_bytes, applicationGETWindowSeconds=round(transfer_seconds, 6),
+                    applicationPayloadMbps=round(app_bytes * 8 / transfer_seconds / 1_000_000, 3),
                     lastAppHTTPResponseToCommandSeconds=round(first_verified - last_response, 6), **tool,
                     firstCommandFromEmptySeconds=round(first_verified - started, 6),
                     exitFromEmptySeconds=round(ended - started, 6), responseBodyBytes=sum(e[2] for e in receipts),
@@ -470,7 +480,7 @@ def main():
         if ref.rsplit('/', 1)[-1].split(':')[0] != expected:
             p.error(f'{target} needs a reference for {expected}')
     supplement = json.loads(opts.inventory.read_bytes()) if opts.inventory else {}
-    refs = [opts.vminit, *(c[2] for c in opts.case)]
+    refs = dict.fromkeys([opts.vminit, *(c[2] for c in opts.case)])
     public_refs = {ref for label, _, ref in opts.case if label in opts.public}
     if public_refs & {ref for label, _, ref in opts.case if label not in opts.public}:
         p.error('one image reference must use the same source for every case in this invocation')

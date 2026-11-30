@@ -130,3 +130,12 @@ class BandwidthTests(unittest.TestCase):
             for _ in range(3):
                 link.wait(1_000_000)
         self.assertEqual([call.args[0] for call in sleep.call_args_list], [1.0, 2.0, 1.0])
+
+    def test_timer_overshoot_does_not_accumulate_on_single_connection(self):
+        link = benchmark.PublisherLink(8)
+        with patch.object(benchmark.time, 'monotonic', side_effect=[10, 11.03, 12.06]), \
+                patch.object(benchmark.time, 'sleep') as sleep:
+            for _ in range(3):
+                link.wait(1_000_000)
+        for call, expected in zip(sleep.call_args_list, [1.0, .97, .94]):
+            self.assertAlmostEqual(call.args[0], expected)
