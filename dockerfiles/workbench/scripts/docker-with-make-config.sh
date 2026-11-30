@@ -1,12 +1,26 @@
 #!/bin/bash
+set -euo pipefail
 
-CRED_SRC="${HOME}/.docker.credential.gpg"
-CONFIG="${HOME}/.docker/config.json"
+credentials="${HOME}/.docker.credential.gpg"
+config_dir="${HOME}/.docker"
+config="${config_dir}/config.json"
 
-mkdir -p ${HOME}/.docker
-test -f ${CONFIG} && exec docker "$@"
-test -f ${CRED_SRC} || exec docker "$@"
-test -z ${CRED_SRC} && exec docker "$@"
+if [ -e "$config" ] || [ ! -f "$credentials" ] || [ "${DOCKER_CONFIG:-$config_dir}" != "$config_dir" ]; then
+    exec docker "$@"
+fi
 
-echo "{\"auths\":{\"https://index.docker.io/v1/\":{\"auth\":\"$(gpg -d ${CRED_SRC}|base64)\"}}}" > ${CONFIG}
+# A failed decryption or a competing shell must never expose partial registry credentials.
+(
+    umask 077
+    mkdir -p "$config_dir"
+    pending=$(mktemp "${config_dir}/.config.XXXXXXXX")
+    trap 'rm -f "$pending"' EXIT
+    encoded=$(gpg --decrypt "$credentials" | base64 | tr -d '\n')
+    if [ -z "$encoded" ]; then
+        echo 'Docker registry credentials are empty.' >&2
+        exit 1
+    fi
+    printf '{"auths":{"https://index.docker.io/v1/":{"auth":"%s"}}}\n' "$encoded" > "$pending"
+    ln "$pending" "$config" 2>/dev/null || [ -f "$config" ]
+)
 exec docker "$@"

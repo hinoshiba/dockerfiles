@@ -76,12 +76,21 @@ jobs:
           docker run --rm -i --entrypoint /bin/bash \
             ${{ env.MYNAME }}/workbench:latest -s < tests/workbench-image-smoke.sh
         if: matrix.IMGNAME == 'workbench'
+      - name: Verify AI user setup and bind-mount ownership
+        if: matrix.IMGNAME == 'claude-codex'
+        run: |
+          fixture=$(mktemp -d)
+          trap 'rm -rf "$fixture"' EXIT
+          echo shared > "$fixture/setting"
+          chmod 755 "$fixture"
+          docker run --rm -i --entrypoint /bin/bash \
+            --tmpfs /home/ai_fixture/.codex:mode=1777 \
+            --mount "type=bind,src=$fixture,dst=/home/ai_fixture/.codex-cstm,readonly" \
+            "$MYNAME/claude-codex:latest" -c \
+            'mkdir -p /fixture && ln -s /usr/local/bin/exec_user.sh /fixture/exec_user.sh &&
+             touch /home/ai_fixture/.codex/sentinel && exec bash -s' < tests/ai-user-smoke.sh
       - name: Run test x64.
-        # claude-codex is a build-only AI composite image (run in practice via
-        # `make target=codex` / `make target=claude`). Its entrypoint requires the
-        # rich workbench-style env and runs update_startup_tools, so it is not
-        # exercised by this generic one-shot smoke test; build coverage above still
-        # applies to it.
+        # The AI entrypoint needs the mounted user fixtures from the preceding check.
         run: |
           make install
           make target=${{ matrix.IMGNAME }} builder=${{ env.MYNAME }} cmd="echo ok" test

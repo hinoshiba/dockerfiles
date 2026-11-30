@@ -50,6 +50,8 @@ Apple container の `--mount type=bind` は、1.0.0 ではファイルと Unix s
 ([Apple の mount parser](https://github.com/apple/container/blob/1.0.0/Sources/Services/ContainerAPIService/Client/Parser.swift),
 [socket 転送実装](https://github.com/apple/container/blob/1.0.0/Sources/Services/RuntimeLinux/Server/RuntimeService.swift))
 
+Apple container 1.0.0 は、ディレクトリとその直下の単一ファイルを別々にマウントすると、単一ファイルの共有元として親ディレクトリを予約します。workbench では `.ssh` 直下の項目を個別に共有し、通常ファイルの `known_hosts` だけを書き込み可能にします。AI コンテナでは `known_hosts` も読み取り専用です。新しい直下の項目名は次にコンテナを作成したときに反映します。シンボリックリンクはゲスト内に再現するので、共有していないホストのリンク先はゲストから参照できません。Apple workbench の AI 設定は `~/.shared_ai_cache` を一度マウントし、その中の設定にゲスト内からリンクします。[Apple の単一ファイルマウント仕様](https://github.com/apple/containerization/blob/0.33.3/docs/single-file-mounts.md)
+
 1Password の SSH Agent も通常の SSH Agent と同様に転送します。転送元は
 `ssh_agent=<socket>` の明示指定、`ssh -G github.com` が返す使用可能な
 `IdentityAgent`、`SSH_AUTH_SOCK` の順に選びます。これにより、macOS の標準 Agent と
@@ -116,6 +118,8 @@ container には適用されないので、普段の作業では `screen` の de
 `make target=workbench` による追加シェルも確認してください。
 
 ## 回帰確認の一覧
+
+コマンド別の合格条件、実機での `make check-apple`、1Password の対話確認、性能比較の再現手順は [Mac の受け入れテスト](apple-acceptance.md) にまとめています。
 
 以下は移行時・実行環境更新時の確認項目です。自動テストの成功だけで、1Password の
 実際の承認操作やネットワークの個別設定まで検証済みという意味にはなりません。

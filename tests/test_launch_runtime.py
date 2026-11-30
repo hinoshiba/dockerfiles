@@ -48,7 +48,8 @@ class SocketTests(unittest.TestCase):
             args = []
             self.launcher.docker_socket(args)
         output.assert_not_called()
-        self.assertEqual(run.call_args.args[0], ['/usr/local/bin/docker', '--host', 'unix:///test/custom.sock', 'info'])
+        self.assertEqual(run.call_args.args[0], ['/usr/local/bin/docker', '--host', 'unix:///test/custom.sock',
+                                                'version', '--format', '{{.Server.Version}}'])
         for key in ('DOCKER_CONTEXT', 'DOCKER_HOST', 'DOCKER_TLS_VERIFY'):
             self.assertNotIn(key, run.call_args.kwargs['env'])
         self.assertEqual(args, ['--volume', '/test/custom.sock:/var/run/docker.sock'])
@@ -63,7 +64,8 @@ class SocketTests(unittest.TestCase):
             args = []
             self.launcher.docker_socket(args)
         self.assertEqual(output.call_args.args[0], ['docker', 'context', 'inspect', 'preferred'])
-        self.assertEqual(run.call_args.args[0], ['docker', '--host', 'unix:///test/context.sock', 'info'])
+        self.assertEqual(run.call_args.args[0], ['docker', '--host', 'unix:///test/context.sock',
+                                                'version', '--format', '{{.Server.Version}}'])
         self.assertIn('/test/context.sock:/var/run/docker.sock', args)
 
     def test_remote_endpoint_fails_without_launching_desktop(self):
@@ -118,6 +120,47 @@ class NestedAgentTests(unittest.TestCase):
         self.assertIn('DOCKERFILES_DOCKER_SSH_SOCK=' + daemon_agent, args)
         self.assertNotIn('/var/host-services/ssh-auth.sock', ' '.join(args))
         self.assertNotIn(daemon_agent, [call.args[0] for call in check_socket.call_args_list])
+
+    def test_nested_docker_honors_inherited_ssh_opt_out_without_discovery(self):
+        with patch.dict(os.environ, {'SSH_AUTH_SOCK': '/run/outer.sock',
+                                     'DOCKERFILES_DOCKER_SSH_SOCK': '/run/daemon.sock',
+                                     'DOCKERFILES_SSH_AGENT_DISABLED': '1'}), \
+                patch('launch.shutil.which') as lookup:
+            args = []
+            self.launcher.ssh(args)
+        lookup.assert_not_called()
+        self.assertEqual(args, ['--env', 'DOCKERFILES_SSH_AGENT_DISABLED=1'])
+
+    def test_nonroot_generic_user_gets_socket_group_only_for_desktop_bridge(self):
+        self.options.target = 'python'
+        self.options.root = ''
+        self.options.uid = 501
+        desktop_socket = '/run/host-services/ssh-auth.sock'
+        for source, desktop, expect_group in ((desktop_socket, True, True),
+                                               (desktop_socket, False, False),
+                                               ('/run/custom.sock', True, False)):
+            with self.subTest(source=source, desktop=desktop):
+                runtime = Mock(engine='docker')
+                runtime.is_docker_desktop.return_value = desktop
+                launcher = Launcher(self.options, runtime)
+                with patch.dict(os.environ, {'DOCKERFILES_DOCKER_SSH_SOCK': source}), \
+                        patch('launch.shutil.which', return_value=None), patch('launch.os.getgid', return_value=20):
+                    args = []
+                    launcher.ssh(args)
+                self.assertEqual('--group-add' in args, expect_group)
+                if expect_group:
+                    self.assertEqual(args[args.index('--group-add') + 1], '0')
+
+    def test_explicit_ssh_agent_can_reenable_opted_out_launch(self):
+        self.options.ssh_agent = '/run/agent.sock'
+        with patch.dict(os.environ, {'DOCKERFILES_SSH_AGENT_DISABLED': '1'}), \
+                patch('launch.shutil.which', return_value=None), \
+                patch('launch.platform.system', return_value='Linux'), \
+                patch('launch.is_socket', return_value=True):
+            args = []
+            self.launcher.ssh(args)
+        self.assertIn('SSH_AUTH_SOCK=/run/agent.sock', args)
+        self.assertNotIn('DOCKERFILES_SSH_AGENT_DISABLED=1', args)
 
     def test_explicit_daemon_agent_overrides_inherited_bridge(self):
         self.options.docker_ssh_agent = '/run/custom-agent.sock'
