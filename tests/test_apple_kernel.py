@@ -91,6 +91,7 @@ class AppleKernelTests(unittest.TestCase):
         reference = self.service.init_image
         with patch.object(kernel, 'active_root', return_value=self.root), patch('subprocess.Popen') as spawn:
             runtime.call.return_value.returncode = 1
+            runtime.call.return_value.stderr = f'Error: image not found: {reference}'
             process = spawn.return_value
             process.wait.return_value = 1
             process.poll.return_value = 1
@@ -98,9 +99,13 @@ class AppleKernelTests(unittest.TestCase):
                 spawn.assert_called_once_with(['/trusted/container', 'image', 'pull', '--platform', 'linux/arm64',
                                                reference], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
                 process.wait.assert_not_called()
-            process.wait.assert_called_once_with()
+            process.wait.assert_called_once_with(timeout=15)
             process.terminate.assert_not_called()
             runtime.call.return_value.returncode = 0
+            with kernel.prefetch_init(runtime, self.root, reference):
+                pass
+            runtime.call.return_value.returncode = 1
+            runtime.call.return_value.stderr = 'Server unavailable'
             with kernel.prefetch_init(runtime, self.root, reference):
                 pass
             self.assertEqual(spawn.call_count, 1)
@@ -111,6 +116,7 @@ class AppleKernelTests(unittest.TestCase):
     def test_failed_disk_download_terminates_and_reaps_its_child(self):
         runtime = Mock(binary='/trusted/container')
         runtime.call.return_value.returncode = 1
+        runtime.call.return_value.stderr = f'Error: image not found: {self.service.init_image}'
         with patch.object(kernel, 'active_root', return_value=self.root), patch('subprocess.Popen') as spawn:
             child = spawn.return_value
             child.poll.return_value = None

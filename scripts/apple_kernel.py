@@ -127,7 +127,8 @@ def finish(runtime, root, pending, archive):
 def prefetch_init(runtime, root, reference):
     if active_root(runtime) != root:
         raise RuntimeError('The active Apple service uses a different application root')
-    if runtime.call(['image', 'inspect', reference], capture=True, check=False).returncode == 0:
+    image = runtime.call(['image', 'inspect', reference], capture=True, check=False)
+    if image.returncode == 0 or f'image not found: {reference}' not in image.stderr:
         yield
         return
     # The native pull uses the same registry, configuration and snapshot store as container run.
@@ -135,7 +136,12 @@ def prefetch_init(runtime, root, reference):
                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
     try:
         yield
-        if process.wait():
+        try:
+            status = process.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            print('[runtime] Native VM init pull is still pending. Container run will retry.', file=sys.stderr)
+            return
+        if status:
             print('[runtime] Native VM init pull failed. Container run will retry.', file=sys.stderr)
         else:
             print('[runtime] Native VM init is ready for the prepared Apple guest.', file=sys.stderr)
