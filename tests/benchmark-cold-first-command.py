@@ -113,7 +113,7 @@ class TimedRegistry(oci.SourceRegistry):
 def source_registry(images, paths, kernel, prepared_only, public, init_ref, mbps):
     with TimedRegistry({}, None) as server:
         server.link = PublisherLink(mbps) if mbps else None
-        server.init_prefix = '/v2/' + repository(images[init_ref]) + '/'
+        server.init_prefix = ('/v2/' + repository(images[init_ref]) + '/') if init_ref in images else ()
         for ref, image in images.items():
             if ref in public:
                 public[ref].register(server, image, repository(image), ref in prepared_only)
@@ -133,8 +133,10 @@ def source_registry(images, paths, kernel, prepared_only, public, init_ref, mbps
                     if path.stat().st_size != desc['size'] or hash_file(path) != desc['digest']:
                         raise ValueError(f'Invalid prepared source descriptor: {key}')
                     server.routes[f'/v2/{repo}/{resource}/{desc["digest"]}'] = (desc, path)
-        kernel_desc = dict(size=kernel.stat().st_size, digest=hash_file(kernel), mediaType='application/octet-stream')
-        server.routes['/kernel'] = (kernel_desc, kernel)
+        kernel_desc = None
+        if kernel:
+            kernel_desc = kernel_descriptor(kernel)
+            server.routes['/kernel'] = (kernel_desc, kernel)
         thread = threading.Thread(target=server.serve_forever)
         thread.start()
         try:
@@ -150,6 +152,10 @@ def hash_file(path):
         for block in iter(lambda: f.read(2**20), b''):
             digest.update(block)
     return 'sha256:' + digest.hexdigest()
+
+
+def kernel_descriptor(path):
+    return dict(size=path.stat().st_size, digest=hash_file(path), mediaType='application/octet-stream')
 
 
 def launcher_sources(checkout):
@@ -299,9 +305,9 @@ def first_command(argv, env, checkout, verify_second):
                         vmExitSeconds=round(time.monotonic() - start, 6), versions=versions, aiVersions=ai_versions, **second)
 
 
-def check_delivery(app, home, image, init, prepared, receipts, app_start):
+def check_delivery(app, home, image, init, prepared, receipts, app_start, official_bootstrap=False):
     received = {digest for method, digest, size, _, _ in receipts if method == 'GET' and size > 0}
-    needed = {desc['digest'] for desc in oci.objects(init)}
+    needed = set() if official_bootstrap else {desc['digest'] for desc in oci.objects(init)}
     app_gets = {digest for method, digest, size, begin, _ in receipts
                 if method == 'GET' and size > 0 and begin >= app_start}
     if prepared:
@@ -342,8 +348,10 @@ def trial(case, images, kernel, server, kernel_desc, opts):
             path.mkdir()
         config = directory / 'xdg/container'
         config.mkdir(parents=True)
-        init_ref = remote(server, images[opts.vminit])
-        (config / 'config.toml').write_text(f'[vminit]\nimage = "{init_ref}"\n')
+        init_ref = opts.vminit
+        if not opts.official_bootstrap:
+            init_ref = remote(server, images[opts.vminit])
+            (config / 'config.toml').write_text(f'[vminit]\nimage = "{init_ref}"\n')
         image_ref = remote(server, images[ref])
         env = dict(PATH=os.environ['PATH'], HOME=str(home), XDG_CONFIG_HOME=str(config.parent),
                    CONTAINER_APP_ROOT=str(app), SKILLS_BOOTSTRAP='1' if opts.skills == 'full' else '0')
@@ -356,20 +364,27 @@ def trial(case, images, kernel, server, kernel_desc, opts):
         offset = len(server.snapshot())
         sampled_at = datetime.now(timezone.utc).isoformat()
         started = time.monotonic()
-        run(['container', 'system', 'start', '--app-root', str(app), '--disable-kernel-install'], env)
+        install = '--enable-kernel-install' if opts.official_bootstrap else '--disable-kernel-install'
+        run(['container', 'system', 'start', '--app-root', str(app), install], env)
         if not owns(app):
             raise RuntimeError('Apple API server did not acquire the requested private root')
-        # Startup's automatic init pull is best-effort. Confirm that it really
-        # went through the measured source, including when HTTP autodetection fails.
         registry_state = app / 'state.json'
-        if not registry_state.exists() or init_ref not in json.loads(registry_state.read_bytes()):
-            run(['container', 'image', 'pull', '--platform', 'linux/arm64', '--scheme', 'http', init_ref], env)
-        init_finished = time.monotonic()
-        local_kernel = directory / kernel.name
-        kernel_url = f'http://127.0.0.1:{server.server_port}/kernel'
-        with urlopen(kernel_url, timeout=15) as src, local_kernel.open('xb') as dst:
-            shutil.copyfileobj(src, dst)
-        run(['container', 'system', 'kernel', 'set', '--binary', str(local_kernel)], env)
+        init_present = registry_state.exists() and init_ref in json.loads(registry_state.read_bytes())
+        if opts.official_bootstrap:
+            if not init_present or not (app / 'kernels/default.kernel-arm64').is_file():
+                raise RuntimeError('Official system start did not install both its upstream vminit and default kernel')
+            # One Apple CLI invocation fetches both. Separate times are unavailable.
+            init_finished = None
+        else:
+            # Startup's loopback init pull is best-effort when HTTP autodetection fails.
+            if not init_present:
+                run(['container', 'image', 'pull', '--platform', 'linux/arm64', '--scheme', 'http', init_ref], env)
+            init_finished = time.monotonic()
+            local_kernel = directory / kernel.name
+            kernel_url = f'http://127.0.0.1:{server.server_port}/kernel'
+            with urlopen(kernel_url, timeout=15) as src, local_kernel.open('xb') as dst:
+                shutil.copyfileobj(src, dst)
+            run(['container', 'system', 'kernel', 'set', '--binary', str(local_kernel)], env)
         kernel_finished = time.monotonic()
         if not prepared:
             run(['container', 'image', 'pull', '--platform', 'linux/arm64', '--scheme', 'http',
@@ -378,10 +393,22 @@ def trial(case, images, kernel, server, kernel_desc, opts):
         first_verified, tool = first_command(argv, env, opts.checkout, opts.verify_both and target != 'workbench')
         ended = time.monotonic()
         receipts = server.snapshot()[offset:]
-        if hash_file(app / 'kernels/default.kernel-arm64') != kernel_desc['digest']:
-            raise RuntimeError('Installed kernel hash mismatch')
-        layout, app_digests = check_delivery(app, home, images[ref], images[opts.vminit],
-                                             prepared, receipts, kernel_finished)
+        installed_kernel = (app / 'kernels/default.kernel-arm64').resolve(strict=True)
+        substrate = {}
+        if opts.official_bootstrap:
+            init = stored_image(init_ref, app)
+            init_snapshot = app / 'snapshots' / init['manifest']['digest'][7:] / 'snapshot'
+            if init_snapshot.stat().st_size <= 0:
+                raise RuntimeError('Official vminit is missing its unpacked snapshot')
+            substrate = dict(kernel=kernel_descriptor(installed_kernel), kernelFilename=installed_kernel.name,
+                             vminitImage=init, bootstrapHTTPBodyBytes=None,
+                             systemBootstrapSeconds=round(kernel_finished - started, 6))
+        else:
+            if hash_file(installed_kernel) != kernel_desc['digest']:
+                raise RuntimeError('Installed kernel hash mismatch')
+            init = images[opts.vminit]
+        layout, app_digests = check_delivery(app, home, images[ref], init, prepared, receipts,
+                                             kernel_finished, opts.official_bootstrap)
         app_receipts = [event for event in receipts if event[3] >= kernel_finished and event[1] in app_digests]
         first_request = min(event[3] for event in app_receipts)
         bodies = [event for event in app_receipts if event[0] == 'GET' and event[2] > 0]
@@ -399,8 +426,8 @@ def trial(case, images, kernel, server, kernel_desc, opts):
                     delivery='prepared-ext4' if prepared else 'stock-oci', target=target,
                     aiMode=mode if target != 'workbench' else None, image=ref,
                     imageManifest=images[ref]['manifest']['digest'],
-                    startAndInitSeconds=round(init_finished - started, 6),
-                    kernelSeconds=round(kernel_finished - init_finished, 6),
+                    startAndInitSeconds=None if init_finished is None else round(init_finished - started, 6),
+                    kernelSeconds=None if init_finished is None else round(kernel_finished - init_finished, 6), **substrate,
                     imagePullAndUnpackSeconds=None if prepared else round(image_finished - kernel_finished, 6),
                     applicationHTTPBodyBytes=app_bytes, applicationGETWindowSeconds=round(transfer_seconds, 6),
                     applicationPayloadMbps=round(app_bytes * 8 / transfer_seconds / 1_000_000, 3),
@@ -438,6 +465,8 @@ def main():
     p.add_argument('--inventory-blobs', type=Path, help='blobs/sha256 for --inventory')
     p.add_argument('--vminit', default=INIT, help='installed vminit reference matching the Apple CLI release')
     p.add_argument('--kernel', type=Path, help='installed Apple-compatible Linux kernel binary')
+    p.add_argument('--official-bootstrap', action='store_true',
+                   help='let the official CLI fetch its recommended upstream kernel and GHCR vminit directly')
     p.add_argument('--scratch', type=Path, default=Path('/private/tmp'))
     p.add_argument('--checkout', type=Path, default=REPO)
     p.add_argument('--samples', type=int, default=3)
@@ -464,6 +493,8 @@ def main():
     if (opts.samples <= 0 or opts.min_free_gib <= 0 or bool(opts.inventory) != bool(opts.inventory_blobs)
             or any(c[1] not in ('workbench', 'codex', 'claude') for c in opts.case)):
         p.error('expected positive limits, workbench/codex/claude targets and both inventory options together')
+    if opts.official_bootstrap and (opts.kernel or opts.vminit != INIT):
+        p.error('--official-bootstrap requires the native default kernel and vminit')
     opts.case_modes = dict(opts.case_mode)
     labels = {case[0] for case in opts.case}
     if set(opts.public) - labels:
@@ -480,7 +511,9 @@ def main():
         if ref.rsplit('/', 1)[-1].split(':')[0] != expected:
             p.error(f'{target} needs a reference for {expected}')
     supplement = json.loads(opts.inventory.read_bytes()) if opts.inventory else {}
-    refs = dict.fromkeys([opts.vminit, *(c[2] for c in opts.case)])
+    refs = dict.fromkeys(c[2] for c in opts.case)
+    if not opts.official_bootstrap:
+        refs[opts.vminit] = None
     public_refs = {ref for label, _, ref in opts.case if label in opts.public}
     if public_refs & {ref for label, _, ref in opts.case if label not in opts.public}:
         p.error('one image reference must use the same source for every case in this invocation')
@@ -498,7 +531,9 @@ def main():
             images[ref] = stored_image(ref, opts.source_store)
     installed_blobs = opts.source_store / 'content/blobs/sha256'
     paths = {ref: opts.inventory_blobs if ref in supplement else installed_blobs for ref in images}
-    kernel = (opts.kernel or opts.source_store / 'kernels/default.kernel-arm64').resolve(strict=True)
+    kernel = None
+    if not opts.official_bootstrap:
+        kernel = (opts.kernel or opts.source_store / 'kernels/default.kernel-arm64').resolve(strict=True)
     prepared_refs = {ref for label, _, ref in opts.case if label in opts.prepared}
     stock_refs = {ref for label, _, ref in opts.case if label not in opts.prepared}
     if any('artifact' not in images[ref] for ref in prepared_refs):
@@ -514,8 +549,10 @@ def main():
                       launcherSources=launcher_sources(opts.checkout), mode=opts.mode,
                       benchmarkSources={name: hash_file(Path(__file__).with_name(name)) for name in
                                         ('benchmark-cold-first-command.py', 'benchmark-cold-oci.py', 'cold_public_registry.py')},
-                      verifyBoth=opts.verify_both, vminit=opts.vminit, kernelFilename=kernel.name,
+                      verifyBoth=opts.verify_both, vminit=opts.vminit, kernelFilename=kernel.name if kernel else None,
                       skills=opts.skills, kernel=kernel_desc, images=images, trials=[])
+        if opts.official_bootstrap:
+            report['bootstrapSource'] = 'upstream-apple-cli-defaults'
         for i in range(opts.samples):
             for case in (opts.case if i % 2 == 0 else reversed(opts.case)):
                 if case[2] in public:
@@ -526,6 +563,12 @@ def main():
                 result = trial(case, images, kernel, server, kernel_desc, opts)
                 if launcher_sources(opts.checkout) != report['launcherSources']:
                     raise RuntimeError('Launcher sources changed during a sample')
+                if opts.official_bootstrap:
+                    init = result['vminitImage']
+                    expected_init = report['images'].setdefault(opts.vminit, init)
+                    if init != expected_init or (report['kernel'] and result['kernel'] != report['kernel']):
+                        raise RuntimeError('Official kernel or vminit changed between trials')
+                    report.update(kernel=result['kernel'], kernelFilename=result['kernelFilename'])
                 report['trials'].append(dict(sample=i + 1, privateServiceStopped=True, privateStoreRemoved=True, **result))
                 with tempfile.NamedTemporaryFile(dir=opts.output.parent, mode='w', delete=False) as output:
                     json.dump(report, output, indent=2)
