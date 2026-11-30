@@ -29,7 +29,7 @@ Apple silicon Mac で、未起動の Apple container サービスに新しいデ
 
 ### Apple CLI が上流から基盤を用意する場合
 
-`--official-bootstrap` は新しい HOME・設定・ストアから公式の `container system start --enable-kernel-install` を実行します。初期化用イメージやカーネルをローカルに用意する必要はありません。Apple が推奨する Kata リリースを CLI が取得して標準カーネルを配置します。サービス起動後に vminit がない場合は、通常の VM 作成処理が GHCR から取得・展開します。公式経路で配置されたカーネル・vminit の SHA-256、OCI の各オブジェクトと EXT4 の存在を検証します。独自リレーを通らない上流基盤の実通信バイト数は `null` と記録します。Docker Hub のアプリ配布と実ゲストのコマンドは前節と同じ方法で測ります。[Apple の初期化](https://github.com/apple/container/blob/1.0.0/Sources/ContainerCommands/System/SystemStart.swift)・[VM 作成時の vminit 取得](https://github.com/apple/container/blob/1.0.0/Sources/Services/ContainerAPIService/Client/Utility.swift#L121-L146)
+`--official-bootstrap` は新しい HOME・設定・ストアから公式の `container system start --enable-kernel-install` を実行します。初期化用イメージやカーネルをローカルに用意する必要はありません。Apple が推奨する Kata リリースを CLI が取得して標準カーネルを配置します。サービス起動後に vminit がない場合は、通常の VM 作成処理が GHCR から取得・展開します。公式経路で配置されたカーネル・vminit の SHA-256、OCI の各オブジェクトと EXT4 の存在を検証します。独自リレーを通らない上流基盤の実通信バイト数は `null` と記録します。Docker Hub のアプリは匿名リレーを通し、実ゲストのコマンドは前節と同じ方法で測ります。GHCR に対して Apple CLI のログイン登録がないことをホスト名の一覧で確認しています。[Apple の初期化](https://github.com/apple/container/blob/1.0.0/Sources/ContainerCommands/System/SystemStart.swift)・[VM 作成時の vminit 取得](https://github.com/apple/container/blob/1.0.0/Sources/Services/ContainerAPIService/Client/Utility.swift#L121-L146)
 
 補助アーカイブ公開前の通常 OCI（index `05ac22d47714`、arm64 `e5a2d250b22d`）での 1 回は、サービス起動から Cargo と rustfmt まで 79.28 秒でした。サービス起動と推奨カーネルの配置は 13.47 秒、アプリの取得・展開は 55.26 秒、VM の起動とツールの検証は 10.55 秒でした。今回は vminit が VM 作成時に取得されました。Kata 3.28.0 の arm64 配布アーカイブの掲載サイズは 596,775,193 B、配置されたカーネルは 16,151,040 B です。カーネル SHA-256 `2fe4a58d2885…` と公式 vminit `0.33.3` の arm64 manifest `43113e6a2b8a…` は前節の計測で使った基盤と一致します。この間に Docker Hub の通常タグが更新されており、前節の 41.78 秒と直接比較できません。[公式基盤での公開前記録](benchmarks/apple-first-command/public-official-before-workbench.json)・[Kata の配布アーカイブ](https://github.com/kata-containers/kata-containers/releases/tag/3.28.0)
 
@@ -45,7 +45,7 @@ python3 tests/benchmark-cold-first-command.py --official-bootstrap \
 
 補助アーカイブ公開前の index `05ac22d47714` で、通常の Make から全て直接取得する条件を 1 回確認しました。初回コマンドは 64.53 秒、サービス起動と標準カーネルの準備は 14.91 秒でした。vminit は VM 作成時に取得され、インストールされたカーネルと arm64 イメージは前節と同一でした。[公開前の単一 Make コマンド](benchmarks/apple-first-command/public-direct-before-workbench.json)
 
-アプリも基盤も配布元から直接取得します。各回の前後に公開タグが同じ index digest を指すこと、通常条件の Apple ストアに当該 arm64 レイヤーがあること、準備済み条件に正しい archive digest のテンプレートがあり通常レイヤーを保存していないことを照合します。この経路のアプリ・基盤の実通信量は `null` です。比較には対象の GHCR・Docker Hub のログイン情報を登録していない専用の macOS ログインを使います。
+アプリも基盤も配布元から直接取得します。各回の前後に公開タグが同じ index digest を指すこと、通常条件の Apple ストアに当該 arm64 レイヤーがあること、準備済み条件に正しい archive digest のテンプレートがあり通常レイヤーを保存していないことを照合します。この経路のアプリ・基盤の実通信量は `null` です。今回の実測では普段の Mac ログインを使い、他の Apple サービスが未登録の時間帯を確保しました。HOME、設定とストアは試行ごとに分離しています。Apple CLI のホスト名だけの一覧（`container registry ls --quiet`）で対象の GHCR・Docker Hub に登録がないことを確認し、起動時に認証情報を渡していません。ネイティブ通信の認証ヘッダーや通信量は観測していません。再現時は他の作業が同じ Apple サービスを使わない専用ログインを推奨します。
 
 ```sh
 release=hinoshiba/workbench:latest
