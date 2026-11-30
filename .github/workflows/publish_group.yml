@@ -36,4 +36,8 @@ jobs:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
       - name: Build the selected targets and publish their tags
-        run: docker buildx bake --file "$RUNNER_TEMP/image-release.json" --push
+        uses: docker/bake-action@v6
+        with:
+          source: .
+          files: ${{ runner.temp }}/image-release.json
+          push: true
