@@ -34,3 +34,15 @@ Linux の開発・CI 環境でファイルの意味を検証するには、`umoc
 ```sh
 sudo python3 tests/apple-rootfs-metadata-smoke.py
 ```
+
+## 公開済みイメージのディスク配布を再開する
+
+Bake が両アーキテクチャのイメージを公開した後で Apple ディスクの配布が止まった場合は、成功した Bake の build record から各ターゲットの OCI index digest と週タグを取得します。build record のターゲット名、exporter の出力先と週タグ、`Result` の OCI index digest を確認してください。次の変数にその値を設定してから実行します。
+
+```sh
+gh workflow run repair_apple_rootfs.yml --ref master \
+  -f release_week="$BAKE_WEEK" -f workbench_digest="$WORKBENCH_INDEX" \
+  -f ai_digest="$AI_INDEX"
+```
+
+Workbench だけを配布した回は `-f ai_digest=...` を省きます。通常配布と同じキューに入り、選んだ全イメージの `latest` と元の週タグを検証してからディスクの配布を開始します。同じ index・ディスクで一部のタグまで更新できていれば続きから処理します。新しい公開によってタグが別の index に進んでいれば停止します。その場合は現在の配布に対応する Bake の記録を確認してください。
