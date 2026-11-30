@@ -31,7 +31,18 @@ Apple silicon Mac で、未起動の Apple container サービスに新しいデ
 
 Docker Hub の `202648` と `latest` で確認した補助アーカイブ付きインデックスは workbench `ba4f54d67388…`、AI `3f946471a097…` です。通常 OCI の amd64・arm64 と各 provenance の subject が保持されていることを照合しました。公開アーカイブの記載サイズは workbench 892,456,265 B、AI 984,180,657 B です。[公開インデックスと配布ヘッダーの照合](benchmarks/apple-first-command/public-release-index.json)
 
-直接取得では、通常の `make test` を 1 回呼び出して Cargo と rustfmt が使えるまでの中央値が 73.81 秒から 32.03 秒になりました（56.6% 短縮）。通常の各回は 76.43、73.81、59.26 秒、準備済み EXT4 と検証済みの単独カーネルは 52.90、31.81、32.03 秒です。サービス・カーネルの準備時間は中央値 16.02 → 2.81 秒です。アプリの取得や Kata・GHCR を含む通信バイト数の総計は、この直接経路では観測していません。[最初の 5 回](benchmarks/apple-first-command/public-direct-workbench-initial.json)・[最後の準備済み条件](benchmarks/apple-first-command/public-direct-workbench-repeat.json)
+| 公開リリースからの初回コマンド | 組数 | 通常 OCI | 準備済み EXT4 | 時間の変化 | 記録 |
+|---|---:|---:|---:|---:|---|
+| 製品の単一 Make で全て直接取得。Cargo と rustfmt | 3 | 73.81 秒 | 32.03 秒 | 56.6% 短縮 | [先の 5 回](benchmarks/apple-first-command/public-direct-workbench-initial.json)・[最終回](benchmarks/apple-first-command/public-direct-workbench-repeat.json) |
+| 公開アプリを中継、基盤はローカル配布。Cargo と rustfmt | 3 | 47.68 秒 | 26.73 秒 | 43.9% 短縮 | [生データ](benchmarks/apple-first-command/public-workbench.json) |
+| 公開アプリを中継、両条件とも推奨 Kata 全体と GHCR vminit を直接取得。Cargo と rustfmt | 1 | 71.62 秒 | 45.18 秒 | 36.9% 短縮 | [生データ](benchmarks/apple-first-command/public-official-workbench.json) |
+| 公開アプリを中継、基盤はローカル配布。最新版の Codex とフルプラグイン | 1 | 76.61 秒 | 80.94 秒 | 5.7% 延長 | [生データ](benchmarks/apple-first-command/public-ai.json) |
+
+3 組の行は順序を入れ替えた中央値です。単一 Make での通常 OCI は 76.43、73.81、59.26 秒、準備済み EXT4 と単独カーネルは 52.90、31.81、32.03 秒でした。サービスとカーネルの準備時間は中央値 16.02 → 2.81 秒です。Docker Hub・Kata・GHCR を含む実通信量の総計はこの直接経路では観測していません。
+
+workbench のアプリ中継で記録した応答本文は 866.88 → 892.48 MB（3.0% 増）です。基盤をローカル配布したときのアプリ GET 区間の中央値は 26.22 → 22.04 秒、実効速度は 264.47 → 323.93 Mbps でした。両条件で推奨 Kata 全体を直接取得した 1 組では、サービスとカーネルの準備が 19.81 → 16.28 秒でした。どちらもネイティブサービス起動直後の状態 JSON に vminit がなく、最初の VM 作成後に期待する GHCR イメージを検証しました。
+
+AI は両条件で Codex 0.172.0、Claude 2.1.333 とフルプラグインを検証しました。両 CLI が利用可能になるまで 76.63 → 80.97 秒、ゲストの受信量は 481.56 → 481.59 MB でした。アプリの応答本文は 960.55 → 984.20 MB、GET 区間は 27.30 → 51.50 秒（281.47 → 152.88 Mbps）、最後のアプリ応答からコマンドまでが 48.07 → 27.69 秒です。この 1 組では転送にかかった時間の差が展開側の短縮を上回りました。
 
 直接取得の 6 回目は、作業中の launcher ソースのハッシュが途中で変わり、時間を採用しませんでした。先の 5 回に記録された全ハッシュに一致する `ee9cabf` を独立した checkout に用意し、最後の条件だけを再実行しました。先の 5 回と再実行の記録は元のファイルのまま掲載しています。この 6 回および公開前の直接取得で記録された `vminitPresentAfterSystemStart` は、当時の計測器が Swift の JSON でエスケープされた文字を正しく読み取れず、取得時点の判定には使用できません。コマンド完了後の vminit の OCI digest と展開済みスナップショットは全回で検証済みです。計測器は現在 JSON を解析します。
 
