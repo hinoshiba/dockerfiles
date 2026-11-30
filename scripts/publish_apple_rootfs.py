@@ -92,7 +92,7 @@ def recipe_digest():
     config = Path('/etc/mke2fs.conf')
     material = {'builder': hashlib.sha256(builder.read_bytes()).hexdigest(),
                 'mke2fsConfig': hashlib.sha256(config.read_bytes()).hexdigest() if config.exists() else None}
-    for command in (['umoci', '--version'], ['mke2fs', '-V'], ['tar', '--version'], ['pigz', '-V']):
+    for command in (['umoci', '--version'], ['mke2fs', '-V'], ['tar', '--version'], ['bgzip', '--version']):
         material[command[0]] = subprocess.check_output(command, stderr=subprocess.STDOUT,
                                                      env=dict(os.environ, LC_ALL='C')).decode().strip()
     return 'sha256:' + hashlib.sha256(encode(material)).hexdigest()

@@ -39,7 +39,9 @@ def build(layout, output):
                                    '--pax-option=delete=atime,delete=ctime', '-C', str(staging),
                                    '-cf', '-', 'snapshot'], stdout=subprocess.PIPE) as tar:
                 try:
-                    subprocess.run(['pigz', '-n', '-4', '-p', '4'], stdin=tar.stdout, stdout=archive, check=True)
+                    # BGZF blocks let the client verify and inflate the sparse tar in parallel.
+                    subprocess.run(['bgzip', '--binary', '-l', '4', '-@', '4', '-c'],
+                                   stdin=tar.stdout, stdout=archive, check=True)
                 finally:
                     tar.stdout.close()
                 if tar.wait():
