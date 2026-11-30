@@ -1,5 +1,6 @@
 #!/bin/bash
 set -eu
+source /usr/local/lib/dockerfiles/guest-init.sh
 
 if [ "$#" -eq 0 ]; then
 	set -- /bin/bash
@@ -89,19 +90,10 @@ function notice_codex_setup() {
 EOF
 }
 
-USER_ID=${LOCAL_UID:-9001}
-GROUP_ID=${LOCAL_GID:-9001}
 user_home="/home/${LOCAL_WHOAMI}"
 
 if ! getent passwd "${LOCAL_WHOAMI}" > /dev/null; then
-	echo "Starting with UID : $USER_ID, GID: $GROUP_ID"
-	getent group docker >/dev/null || groupadd docker
-	test -z "${LOCAL_DOCKER_GID:-}" || groupmod -g "${LOCAL_DOCKER_GID}" docker
-	useradd -u "$USER_ID" -o -m "${LOCAL_WHOAMI}"
-	groupmod -g "$GROUP_ID" "${LOCAL_WHOAMI}"
-	usermod -L "${LOCAL_WHOAMI}"
-	gpasswd -a "${LOCAL_WHOAMI}" docker
-	echo "${LOCAL_WHOAMI} ALL=NOPASSWD: ALL" | sudo EDITOR='tee -a' visudo
+    create_guest_user
 fi
 
 # Mounts under /home may cause the runtime to create the guest home as root
@@ -111,74 +103,19 @@ if [ "$(findmnt -n -o TARGET -T "$user_home")" = / ]; then
 fi
 
 if [ "${DOCKERFILES_ENGINE:-}" = apple ] && [ "$(findmnt -n -o TARGET -T "$user_home")" = / ]; then
-    if [ -n "${DOCKERFILES_APPLE_SSH_LINKS:-}" ]; then
-        ssh_dir="${user_home}/.ssh"
-        if [ -L "$ssh_dir" ] || { [ -d "$ssh_dir" ] && [ "$(findmnt -n -o TARGET -T "$ssh_dir")" != / ]; }; then
-            echo 'ERROR: SSH entry mounts need a guest-local directory.' >&2
-            exit 1
-        fi
-        install -d -o root -g "${LOCAL_GID:-9001}" -m 750 "$ssh_dir"
-        if [ "$DOCKERFILES_APPLE_SSH_LINKS" != '{}' ]; then
-            python3 - "$ssh_dir" <<'PYLINK'
-import json, os, sys
-from pathlib import Path
-
-for name, target in json.loads(os.environ['DOCKERFILES_APPLE_SSH_LINKS']).items():
-    if Path(name).name != name or name in ('', '.', '..'):
-        raise ValueError('Invalid SSH link name')
-    try:
-        os.symlink(target, Path(sys.argv[1]) / name)
-    except FileExistsError:
-        pass
-PYLINK
-        fi
-    fi
+    stage_apple_ssh_files "$user_home/.ssh"
 fi
 
-if [ "${DOCKERFILES_ENGINE:-}" = apple ] && [ -S /var/run/docker.sock ]; then
-	chown root:docker /var/run/docker.sock
-	chmod 660 /var/run/docker.sock
-elif [ "${DOCKER_SOCKET_DISABLED:-}" != 1 ] && [ ! -S /var/run/docker.sock ] && [ -n "${DOCKERFILES_ENGINE:-}" ]; then
-	echo 'ERROR: Docker socket is missing; set docker_socket=n to disable Docker integration.' >&2
-	exit 1
-fi
 if [ -n "${SSH_AUTH_SOCK:-}" ]; then
 	printf -v ssh_export 'export SSH_AUTH_SOCK=%q' "${SSH_AUTH_SOCK}"
 	if ! grep -qxF "$ssh_export" "${user_home}/.bashrc" 2>/dev/null; then
 		printf '%s\n' "$ssh_export" | sudo -u "${LOCAL_WHOAMI}" tee -a "${user_home}/.bashrc" >/dev/null
 	fi
 fi
-for socket in /var/run/docker.sock "${SSH_AUTH_SOCK:-}" "${SSH_AGENT_ALIAS:-}"; do
-	[ -S "$socket" ] || continue
-	if [ "${DOCKERFILES_ENGINE:-}" != apple ]; then
-		# Docker bind mounts share the daemon's inode. Grant guest group
-		# membership when required, without changing the host's socket.
-		if sudo -u "${LOCAL_WHOAMI}" test -w "$socket"; then continue; fi
-		socket_mode=$(stat -c '%a' "$socket")
-		if (( 8#$socket_mode & 0020 )); then
-			socket_group=$(stat -c '%g' "$socket")
-			getent group "$socket_group" >/dev/null || groupadd -g "$socket_group" "socket-$socket_group"
-			usermod -aG "$socket_group" "${LOCAL_WHOAMI}"
-		fi
-		if ! sudo -u "${LOCAL_WHOAMI}" test -w "$socket"; then
-			echo "ERROR: Guest user cannot access $socket with its existing permissions." >&2
-			exit 1
-		fi
-		continue
-	fi
-	[ "$socket" != /var/run/docker.sock ] || continue
-	chown "${LOCAL_WHOAMI}:${LOCAL_WHOAMI}" "$socket"
-	chmod 600 "$socket"
-	# Apple creates socket-only parent directories as root/0700.
-	parent=$(dirname "$socket")
-	while [[ "$parent" == "${user_home}/"* ]]; do
-		if [ "$parent" != "${user_home}/.ssh" ] && [ "$(findmnt -n -o FSTYPE -T "$parent")" != virtiofs ]; then
-			chown "${LOCAL_WHOAMI}:${LOCAL_WHOAMI}" "$parent"
-			chmod u+rwx "$parent"
-		fi
-		parent=$(dirname "$parent")
-	done
-done
+# Standalone AI images have no launcher to provide a Docker endpoint.
+docker_required=optional
+if [ -n "${DOCKERFILES_ENGINE:-}" ]; then docker_required=required; fi
+stage_guest_sockets "$user_home" "$user_home/.ssh" "$docker_required"
 if [ -d "${user_home}/.host.ssh" ] && [ ! -e "${user_home}/.ssh" ]; then
 	sudo -u "${LOCAL_WHOAMI}" ln -s "${user_home}/.host.ssh" "${user_home}/.ssh"
 fi

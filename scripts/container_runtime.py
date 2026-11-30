@@ -192,8 +192,12 @@ class Runtime:
     def pull(self, image: str):
         return self.call((["image", "pull"] if self.engine == "apple" else ["pull"]) + [image])
 
-    def build(self, context: str, image: str, build_args: Sequence[str], no_cache: bool):
+    def build(self, context: str, image: str, build_args: Sequence[str], no_cache: bool, *, dockerfile=None, target=""):
         args = ["build"]
+        if dockerfile:
+            args += ["--file", str(dockerfile)]
+        if target:
+            args += ["--target", target]
         if self.engine == "apple":
             args += ["--memory", os.environ.get("CONTAINER_BUILD_MEMORY") or "4g"]
         if no_cache:

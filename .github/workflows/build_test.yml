@@ -38,7 +38,9 @@ jobs:
       - name: Build test (all).
         uses: docker/build-push-action@v6
         with:
-          context: dockerfiles/${{matrix.IMGNAME}}
+          context: ${{ steps.image.outputs.context }}
+          file: ${{ steps.image.outputs.dockerfile }}
+          target: ${{ steps.image.outputs.target }}
           push: false
           load: true
           platforms: linux/amd64
