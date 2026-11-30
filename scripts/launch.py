@@ -19,7 +19,7 @@ import sys
 import tempfile
 import time
 
-from container_runtime import DOCKER_SERVER_VERSION, Runtime
+from container_runtime import DOCKER_SERVER_VERSION, Runtime, image_repository
 from image_build import build_args as image_build_args, build_layout
 
 
@@ -699,18 +699,26 @@ class Launcher:
                 options += ['--env', 'WORKBENCH_DOCKER_BACKEND=docker']
             self.runtime.exec(options + [self.o.name] + self.command(attach=True))
 
+    def ensure_runtime(self, action):
+        compact_kernel = (self.runtime.engine == 'apple' and action in ('install', 'all', 'start', 'test', 'check_health', 'native-workbench')
+                          and self.o.apple_rootfs in ('y', 'auto') and not self.o.localimg
+                          and self.o.image_target in ('workbench', 'claude-codex')
+                          and image_repository(self.o.image) == 'docker.io/hinoshiba/' + self.o.image_target
+                          and os.environ.get('CONTAINER_DEFAULT_PLATFORM') in (None, '', 'linux/arm64'))
+        self.runtime.ensure(compact_kernel=compact_kernel)
+
     def dispatch(self, action):
         if action in ('install', 'uninstall'):
             getattr(self, action)()
             if action == 'install':
-                self.runtime.ensure()
+                self.ensure_runtime(action)
             return
         if action == 'check_target':
             self.check_target()
             return
         if action not in ('allclean', 'allrm', 'allrmi', 'allrmo', 'check_health'):
             self.check_target()
-        self.runtime.ensure()
+        self.ensure_runtime(action)
         if action == 'native-workbench' and self.o.docker_backend == 'docker':
             if self.o.docker_socket in ('', 'n'):
                 raise ValueError('Docker-only native-workbench requires docker_socket=<path>; '
