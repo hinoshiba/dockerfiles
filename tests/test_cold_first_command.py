@@ -190,19 +190,25 @@ class DirectProductTests(unittest.TestCase):
             real = directory / 'container'
             real.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\"\n")
             real.chmod(0o700)
-            env = dict(PATH=str(directory) + os.pathsep + os.environ['PATH'], CONTAINER_APP_ROOT='/private/expected root')
+            expected = directory / 'expected root'
+            expected.mkdir()
+            env = dict(PATH=str(directory) + os.pathsep + os.environ['PATH'], CONTAINER_APP_ROOT=str(expected))
             benchmark.guard_private_start(directory, env)
             for command in (['system', 'start'], ['system', 'start', '--app-root', '/unrelated']):
                 with self.subTest(command=command):
                     rejected = subprocess.run(['container', *command], env=env, capture_output=True)
                     self.assertNotEqual(rejected.returncode, 0)
                     self.assertEqual(rejected.stdout, b'')
-            commands = (['system', 'start', '--app-root', '/private/expected root', '--enable-kernel-install'],
+            commands = (['system', 'start', '--app-root', str(expected), '--enable-kernel-install'],
                         ['run', '--rm', 'hinoshiba/workbench:latest', 'arg with spaces'])
             for command in commands:
                 output = subprocess.run(['container', *command], env=env, text=True, capture_output=True, check=True)
                 self.assertEqual(output.stdout.splitlines(), command)
-                self.assertEqual(output.stderr, 'DF_HOST_SYSTEM_START absent\n' if command[0]=='system' else '')
+                self.assertEqual(output.stderr, 'DF_HOST_SYSTEM_START absent\n' if command[0] == 'system' else '')
+            # Apple's Swift JSON encoder may escape every slash in an image name.
+            (expected / 'state.json').write_text(json.dumps({benchmark.INIT: {}}).replace('/', '\\/'))
+            startup = subprocess.run(['container', *commands[0]], env=env, text=True, capture_output=True, check=True)
+            self.assertEqual(startup.stderr, 'DF_HOST_SYSTEM_START present\n')
 
     def test_direct_prepared_rejects_native_fallback_layers(self):
         with tempfile.TemporaryDirectory() as temp:

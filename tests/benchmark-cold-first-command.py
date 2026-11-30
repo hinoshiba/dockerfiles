@@ -16,6 +16,7 @@ import shlex
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -477,17 +478,18 @@ if [ "$1" = system ] && [ "$2" = start ]; then
     fi
     "$DF_REAL_APPLE_CLI" "$@" || exit $?
     state="$CONTAINER_APP_ROOT/state.json"
-    if [ -f "$state" ] && /usr/bin/grep -Fq -- "$DF_BENCH_INIT" "$state"; then
-        echo 'DF_HOST_SYSTEM_START present' >&2
-    else
-        echo 'DF_HOST_SYSTEM_START absent' >&2
+    init=absent
+    if [ -f "$state" ]; then
+        init=$("$DF_BENCH_PYTHON" -I -c 'import json,sys; print("present" if sys.argv[2] in json.load(open(sys.argv[1])) else "absent")' "$state" "$DF_BENCH_INIT") || exit 1
     fi
+    echo "DF_HOST_SYSTEM_START $init" >&2
     exit 0
 fi
 exec "$DF_REAL_APPLE_CLI" "$@"
 """)
     wrapper.chmod(0o700)
     env['DF_BENCH_INIT'] = INIT
+    env['DF_BENCH_PYTHON'] = sys.executable
     env['DF_REAL_APPLE_CLI'] = shutil.which('container', path=env['PATH'])
     env['PATH'] = str(bindir) + os.pathsep + env['PATH']
 
