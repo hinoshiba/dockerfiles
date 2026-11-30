@@ -1,0 +1,675 @@
+{
+  "httpReceiptColumns": [
+    "method",
+    "sha256",
+    "responseBodyBytes",
+    "startSeconds",
+    "endSeconds"
+  ],
+  "publisherMbpsLimit": 0,
+  "metricsOrigin": "immediately before the normal public image make test command",
+  "macOS": "26.5.2",
+  "arch": "arm64",
+  "chip": "Apple M1 Pro",
+  "ramBytes": 17179869184,
+  "appleCLI": "container CLI version 1.0.0 (build: release, commit: ee848e3)",
+  "checkout": "ee9cabfc3e0c4f49e7d2a5280741c7c66d6f4598",
+  "launcherSources": {
+    "Makefile": "sha256:3fc4cc1430b26c3269496cbe275a32e6a91edd866ce6fbc6f3bd4096e5e0f5eb",
+    "scripts/apple_guest_network.py": "sha256:fca1a304e4f5069480e54e98b7d05ebe2dea5f83155a6b2056f609104e77b54f",
+    "scripts/apple_kernel.py": "sha256:a3b8ce322cc606d46f56cf7c85572316520f1f83628fec7d494c210383dffa95",
+    "scripts/apple_rootfs.py": "sha256:78be8ccdf726d5ea1638f81ac42d718b6af08f958a9a0b3a92858f9eb8b49818",
+    "scripts/apple_rootfs_gzip.py": "sha256:7528e0b14d18bc6b3d27c966d4e8d27e6755726ef432be1e237513d15e04ed5e",
+    "scripts/build_apple_rootfs.py": "sha256:0ae5c69be1c7887ef6fa6ec5f17783de253d29dd7ad934d5cdaece5b792273d0",
+    "scripts/container_runtime.py": "sha256:41c8e7673c0da0d57804cb946a35433bccbd99f0503c66b71f12ce70463669e6",
+    "scripts/image_build.py": "sha256:7b37c4e4c8f0d05f37749b42737887d2a247d3f67cf110f0a82e11ed1514ab55",
+    "scripts/launch.py": "sha256:e64746a5c90c911417fdca9aa29ae504cf58e8dcf84bfc257e8f05c16709f33d",
+    "scripts/native_workbench.py": "sha256:543e19a54604a2c6c5ab17121c3bbcf249650ed24389015bebe3058d61480527",
+    "scripts/oci_registry.py": "sha256:2d21bf7d89edbc8c3612696ebae078197030287835aaaa134ce6b01d51a3e093",
+    "scripts/plan_image_changes.py": "sha256:c709589f8024d5379244927cb8db0f49c62801f2d9fdc32dc29971a594f6f7d1",
+    "scripts/publish_apple_rootfs.py": "sha256:44e33cc7e7429cd82a497c5d3ee21b82fc50b3695af77967f16b906a777c99c8",
+    "scripts/release_images.py": "sha256:1f233166bfe663a6ab0082b7a50b1e342cb61ab4522c4ebce4059a35a0a0ef6c",
+    "scripts/repair_apple_rootfs.py": "sha256:0571c576bfb0e60b40848c1c3d6994d548d55bd7a8f0fccd80beacf96d390c6f",
+    "scripts/version_lifecycle.py": "sha256:faf581cdd8f29e27a02991bd3069dff32dc8d4f4bb104603b340d47c02f2500b"
+  },
+  "mode": "on-demand",
+  "benchmarkSources": {
+    "benchmark-cold-first-command.py": "sha256:c38273cf919fc9ddf281125d216534178e3782109a7c6c46c08d6889a2586be2",
+    "benchmark-cold-oci.py": "sha256:ccc0afa9bac9eff91501c74ab04ab81f4d2ae522c375d143643491d196556c51",
+    "cold_public_registry.py": "sha256:932fa0ddbe3a6f26c85906a90c3ebbb01c2dfd40e1106b346851e53a9694f039"
+  },
+  "verifyBoth": false,
+  "vminit": "ghcr.io/apple/containerization/vminit:0.33.3",
+  "kernelFilename": "vmlinux-6.18.15-186",
+  "skills": "full",
+  "kernel": {
+    "size": 16151040,
+    "digest": "sha256:2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+    "mediaType": "application/octet-stream"
+  },
+  "images": {
+    "hinoshiba/workbench:202648": {
+      "reference": "hinoshiba/workbench:202648",
+      "index": {
+        "digest": "sha256:ba4f54d673882ee8e5c4b493f78ed1cf7708dca362dcbc29cd654815805230c4",
+        "size": 1769,
+        "mediaType": "application/vnd.oci.image.index.v1+json"
+      },
+      "manifest": {
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "digest": "sha256:8bdbae081ebc7d20302cf19c5562a7929f77093af0121c5295447bbf8f09da77",
+        "size": 5795,
+        "platform": {
+          "architecture": "arm64",
+          "os": "linux"
+        }
+      },
+      "config": {
+        "mediaType": "application/vnd.oci.image.config.v1+json",
+        "digest": "sha256:1ecd5d6aa221f49ebc8ef98d8a63ca508cb8a29015337c07ba74a135b2e1f1ac",
+        "size": 11965
+      },
+      "layers": [
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:6542099f24f28e8effaa18375a01b636d7898b6807da55b7c2d7a7a8d9eb103c",
+          "size": 28965318
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:d4b9a50fd76afbfebf5f9522767626d1f8012b709660dd1eb8f524e6ee91a07c",
+          "size": 661
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:d9346020173b36c1490a15974842344c9dbad6edf1dee25c6e46d01ee45ccb0e",
+          "size": 161506184
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:e475ad068185fa2a1e725e8f456d601d9a10057ba3e416fb83b547003435f492",
+          "size": 163
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:54df256336caa28cedcc0e24e40b220c19aafa496f8afd15d5d50aa249d138d2",
+          "size": 301106019
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:5a6be7b01c31b15fa17b4534a03662734ab609a28af73d617538f83db4817ea0",
+          "size": 67784496
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:d5d3288c5a3f4bdf96cdff901cf3c594ae3e13a93a9c27d13aec55afe46246b6",
+          "size": 62368369
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:471a636506a922e695fabfcde2e4322415b3166bc581ef5948627ed99bfeeb6b",
+          "size": 98887882
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:22094d84471efbea6194c5accebc440246fe7dc3ae60bb471cec3279c9299482",
+          "size": 65579094
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1",
+          "size": 32
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:b1c6617269e0e7de9548dc799505846317abfc59616dbb61a31db699a94f3d12",
+          "size": 52548062
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:9d0df983047f2cd265454bca824feb9394c1395ec9f2069c7dcea9bdfe0250c3",
+          "size": 1604
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:d5b3818c147bb3370a6affe98465a21bae2efea37866ec6f64373c8d87f892d5",
+          "size": 838
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:8878e2dc120f9f004cd60d1a1deedd833b3a4532daf9e5644172b34bd10418de",
+          "size": 28087374
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:20edb579f39dc94a08ea019e265da493c8361be24f110f963bc7055d8147386d",
+          "size": 1711
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:92c8ac789ee7eb007b2e83f029e524f8706457e7822b17375e83cc605aa45f88",
+          "size": 470
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:d4d5178bbbbd68260efda591b58997b38eeab75dfa5e579ff6f1484da12edc65",
+          "size": 2210
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:a47bf42a80d99e4f0b82b7e95365a69231d0eba4f1190fee1991a57fb80360a5",
+          "size": 5902
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:93f5663bec212cc3a2ba1e21893d8b3877acb42f5b77869d456f981302ef0efd",
+          "size": 2959
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:295134a427d87d5e4ed6e636b0221a3e00f1f607782b06565d7910d6989473d2",
+          "size": 324
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:75e702b02b58d230473363594205b65d40d7876d44000b5daab714f4b5074473",
+          "size": 2009
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:4567fffbbbe3b1e153bd1669ca3768aa3ec4952b776853ee4b9ea347fe35c3c4",
+          "size": 449
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:0ac20278f575c0925681bb3a45cb16479a40275b0fd961c4c1a9d7b999591937",
+          "size": 349
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:c3cdd039235aa6d6a98fa54e85ffa410c7c67e6516cfc85393a50e98d87d7b96",
+          "size": 917
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:103dbb1df824be5accfb87b5bbbf3a9f342303493e3770f19e50d2614b41a079",
+          "size": 436
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:e327bd33a1aea8b20127a419fac3cfccff6dd7364888a2e84351be53560ee835",
+          "size": 362
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:ecc4a557f7c85c0150321adf785a047934b9eaae7a7ff273cd6c9e78500f8f41",
+          "size": 270
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:68379a15931efddf9040cc31494477b407c3808255a3ce48cf3aeb74a8f8e7ad",
+          "size": 660
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:1cbdc366f4ab0b2a2ea3696cf89a6ba874f1c420d36b2941571f1da37312b341",
+          "size": 2406
+        }
+      ],
+      "artifact": {
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "digest": "sha256:f478f0e472a9bd6587150e8423b5c27833b6c223123d463734cb7e1dbdbba0cf",
+        "size": 939,
+        "artifactType": "application/vnd.hinoshiba.apple-rootfs.v1",
+        "platform": {
+          "os": "unknown",
+          "architecture": "unknown"
+        },
+        "annotations": {
+          "io.hinoshiba.apple-rootfs.subject": "sha256:8bdbae081ebc7d20302cf19c5562a7929f77093af0121c5295447bbf8f09da77"
+        }
+      },
+      "empty": {
+        "mediaType": "application/vnd.oci.empty.v1+json",
+        "digest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "size": 2
+      },
+      "archive": {
+        "mediaType": "application/vnd.hinoshiba.apple-rootfs.v1.ext4.tar+gzip",
+        "digest": "sha256:1acfea2791d4a548d4c058428b07c83e1b51b9d67db9fadca442f433ac92457a",
+        "size": 892456265,
+        "annotations": {
+          "org.opencontainers.image.title": "snapshot.tar.gz",
+          "io.hinoshiba.apple-rootfs.logical-bytes": "549755813888",
+          "io.hinoshiba.apple-rootfs.allocated-bytes": "3557564416"
+        }
+      }
+    },
+    "ghcr.io/apple/containerization/vminit:0.33.3": {
+      "reference": "ghcr.io/apple/containerization/vminit:0.33.3",
+      "index": {
+        "digest": "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952",
+        "size": 306,
+        "mediaType": "application/vnd.oci.image.index.v1+json"
+      },
+      "manifest": {
+        "digest": "sha256:43113e6a2b8a1a99ec9bf97e919e44621590d4c6ed0f862cf30d2fe17d663338",
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "platform": {
+          "architecture": "arm64",
+          "os": "linux",
+          "variant": "v8"
+        },
+        "size": 409
+      },
+      "config": {
+        "digest": "sha256:74aad86baed53dcdf9fd132d9974a03bf83b99b717fb71bebc76f539ddf7c92e",
+        "mediaType": "application/vnd.oci.image.config.v1+json",
+        "size": 255
+      },
+      "layers": [
+        {
+          "digest": "sha256:895a3d4b93e625760a8d40b078fe708b5bea8f815bf767131d271055f7d4fdc0",
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "size": 66839386
+        }
+      ]
+    }
+  },
+  "trials": [
+    {
+      "sample": 1,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "condition": "stock",
+      "publisher": "direct-public-docker-hub",
+      "startedAtUTC": "2026-11-30T23:21:42.513180+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "delivery": "stock-oci",
+      "vmImageSnapshotAllocatedBytes": 3745021952,
+      "vmImageSnapshotLogicalBytes": 549755813888,
+      "target": "workbench",
+      "aiMode": null,
+      "image": "hinoshiba/workbench:202648",
+      "imageManifest": "sha256:8bdbae081ebc7d20302cf19c5562a7929f77093af0121c5295447bbf8f09da77",
+      "confirmedIndex": "sha256:ba4f54d673882ee8e5c4b493f78ed1cf7708dca362dcbc29cd654815805230c4",
+      "kernelDelivery": "native-recommended-bundle",
+      "kernel": {
+        "size": 16151040,
+        "digest": "sha256:2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+        "mediaType": "application/octet-stream"
+      },
+      "kernelFilename": "vmlinux-6.18.15-186",
+      "vminitImage": {
+        "reference": "ghcr.io/apple/containerization/vminit:0.33.3",
+        "index": {
+          "digest": "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952",
+          "size": 306,
+          "mediaType": "application/vnd.oci.image.index.v1+json"
+        },
+        "manifest": {
+          "digest": "sha256:43113e6a2b8a1a99ec9bf97e919e44621590d4c6ed0f862cf30d2fe17d663338",
+          "mediaType": "application/vnd.oci.image.manifest.v1+json",
+          "platform": {
+            "architecture": "arm64",
+            "os": "linux",
+            "variant": "v8"
+          },
+          "size": 409
+        },
+        "config": {
+          "digest": "sha256:74aad86baed53dcdf9fd132d9974a03bf83b99b717fb71bebc76f539ddf7c92e",
+          "mediaType": "application/vnd.oci.image.config.v1+json",
+          "size": 255
+        },
+        "layers": [
+          {
+            "digest": "sha256:895a3d4b93e625760a8d40b078fe708b5bea8f815bf767131d271055f7d4fdc0",
+            "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+            "size": 66839386
+          }
+        ]
+      },
+      "startAndInitSeconds": null,
+      "kernelSeconds": null,
+      "bootstrapHTTPBodyBytes": null,
+      "imagePullAndUnpackSeconds": null,
+      "applicationHTTPBodyBytes": null,
+      "applicationGETWindowSeconds": null,
+      "applicationPayloadMbps": null,
+      "lastAppHTTPResponseToCommandSeconds": null,
+      "responseBodyBytes": null,
+      "firstAppRequestToCommandSeconds": null,
+      "httpReceipts": [],
+      "guestReceivedBytes": 1248,
+      "commandSeconds": 76.432168,
+      "vmExitSeconds": 76.53383,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "vminitPresentAfterSystemStart": false,
+      "systemBootstrapSeconds": 23.533981,
+      "firstCommandFromEmptySeconds": 76.432169,
+      "exitFromEmptySeconds": 76.53389
+    },
+    {
+      "sample": 1,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "condition": "prepared",
+      "publisher": "direct-public-docker-hub",
+      "startedAtUTC": "2026-11-30T23:23:03.472280+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "delivery": "prepared-ext4",
+      "vmImageSnapshotAllocatedBytes": 3611295744,
+      "vmImageSnapshotLogicalBytes": 549755813888,
+      "target": "workbench",
+      "aiMode": null,
+      "image": "hinoshiba/workbench:202648",
+      "imageManifest": "sha256:8bdbae081ebc7d20302cf19c5562a7929f77093af0121c5295447bbf8f09da77",
+      "confirmedIndex": "sha256:ba4f54d673882ee8e5c4b493f78ed1cf7708dca362dcbc29cd654815805230c4",
+      "kernelDelivery": "verified-kata-component",
+      "kernel": {
+        "size": 16151040,
+        "digest": "sha256:2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+        "mediaType": "application/octet-stream"
+      },
+      "kernelFilename": "vmlinux-6.18.15-186",
+      "vminitImage": {
+        "reference": "ghcr.io/apple/containerization/vminit:0.33.3",
+        "index": {
+          "mediaType": "application/vnd.oci.image.index.v1+json",
+          "size": 306,
+          "digest": "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952"
+        },
+        "manifest": {
+          "digest": "sha256:43113e6a2b8a1a99ec9bf97e919e44621590d4c6ed0f862cf30d2fe17d663338",
+          "mediaType": "application/vnd.oci.image.manifest.v1+json",
+          "platform": {
+            "architecture": "arm64",
+            "os": "linux",
+            "variant": "v8"
+          },
+          "size": 409
+        },
+        "config": {
+          "digest": "sha256:74aad86baed53dcdf9fd132d9974a03bf83b99b717fb71bebc76f539ddf7c92e",
+          "mediaType": "application/vnd.oci.image.config.v1+json",
+          "size": 255
+        },
+        "layers": [
+          {
+            "digest": "sha256:895a3d4b93e625760a8d40b078fe708b5bea8f815bf767131d271055f7d4fdc0",
+            "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+            "size": 66839386
+          }
+        ]
+      },
+      "startAndInitSeconds": null,
+      "kernelSeconds": null,
+      "bootstrapHTTPBodyBytes": null,
+      "imagePullAndUnpackSeconds": null,
+      "applicationHTTPBodyBytes": null,
+      "applicationGETWindowSeconds": null,
+      "applicationPayloadMbps": null,
+      "lastAppHTTPResponseToCommandSeconds": null,
+      "responseBodyBytes": null,
+      "firstAppRequestToCommandSeconds": null,
+      "httpReceipts": [],
+      "guestReceivedBytes": 1172,
+      "commandSeconds": 52.904976,
+      "vmExitSeconds": 53.208759,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "vminitPresentAfterSystemStart": false,
+      "systemBootstrapSeconds": 3.340927,
+      "firstCommandFromEmptySeconds": 52.904976,
+      "exitFromEmptySeconds": 53.208819
+    },
+    {
+      "sample": 2,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "condition": "prepared",
+      "publisher": "direct-public-docker-hub",
+      "startedAtUTC": "2026-11-30T23:24:00.807229+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "delivery": "prepared-ext4",
+      "vmImageSnapshotAllocatedBytes": 4286283776,
+      "vmImageSnapshotLogicalBytes": 549755813888,
+      "target": "workbench",
+      "aiMode": null,
+      "image": "hinoshiba/workbench:202648",
+      "imageManifest": "sha256:8bdbae081ebc7d20302cf19c5562a7929f77093af0121c5295447bbf8f09da77",
+      "confirmedIndex": "sha256:ba4f54d673882ee8e5c4b493f78ed1cf7708dca362dcbc29cd654815805230c4",
+      "kernelDelivery": "verified-kata-component",
+      "kernel": {
+        "size": 16151040,
+        "digest": "sha256:2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+        "mediaType": "application/octet-stream"
+      },
+      "kernelFilename": "vmlinux-6.18.15-186",
+      "vminitImage": {
+        "reference": "ghcr.io/apple/containerization/vminit:0.33.3",
+        "index": {
+          "digest": "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952",
+          "size": 306,
+          "mediaType": "application/vnd.oci.image.index.v1+json"
+        },
+        "manifest": {
+          "digest": "sha256:43113e6a2b8a1a99ec9bf97e919e44621590d4c6ed0f862cf30d2fe17d663338",
+          "mediaType": "application/vnd.oci.image.manifest.v1+json",
+          "platform": {
+            "architecture": "arm64",
+            "os": "linux",
+            "variant": "v8"
+          },
+          "size": 409
+        },
+        "config": {
+          "digest": "sha256:74aad86baed53dcdf9fd132d9974a03bf83b99b717fb71bebc76f539ddf7c92e",
+          "mediaType": "application/vnd.oci.image.config.v1+json",
+          "size": 255
+        },
+        "layers": [
+          {
+            "digest": "sha256:895a3d4b93e625760a8d40b078fe708b5bea8f815bf767131d271055f7d4fdc0",
+            "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+            "size": 66839386
+          }
+        ]
+      },
+      "startAndInitSeconds": null,
+      "kernelSeconds": null,
+      "bootstrapHTTPBodyBytes": null,
+      "imagePullAndUnpackSeconds": null,
+      "applicationHTTPBodyBytes": null,
+      "applicationGETWindowSeconds": null,
+      "applicationPayloadMbps": null,
+      "lastAppHTTPResponseToCommandSeconds": null,
+      "responseBodyBytes": null,
+      "firstAppRequestToCommandSeconds": null,
+      "httpReceipts": [],
+      "guestReceivedBytes": 1358,
+      "commandSeconds": 31.810408,
+      "vmExitSeconds": 32.096277,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "vminitPresentAfterSystemStart": false,
+      "systemBootstrapSeconds": 2.427626,
+      "firstCommandFromEmptySeconds": 31.810409,
+      "exitFromEmptySeconds": 32.096317
+    },
+    {
+      "sample": 2,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "condition": "stock",
+      "publisher": "direct-public-docker-hub",
+      "startedAtUTC": "2026-11-30T23:24:37.094323+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "delivery": "stock-oci",
+      "vmImageSnapshotAllocatedBytes": 3745021952,
+      "vmImageSnapshotLogicalBytes": 549755813888,
+      "target": "workbench",
+      "aiMode": null,
+      "image": "hinoshiba/workbench:202648",
+      "imageManifest": "sha256:8bdbae081ebc7d20302cf19c5562a7929f77093af0121c5295447bbf8f09da77",
+      "confirmedIndex": "sha256:ba4f54d673882ee8e5c4b493f78ed1cf7708dca362dcbc29cd654815805230c4",
+      "kernelDelivery": "native-recommended-bundle",
+      "kernel": {
+        "size": 16151040,
+        "digest": "sha256:2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+        "mediaType": "application/octet-stream"
+      },
+      "kernelFilename": "vmlinux-6.18.15-186",
+      "vminitImage": {
+        "reference": "ghcr.io/apple/containerization/vminit:0.33.3",
+        "index": {
+          "size": 306,
+          "digest": "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952",
+          "mediaType": "application/vnd.oci.image.index.v1+json"
+        },
+        "manifest": {
+          "digest": "sha256:43113e6a2b8a1a99ec9bf97e919e44621590d4c6ed0f862cf30d2fe17d663338",
+          "mediaType": "application/vnd.oci.image.manifest.v1+json",
+          "platform": {
+            "architecture": "arm64",
+            "os": "linux",
+            "variant": "v8"
+          },
+          "size": 409
+        },
+        "config": {
+          "digest": "sha256:74aad86baed53dcdf9fd132d9974a03bf83b99b717fb71bebc76f539ddf7c92e",
+          "mediaType": "application/vnd.oci.image.config.v1+json",
+          "size": 255
+        },
+        "layers": [
+          {
+            "digest": "sha256:895a3d4b93e625760a8d40b078fe708b5bea8f815bf767131d271055f7d4fdc0",
+            "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+            "size": 66839386
+          }
+        ]
+      },
+      "startAndInitSeconds": null,
+      "kernelSeconds": null,
+      "bootstrapHTTPBodyBytes": null,
+      "imagePullAndUnpackSeconds": null,
+      "applicationHTTPBodyBytes": null,
+      "applicationGETWindowSeconds": null,
+      "applicationPayloadMbps": null,
+      "lastAppHTTPResponseToCommandSeconds": null,
+      "responseBodyBytes": null,
+      "firstAppRequestToCommandSeconds": null,
+      "httpReceipts": [],
+      "guestReceivedBytes": 779,
+      "commandSeconds": 73.811706,
+      "vmExitSeconds": 73.918105,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "vminitPresentAfterSystemStart": false,
+      "systemBootstrapSeconds": 16.020524,
+      "firstCommandFromEmptySeconds": 73.811707,
+      "exitFromEmptySeconds": 73.918181
+    },
+    {
+      "sample": 3,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "condition": "stock",
+      "publisher": "direct-public-docker-hub",
+      "startedAtUTC": "2026-11-30T23:25:55.647549+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "delivery": "stock-oci",
+      "vmImageSnapshotAllocatedBytes": 3745021952,
+      "vmImageSnapshotLogicalBytes": 549755813888,
+      "target": "workbench",
+      "aiMode": null,
+      "image": "hinoshiba/workbench:202648",
+      "imageManifest": "sha256:8bdbae081ebc7d20302cf19c5562a7929f77093af0121c5295447bbf8f09da77",
+      "confirmedIndex": "sha256:ba4f54d673882ee8e5c4b493f78ed1cf7708dca362dcbc29cd654815805230c4",
+      "kernelDelivery": "native-recommended-bundle",
+      "kernel": {
+        "size": 16151040,
+        "digest": "sha256:2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+        "mediaType": "application/octet-stream"
+      },
+      "kernelFilename": "vmlinux-6.18.15-186",
+      "vminitImage": {
+        "reference": "ghcr.io/apple/containerization/vminit:0.33.3",
+        "index": {
+          "digest": "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952",
+          "mediaType": "application/vnd.oci.image.index.v1+json",
+          "size": 306
+        },
+        "manifest": {
+          "digest": "sha256:43113e6a2b8a1a99ec9bf97e919e44621590d4c6ed0f862cf30d2fe17d663338",
+          "mediaType": "application/vnd.oci.image.manifest.v1+json",
+          "platform": {
+            "architecture": "arm64",
+            "os": "linux",
+            "variant": "v8"
+          },
+          "size": 409
+        },
+        "config": {
+          "digest": "sha256:74aad86baed53dcdf9fd132d9974a03bf83b99b717fb71bebc76f539ddf7c92e",
+          "mediaType": "application/vnd.oci.image.config.v1+json",
+          "size": 255
+        },
+        "layers": [
+          {
+            "digest": "sha256:895a3d4b93e625760a8d40b078fe708b5bea8f815bf767131d271055f7d4fdc0",
+            "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+            "size": 66839386
+          }
+        ]
+      },
+      "startAndInitSeconds": null,
+      "kernelSeconds": null,
+      "bootstrapHTTPBodyBytes": null,
+      "imagePullAndUnpackSeconds": null,
+      "applicationHTTPBodyBytes": null,
+      "applicationGETWindowSeconds": null,
+      "applicationPayloadMbps": null,
+      "lastAppHTTPResponseToCommandSeconds": null,
+      "responseBodyBytes": null,
+      "firstAppRequestToCommandSeconds": null,
+      "httpReceipts": [],
+      "guestReceivedBytes": 919,
+      "commandSeconds": 59.255136,
+      "vmExitSeconds": 59.378143,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "vminitPresentAfterSystemStart": false,
+      "systemBootstrapSeconds": 15.525534,
+      "firstCommandFromEmptySeconds": 59.255137,
+      "exitFromEmptySeconds": 59.378199
+    }
+  ],
+  "requestedPublicIndexes": {
+    "hinoshiba/workbench:202648": "sha256:ba4f54d673882ee8e5c4b493f78ed1cf7708dca362dcbc29cd654815805230c4"
+  },
+  "bootstrapSource": "direct-product-selected-kernel"
+}
