@@ -36,6 +36,8 @@ class ImageBuildTests(unittest.TestCase):
             self.assertTrue(dockerfile.is_file())
             if image in ('workbench', 'claude-codex'):
                 self.assertEqual(context, REPO / 'dockerfiles')
+                self.assertEqual(dockerfile, context / 'shared/Dockerfile')
+                self.assertFalse(dockerfile.is_symlink())
                 self.assertEqual(stage, image)
                 self.assertIn(' AS ' + stage + '\n', dockerfile.read_text())
                 self.assertTrue((context / 'shared/guest-init.sh').is_file())
@@ -61,6 +63,7 @@ class ImageBuildTests(unittest.TestCase):
             (['tests/composite-image-smoke.sh'], {'workbench', 'claude-codex'}),
             (['dockerfiles/shared/guest-init.sh'], {'workbench', 'claude-codex'}),
             (['dockerfiles/.dockerignore'], {'workbench', 'claude-codex'}),
+            (['tests/ai-on-demand-smoke.sh'], {'claude-codex'}),
             (['.github/workflows/image_plan.yml'], set(IMAGES)),
         ]
         for paths, expected in cases:

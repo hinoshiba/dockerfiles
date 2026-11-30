@@ -425,7 +425,7 @@ class Launcher:
         marker = self.o.repo / '.mtx' / (self.runtime.engine + '.' + self.o.image_target + '.' + self.o.creater.replace('/', '_') + '.' + version)
         source_dirs = [dockerfile.parent]
         if target:
-            source_dirs.append(context / 'shared')
+            source_dirs.append(context / target)
         sources = [path for directory in source_dirs for path in directory.rglob('*') if not path.name.endswith('.swp')]
         sources.extend(directory for directory in source_dirs if directory.exists())
         if (context / '.dockerignore').is_file():

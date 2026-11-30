@@ -247,3 +247,45 @@ container run --rm --network none --interactive --entrypoint /bin/bash \
 workbench・Claude・Codex は、イメージに同梱した `/usr/local/lib/dockerfiles/guest-init.sh` で作業ユーザー、SSH のファイル別マウント、転送ソケットを準備します。workbench は初回セットアップと再接続をロックで調停し、AI イメージはその後に選択した CLI と skills を準備します。Docker の bind mount は既存グループへの参加でアクセスを許し、Apple 側でゲストに作ったソケットにはゲストの所有権を設定します。
 
 通常のビルドは `make build target=workbench` または `make build target=claude-codex` です。低レベルのビルドコマンドを使う場合は、`python3 scripts/image_build.py workbench` などで、その checkout のコンテキスト、Dockerfile、target、バージョン引数を確認できます。共通の初期化コードを変更すると、CI とローカルの両方で 2 イメージが再ビルド対象になります。
+
+## 複合イメージのコールドビルドを比較する
+
+`claude` と `codex` は同じ `claude-codex` イメージを使います。`workbench` と `claude-codex` は、Ubuntu、Rust、Go、Node、Python の各ビルド段階を共有します。Python は Ubuntu 上で PGO を有効にしてコンパイルします。静的ライブラリと標準ライブラリのテストも残し、組み込み用の C プログラムを実行して検証します。Node はリリース署名から検証したアーカイブを展開し、Go は公開チェックサムと照合します。[Node.js の署名検証](https://github.com/nodejs/release-keys) ・ [Go の配布物と SHA-256](https://go.dev/dl/)
+
+以下はリポジトリのルートから実行します。2 イメージを別々に `--no-cache` でビルドし、ビルダーの既存キャッシュを削除せずに各工程を実行します。Apple の基本イメージ、OS のファイルキャッシュ、ネットワーク経路は Mac の現状を使用します。同じビルダーの共有キャッシュを試す際は、1 個目を `--no-cache` でビルドした直後に、2 個目の `--no-cache` を外します。[Apple container のビルドコマンド](https://github.com/apple/container/blob/1.0.0/docs/command-reference.md#container-build) ・ [BuildKit の並列ビルド](https://docs.docker.com/build/buildkit/)
+
+```bash
+args=(
+    --build-arg "strict=$(cat version/ubuntu/strict)"
+    --build-arg "PYTHON_VERSION=$(cat version/python/strict)"
+    --build-arg "PYTHON_MAJOR=$(cat version/python/major)"
+    --build-arg "NODE_VERSION=$(cat version/node/strict)"
+    --build-arg "GO_VERSION=$(cat version/golang/strict)"
+    --build-arg "RUST_VERSION=$(cat version/rust/strict)"
+)
+for target in workbench claude-codex; do
+    (cd dockerfiles && /usr/bin/time -p container build --no-cache --arch arm64 --memory 4g \
+        --progress plain --target "$target" --file shared/Dockerfile \
+        "${args[@]}" --tag "localhost/comparison/$target:test" .)
+done
+python3 tests/measure-composite-layers.py \
+    localhost/comparison/workbench:test localhost/comparison/claude-codex:test
+```
+
+容量の測定では、Linux arm64 の OCI マニフェストから圧縮済みレイヤーのサイズを読みます。`unique_pair_bytes` は両方のイメージを取得する際に必要な異なるレイヤーの合計、`ai_after_workbench_bytes` は workbench を取得した後に AI イメージのために追加で必要なレイヤーの合計です。マニフェストや通信ヘッダーのサイズは含みません。
+
+### Issue #345 の実測結果（2026-11-30〜12-01）
+
+M1 Pro の Mac（macOS 26.5.2、Apple container 1.0.0、ビルダー 2 CPU / 4 GiB）で同じバージョンの Ubuntu、Rust、Go、Node、Python を使用しました。旧 Dockerfile は `c2be756`、共有 Dockerfile の初稿は Rust の一覧順と Python のレイヤー分割を変更する前の実装です。時間はコマンド開始からローカルのイメージ読み込み完了までの各1回の実測値です。「独立」は両方とも `--no-cache`、「連続」は workbench を `--no-cache` でビルドした直後に同じビルダーで AI をビルドした場合です。
+
+| ビルド構成 | workbench 秒 | AI 秒 | 両方で共有する B | workbench 取得後の追加 B | 2 イメージ合計 B |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 旧 Dockerfile、独立 | 734.37 | 689.34 | 28,965,318 | 931,757,066 | 1,800,231,407 |
+| 共有 Dockerfile 初稿、独立 | 416.62 | 438.28 | 162,328,940 | 798,272,095 | 1,665,090,318 |
+| 共有 Dockerfile 初稿、連続 | 416.62 | 59.25 | 786,255,993 | 174,339,164 | 1,041,157,387 |
+| 最終版、独立 | 400.41 | 381.92 | 562,322,841 | 398,269,991 | 1,265,086,801 |
+| 最終版、連続 | 400.41 | 47.01 | 786,254,537 | 174,338,355 | 1,041,155,165 |
+
+最終版の独立ビルドでは、workbench 取得後の AI 追加レイヤーが旧版比で 57.3% 減り、空のストアに 2 イメージを取得する合計が 29.7% 減りました。2 回のビルド時間の合計は 1,423.71 秒から 782.33 秒へ 45.0% 短縮しました。共有キャッシュを使う連続ビルドの追加レイヤーは旧版比 81.3% 減、2 イメージの合計は 42.2% 減でした。単体の圧縮サイズは独立ビルドで workbench が 866,816,810 B、AI が 960,592,832 B です。レジストリの料金は計測対象外です。
+
+独立ビルドでは Rust のコンポーネント一覧をソートすることで、301,106,019 B のレイヤーが同じ SHA-256 になりました。Python では PGO を有効にしてコンパイルした実行ファイル、ライブラリ、拡張を標準ライブラリと追加パッケージから分け、98,887,882 B のレイヤーが同じ SHA-256 になりました。最終版と旧版で PATH 上の実行可能コマンド名（workbench 804、AI 703）、インストール済み Debian パッケージ名（297、233）、CPython の動的拡張名（各 75）の集合が一致しました。

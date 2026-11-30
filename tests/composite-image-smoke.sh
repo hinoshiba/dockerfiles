@@ -24,14 +24,34 @@ GO
 CGO_ENABLED=1 go run cgo.go
 printf 'int main() { return 0; }\n' | g++ -x c++ -o cpp-smoke -
 ./cpp-smoke
+cat > embed.c <<'C'
+#include <Python.h>
+int main(void) {
+    Py_Initialize();
+    return Py_FinalizeEx() < 0;
+}
+C
+gcc embed.c $(python3-config --embed --cflags --ldflags) -o embedded-python
+./embedded-python
 python3 - <<'PYTHON'
 import bz2
 import ctypes
 import lzma
 import sqlite3
 import ssl
+import sysconfig
+import test.support
 import zlib
+from importlib.metadata import version
+from pathlib import Path
 
+assert '--enable-optimizations' in sysconfig.get_config_var('CONFIG_ARGS')
+assert (Path(sysconfig.get_config_var('LIBDIR')) / sysconfig.get_config_var('LIBRARY')).is_file()
+for package in (
+    "pip", "flake8", "pylint", "mypy", "black", "isort",
+    "xyzservices", "ruff", "numpydoc", "pytest", "pytest-benchmark",
+):
+    assert version(package)
 for codec in (bz2, lzma, zlib):
     assert codec.decompress(codec.compress(b"ok")) == b"ok"
 with sqlite3.connect(":memory:") as db:
