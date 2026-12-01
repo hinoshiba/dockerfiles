@@ -1,0 +1,111 @@
+{
+  "revision": "90f9ab33b2175802e05c9dee2f309fd9d12e9cce",
+  "command": [
+    "/usr/bin/python3",
+    "df405-verified-codec-pairs.py",
+    "--repo",
+    "$CHECKOUT",
+    "--bgzf",
+    "old.bgz",
+    "--xz",
+    "candidate.xz",
+    "--frames",
+    "sizes.json",
+    "--scratch",
+    "$SCRATCH",
+    "--output",
+    "receipt.json"
+  ],
+  "scriptSha256": "8f30e6965f13c2eda961158fc0770c5b5bdd69be0e922e4197261a5901027769",
+  "os": "macOS-26.5.2-arm64-arm-64bit",
+  "python": "3.9.6",
+  "cpu": "Apple M1 Pro",
+  "cacheState": "OS file cache unspecified, source files reused; each restore used a fresh process and new sparse output",
+  "clock": "monotonic from compressed file open through digest, restoring/closing sparse file, EXT4 and logical size verification; no fsync, network or VM",
+  "startedUtc": "2026-12-01T15:27:39.053877+00:00",
+  "samples": [
+    {
+      "pair": 1,
+      "codec": "bgzf",
+      "elapsedSeconds": 4.727745,
+      "maxRSSBytes": 58982400,
+      "compressedBytes": 984176368,
+      "compressedSHA256": "sha256:37d98a4428d5aeb2b58b0fff4b43037deefd02b4ab4dd0d58a4aeede62c854d4",
+      "rawTarBytes": 3774074880,
+      "rawTarSHA256": "1f06d5322775af7a36d1a77e172db5ee57a9c31c3d38f0fd61a1b048784d090a",
+      "logicalBytes": 549755813888,
+      "ext4Magic": "53ef"
+    },
+    {
+      "pair": 1,
+      "codec": "xz",
+      "elapsedSeconds": 6.859557,
+      "maxRSSBytes": 415203328,
+      "compressedBytes": 588406640,
+      "compressedSHA256": "sha256:d1a2392d65f5b4e521802550935362625946af22323b84f88db45741c71c668c",
+      "rawTarBytes": 3774074880,
+      "rawTarSHA256": "1f06d5322775af7a36d1a77e172db5ee57a9c31c3d38f0fd61a1b048784d090a",
+      "logicalBytes": 549755813888,
+      "ext4Magic": "53ef"
+    },
+    {
+      "pair": 2,
+      "codec": "xz",
+      "elapsedSeconds": 6.42518,
+      "maxRSSBytes": 420134912,
+      "compressedBytes": 588406640,
+      "compressedSHA256": "sha256:d1a2392d65f5b4e521802550935362625946af22323b84f88db45741c71c668c",
+      "rawTarBytes": 3774074880,
+      "rawTarSHA256": "1f06d5322775af7a36d1a77e172db5ee57a9c31c3d38f0fd61a1b048784d090a",
+      "logicalBytes": 549755813888,
+      "ext4Magic": "53ef"
+    },
+    {
+      "pair": 2,
+      "codec": "bgzf",
+      "elapsedSeconds": 5.162614,
+      "maxRSSBytes": 49872896,
+      "compressedBytes": 984176368,
+      "compressedSHA256": "sha256:37d98a4428d5aeb2b58b0fff4b43037deefd02b4ab4dd0d58a4aeede62c854d4",
+      "rawTarBytes": 3774074880,
+      "rawTarSHA256": "1f06d5322775af7a36d1a77e172db5ee57a9c31c3d38f0fd61a1b048784d090a",
+      "logicalBytes": 549755813888,
+      "ext4Magic": "53ef"
+    },
+    {
+      "pair": 3,
+      "codec": "bgzf",
+      "elapsedSeconds": 5.314875,
+      "maxRSSBytes": 50315264,
+      "compressedBytes": 984176368,
+      "compressedSHA256": "sha256:37d98a4428d5aeb2b58b0fff4b43037deefd02b4ab4dd0d58a4aeede62c854d4",
+      "rawTarBytes": 3774074880,
+      "rawTarSHA256": "1f06d5322775af7a36d1a77e172db5ee57a9c31c3d38f0fd61a1b048784d090a",
+      "logicalBytes": 549755813888,
+      "ext4Magic": "53ef"
+    },
+    {
+      "pair": 3,
+      "codec": "xz",
+      "elapsedSeconds": 6.071357,
+      "maxRSSBytes": 437698560,
+      "compressedBytes": 588406640,
+      "compressedSHA256": "sha256:d1a2392d65f5b4e521802550935362625946af22323b84f88db45741c71c668c",
+      "rawTarBytes": 3774074880,
+      "rawTarSHA256": "1f06d5322775af7a36d1a77e172db5ee57a9c31c3d38f0fd61a1b048784d090a",
+      "logicalBytes": 549755813888,
+      "ext4Magic": "53ef"
+    }
+  ],
+  "medians": {
+    "bgzf": {
+      "elapsedSeconds": 5.162614,
+      "maxRSSBytes": 50315264
+    },
+    "xz": {
+      "elapsedSeconds": 6.42518,
+      "maxRSSBytes": 420134912
+    }
+  },
+  "inputArm64Manifest": "sha256:c53d7249329eebac01a57dfc84231da99ec11fe8df94cfc3398807763eadaca5"
+}
