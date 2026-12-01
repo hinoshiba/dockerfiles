@@ -1,0 +1,162 @@
+{
+  "workbenchArm64": "sha256:c799587c57a37fa356d3160c394d2a61b86a974708b13c5915715e5f4d47f82c",
+  "iTerm2": "3.7.9",
+  "renderers": {
+    "normal-baseline91": {
+      "before": {
+        "bytes": 9117,
+        "sha256": "4c5fce1eccf4e71c836dcf609976cf2262a5a9a2a59043ccbd2517d8d402a50c"
+      },
+      "after": {
+        "bytes": 13138,
+        "sha256": "fcdc5829a5b25023ba801434899e036db8d6210ae8e110b8763118052270be7b"
+      },
+      "gpu": {
+        "width": 1294,
+        "height": 960,
+        "changedPixels": 191384,
+        "bounds": [
+          10,
+          4,
+          1283,
+          887
+        ]
+      },
+      "legacy": {
+        "width": 1294,
+        "height": 960,
+        "changedPixels": 190219,
+        "bounds": [
+          10,
+          4,
+          1283,
+          887
+        ]
+      }
+    },
+    "normal-baseline40": {
+      "before": {
+        "bytes": 5839,
+        "sha256": "cbbde9c8439c81446551989c604981eb81f69290e5c861a4402051a8199ed303"
+      },
+      "after": {
+        "bytes": 8263,
+        "sha256": "55000fda4396f3206e048c4dc9f55e6e1b5616f51957103fe95f23850278a215"
+      },
+      "gpu": {
+        "width": 580,
+        "height": 824,
+        "changedPixels": 88418,
+        "bounds": [
+          10,
+          4,
+          569,
+          751
+        ]
+      },
+      "legacy": {
+        "width": 580,
+        "height": 824,
+        "changedPixels": 87949,
+        "bounds": [
+          10,
+          4,
+          569,
+          751
+        ]
+      }
+    },
+    "normal-published91": {
+      "before": {
+        "bytes": 9023,
+        "sha256": "e24c02e1129ee83cee4e031e2f767a210fc0c7dc4d1c6135fc5e7dca28be1b05"
+      },
+      "after": {
+        "bytes": 13044,
+        "sha256": "5e0086b6c4f75e90d17e3f0c18e53b27936df13514cc3f5b7dfbb45114e6bd9d"
+      },
+      "gpu": {
+        "width": 1294,
+        "height": 960,
+        "changedPixels": 0
+      },
+      "legacy": {
+        "width": 1294,
+        "height": 960,
+        "changedPixels": 0
+      }
+    },
+    "normal-published40": {
+      "before": {
+        "bytes": 5777,
+        "sha256": "5f5936827c7f282023375fc87e7e8d8c48a68d8cd0a9922f78342ba607c59077"
+      },
+      "after": {
+        "bytes": 8201,
+        "sha256": "1ddd24bae83c834bfe7da1dc8809a56fde9befab26a7bee6b9db0acbac43a168"
+      },
+      "gpu": {
+        "width": 580,
+        "height": 824,
+        "changedPixels": 0
+      },
+      "legacy": {
+        "width": 580,
+        "height": 824,
+        "changedPixels": 0
+      }
+    },
+    "calibration-old": {
+      "expanded": {
+        "bytes": 20346,
+        "sha256": "9b374446b63e697174150ca8947eadca10839aa40e5bf5a1da3434cdb387118e"
+      },
+      "redrawn": {
+        "bytes": 21627,
+        "sha256": "d839a692ac164f9dfb2084c6aa570114f46a55f9c135c2b1c709789e89ddf7ff"
+      },
+      "gpu": {
+        "width": 1294,
+        "height": 960,
+        "changedPixels": 122,
+        "bounds": [
+          837,
+          526,
+          849,
+          539
+        ]
+      },
+      "legacy": {
+        "width": 1294,
+        "height": 960,
+        "changedPixels": 122,
+        "bounds": [
+          837,
+          526,
+          849,
+          539
+        ]
+      }
+    },
+    "official-split91": {
+      "expanded": {
+        "bytes": 20486,
+        "sha256": "6cf26024e45b4929b24c4ffee4707d4ccc6324fcfcd2dbae4f74fdf5c04d54f9"
+      },
+      "redrawn": {
+        "bytes": 21790,
+        "sha256": "cd002f75da811c63697c7cd5a9ae426751b4724a61cfcac342782a6b5357f461"
+      },
+      "gpu": {
+        "width": 1294,
+        "height": 960,
+        "changedPixels": 0
+      },
+      "legacy": {
+        "width": 1294,
+        "height": 960,
+        "changedPixels": 0
+      }
+    }
+  }
+}

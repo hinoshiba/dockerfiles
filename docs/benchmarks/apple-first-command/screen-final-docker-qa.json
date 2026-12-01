@@ -1,0 +1,13 @@
+{
+  "arm64_manifest": "sha256:c799587c57a37fa356d3160c394d2a61b86a974708b13c5915715e5f4d47f82c",
+  "source_preexisted": false,
+  "vimrc_sha256": "885bba75879c745405ae16415c31810939887d4050e309a8d3eaef68f6b9e5c0",
+  "docker_image_id": "sha256:c799587c57a37fa356d3160c394d2a61b86a974708b13c5915715e5f4d47f82c",
+  "grid_checks": 36,
+  "matching_rows": 758,
+  "grid_uid": 1000,
+  "lifecycle": [
+    "pair 1, custom=False: fresh and retained boots passed",
+    "pair 1, custom=True: fresh and retained boots passed"
+  ]
+}
