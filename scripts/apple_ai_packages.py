@@ -141,8 +141,12 @@ def download(tool, directory, open_url, cancelled=None):
                 checksum.update(chunk)
                 target.write(chunk)
                 now = time.monotonic()
-                if now - sampled_at >= PROGRESS_INTERVAL:
-                    rate = (size - sampled_bytes) / (now - sampled_at)
+                if sampled_bytes == 0 or now - sampled_at >= PROGRESS_INTERVAL:
+                    # The launcher samples the file size in another process.
+                    # Publish the first write even on filesystems with large I/O buffers.
+                    target.flush()
+                    elapsed = now - sampled_at
+                    rate = (size - sampled_bytes) / elapsed if elapsed > 0 else 0
                     write_state(directory, tool, state, started, length, size, rate)
                     sampled_at, sampled_bytes = now, size
         state = 'integrity'
