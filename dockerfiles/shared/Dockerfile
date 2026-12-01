@@ -4,8 +4,22 @@ ARG local_docker_gid
 RUN (test -z "${local_docker_gid}" || groupadd -g "${local_docker_gid}" docker) && \
     groupadd --system workbench-tools
 
+FROM ubuntu AS apt-mirrors
+# Use Ubuntu's signed archive pockets during builds. Bind the derived sources
+# only for the APT commands so the published image keeps its upstream settings.
+RUN set -eu; dest=/build-apt; sources=/etc/apt/sources.list.d/ubuntu.sources; mkdir "$dest"; \
+    if [ -f "$sources" ] && [ "$(dpkg --print-architecture)" = amd64 ]; then \
+        for host in archive security; do \
+            printf 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttp://us-west-2.ec2.archive.ubuntu.com/ubuntu/\tpriority:2\nhttp://%s.ubuntu.com/ubuntu/\tpriority:3\n' "$host" > "$dest/$host.list"; \
+        done; \
+        sed -E 's#^URIs: http://(archive|security)\.ubuntu\.com/ubuntu/*$#URIs: mirror+file:/run/build-apt/\1.list#' "$sources" > "$dest/ubuntu.sources"; \
+    elif [ -f "$sources" ]; then cp "$sources" "$dest/ubuntu.sources"; \
+    else touch "$dest/ubuntu.sources"; fi
+
 FROM ubuntu AS downloads
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl jq libatomic1 xz-utils && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=bind,from=apt-mirrors,source=/build-apt,target=/run/build-apt \
+    --mount=type=bind,from=apt-mirrors,source=/build-apt/ubuntu.sources,target=/etc/apt/sources.list.d/ubuntu.sources \
+    apt-get -o APT::Update::Error-Mode=any update && apt-get install -y --no-install-recommends ca-certificates curl jq libatomic1 xz-utils && rm -rf /var/lib/apt/lists/*
 
 FROM downloads AS rust_builder
 # rustup records concurrently installed components in completion order.
@@ -52,7 +66,9 @@ ARG PYTHON_VERSION
 ARG PYTHON_MAJOR
 ARG COOLDOWN_DAYS=14
 ENV SOURCE_DATE_EPOCH=0
-RUN apt-get update && \
+RUN --mount=type=bind,from=apt-mirrors,source=/build-apt,target=/run/build-apt \
+    --mount=type=bind,from=apt-mirrors,source=/build-apt/ubuntu.sources,target=/etc/apt/sources.list.d/ubuntu.sources \
+    apt-get -o APT::Update::Error-Mode=any update && \
     apt-get install -y --no-install-recommends ca-certificates wget build-essential zlib1g-dev \
         libncurses5-dev libgdbm-dev libnss3-dev libssl-dev libreadline-dev libffi-dev \
         libbz2-dev liblzma-dev libsqlite3-dev && \
@@ -77,13 +93,15 @@ ENV SHELL=/bin/bash \
     LANG=ja_JP.UTF-8 \
     LC_ALL=ja_JP.UTF-8 \
     COOLDOWN_DAYS=${COOLDOWN_DAYS}
-RUN apt-get update && \
+RUN --mount=type=bind,from=apt-mirrors,source=/build-apt,target=/run/build-apt \
+    --mount=type=bind,from=apt-mirrors,source=/build-apt/ubuntu.sources,target=/etc/apt/sources.list.d/ubuntu.sources \
+    apt-get -o APT::Update::Error-Mode=any update && \
     apt-get install -y tzdata locales sudo git git-lfs curl wget less bash-completion make ca-certificates gnupg lsb-release \
         gcc g++ libc6-dev libncurses-dev libbz2-1.0 libffi8 libgdbm6t64 liblzma5 libreadline8t64 libsqlite3-0 libssl3t64 zlib1g && \
     install -d -m 0755 /etc/apt/keyrings && \
     curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc && \
     echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" > /etc/apt/sources.list.d/docker.list && \
-    apt-get update && apt-get install -y --no-install-recommends docker-ce-cli docker-compose-plugin && \
+    apt-get -o APT::Update::Error-Mode=any update && apt-get install -y --no-install-recommends docker-ce-cli docker-compose-plugin && \
     rm -rf /var/lib/apt/lists/* && \
     ln -sf /usr/share/zoneinfo/Asia/Tokyo /etc/localtime && locale-gen ja_JP.UTF-8 && userdel -r ubuntu
 
@@ -124,7 +142,9 @@ CMD ["/bin/bash"]
 FROM common AS workbench
 ARG NODE_VERSION
 ARG PYTHON_VERSION
-RUN apt-get update && \
+RUN --mount=type=bind,from=apt-mirrors,source=/build-apt,target=/run/build-apt \
+    --mount=type=bind,from=apt-mirrors,source=/build-apt/ubuntu.sources,target=/etc/apt/sources.list.d/ubuntu.sources \
+    apt-get -o APT::Update::Error-Mode=any update && \
     apt-get install -y vim screen telnet netcat-openbsd nmap net-tools tcpdump bsdmainutils iproute2 \
         zip gnupg2 binutils jq iputils-ping dnsutils rsync nkf && \
     rm -rf /var/lib/apt/lists/* && update-alternatives --set editor /usr/bin/vim.basic
