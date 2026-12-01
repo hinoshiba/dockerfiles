@@ -251,7 +251,7 @@ class AppleKernelTests(unittest.TestCase):
     def test_new_ai_store_resolves_public_metadata_while_apple_starts(self):
         entered, finish = threading.Event(), threading.Event()
 
-        def lookup(image):
+        def lookup(image, *, config_pool):
             entered.set()
             self.assertTrue(finish.wait(3))
             return image
@@ -269,7 +269,21 @@ class AppleKernelTests(unittest.TestCase):
             launcher = Launcher(Options(), runtime)
             launcher.ensure_runtime('test')
             self.assertEqual(launcher.initial_ai_lookup.result(), launcher.o.image)
-            resolve.assert_called_once_with(launcher.o.image)
+            self.assertEqual(resolve.call_args.args, (launcher.o.image,))
+            self.assertIn('config_pool', resolve.call_args.kwargs)
+
+    def test_existing_template_cache_defers_lookup_until_native_image_preference_is_known(self):
+        from apple_rootfs import cache_path
+        cache_path(self.home).mkdir(parents=True)
+        with patch.dict(os.environ, DF_TARGET='codex', DF_CREATER='hinoshiba', DF_LOCALIMG='',
+                        DF_APPLE_ROOTFS='auto', CONTAINER_APP_ROOT=str(self.root)), \
+                patch('launch.shutil.which', return_value='/usr/local/bin/container'), \
+                patch('apple_rootfs.Delivery.resolve') as resolve:
+            runtime = Mock(engine='apple')
+            launcher = Launcher(Options(), runtime)
+            launcher.ensure_runtime('test')
+            resolve.assert_not_called()
+            runtime.ensure.assert_called_once_with(compact_kernel=True)
 
 
 if __name__ == '__main__':

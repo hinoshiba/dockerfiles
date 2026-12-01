@@ -1,5 +1,6 @@
 """Exercise Make's public interface without starting an engine or touching user data."""
 
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -159,6 +160,67 @@ elif argv[:1] == ["run"]:
         if not self.calls_path.exists():
             return []
         return [json.loads(line) for line in self.calls_path.read_text().splitlines()]
+
+    def test_early_root_stream_requires_a_confirmed_empty_native_image_inventory(self):
+        for status, output, preferred in [(0, 'hinoshiba/claude-codex:latest\n', True), (1, '', False)]:
+            with self.subTest(status=status), mock.patch.dict(os.environ, self.env, clear=True), \
+                    mock.patch.dict(os.environ, DF_TARGET='codex', DF_APPLE_ROOTFS='auto'), \
+                    mock.patch('apple_kernel.active_root', return_value=self.base), contextlib.ExitStack() as resources:
+                runtime = mock.Mock(engine='apple', new_apple_init=(self.base, 'vminit'))
+                runtime.call.return_value = subprocess.CompletedProcess([], status, output, '')
+                runtime.image_exists.return_value = preferred
+                launcher = Launcher(Options(), runtime)
+                launcher.initial_ai_lookup = mock.Mock()
+                self.assertIsNone(launcher.prepared_root(resources))
+                launcher.initial_ai_lookup.result.assert_not_called()
+                if status == 0:
+                    runtime.image_exists.assert_called_once_with(launcher.o.image)
+
+    def test_only_a_disk_cache_miss_starts_seeds_before_the_shim(self):
+        for cached, bad_shim in [(False, False), (True, False), (False, True)]:
+            phases = []
+            image = mock.Mock(allocated_size=4096)
+            image.network_domain.side_effect = lambda _: phases.append('checked config') or 'example'
+            def shim(*args):
+                phases.append('shim')
+                if bad_shim:
+                    raise ValueError('incorrect shim identity')
+                return 'shim-image'
+            image.shim.side_effect = shim
+
+            @contextlib.contextmanager
+            def volume(runtime, cache, delivery, *, on_download, on_cached):
+                phases.append('cache hit' if cached else 'opening verified disk')
+                (on_cached if cached else on_download)()
+                yield 'test-volume'
+
+            @contextlib.contextmanager
+            def seed(**kwargs):
+                phases.append('start seeds')
+                try:
+                    yield mock.Mock(ready=lambda: (None, None))
+                finally:
+                    phases.append('close seeds')
+
+            with self.subTest(cached=cached, bad_shim=bad_shim), mock.patch.dict(os.environ, self.env, clear=True), \
+                    mock.patch.dict(os.environ, DF_TARGET='codex', DF_APPLE_ROOTFS='auto'), \
+                    mock.patch('apple_kernel.active_root', return_value=self.base), \
+                    mock.patch('apple_rootfs.Delivery.for_image', return_value=image), \
+                    mock.patch('apple_rootfs.guest_volume', volume), mock.patch('apple_ai_packages.prefetch', seed), \
+                    contextlib.ExitStack() as resources:
+                runtime = mock.Mock(engine='apple', new_apple_init=(self.base, 'vminit'))
+                runtime.call.return_value = subprocess.CompletedProcess([], 0, '', '')
+                launcher = Launcher(Options(), runtime)
+                launcher.initial_ai_lookup = mock.Mock()
+                with mock.patch.object(launcher, 'ai_prefetch_options', return_value=(True, True)):
+                    prepared = launcher.prepared_root(resources)
+                    if bad_shim:
+                        self.assertIsNone(prepared)
+                        self.assertEqual(phases[-1], 'close seeds')
+                    else:
+                        self.assertEqual(prepared.image, 'shim-image')
+            self.assertEqual(phases, ['cache hit', 'checked config', 'shim'] if cached else
+                             ['opening verified disk', 'checked config', 'start seeds', 'shim', 'close seeds'])
 
     def run_call(self):
         matches = [call for call in self.calls() if call[:1] == ["run"]]

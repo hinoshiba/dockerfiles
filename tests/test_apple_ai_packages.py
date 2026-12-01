@@ -1,5 +1,6 @@
 """Verify public npm identity, staging bounds, cancellation and npm's own SRI cache lookup."""
 import base64
+import contextlib
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
@@ -180,10 +181,151 @@ class PackageSeedTests(unittest.TestCase):
                 pending.close()
             self.assertEqual(process.returncode, 0)
 
+    def test_handoff_mounts_live_transfer_but_only_verified_bytes_appear(self):
+        for valid in (True, False):
+            with self.subTest(valid=valid), tempfile.TemporaryDirectory() as tmp:
+                directory = Path(tmp) / 'packages'
+                directory.mkdir()
+                records = self.records('claude')
+                _, variant, url = records
+                payload = b'z' * 65536
+                records[variant]['dist']['integrity'] = sri(payload if valid else b'different')
+                entered, release = threading.Event(), threading.Event()
+
+                class InFlight(io.BytesIO):
+                    headers = {'Content-Length': str(len(payload))}
+
+                    def read1(self, limit):
+                        if self.tell() == len(payload) // 2:
+                            entered.set()
+                            if not release.wait(2):
+                                raise TimeoutError()
+                        return super().read1(min(limit, len(payload) // 2))
+
+                def request(location, timeout):
+                    if location == url:
+                        return InFlight(payload)
+                    return self.get(records)(location, timeout)
+
+                def worker():
+                    with contextlib.suppress(ValueError):
+                        packages.download('claude', directory, request)
+
+                thread = threading.Thread(target=worker)
+                thread.start()
+                try:
+                    self.assertTrue(entered.wait(2))
+                    with contextlib.redirect_stderr(io.StringIO()) as log:
+                        self.assertTrue(packages.ready_packages(directory))
+                    self.assertIn('claude=transfer(32768/65536B', log.getvalue())
+                    self.assertNotIn('Verified npm package seeds:', log.getvalue())
+                    self.assertEqual(list(directory.iterdir()), [])
+                finally:
+                    release.set()
+                    thread.join(2)
+                self.assertFalse(thread.is_alive())
+                self.assertFalse((Path(tmp) / 'claude.partial').exists())
+                state = packages.progress(directory, 'claude', time.monotonic())
+                if valid:
+                    self.assertEqual(state.state, 'verified')
+                    self.assertEqual((directory / 'claude.tgz').read_bytes(), payload)
+                else:
+                    self.assertEqual(state.state, 'invalid-integrity')
+                    self.assertEqual(state.received, len(payload))
+                    self.assertEqual(list(directory.iterdir()), [])
+
+    def test_shared_grace_uses_recent_speed_and_leaves_time_for_vm_boot(self):
+        clock = [10.0]
+        calls = []
+
+        def near_completion(directory, tool, now):
+            finish = 12.3 if tool == 'claude' else 11.2
+            if now >= finish:
+                return packages.Progress('verified', 100, 100, now - 1)
+            return packages.Progress('transfer', 80, 100, now - 1, finish - now)
+
+        def sleep(seconds):
+            calls.append(seconds)
+            clock[0] += seconds
+
+        with patch.object(packages, 'progress', side_effect=near_completion), \
+                patch.object(packages.time, 'monotonic', side_effect=lambda: clock[0]), \
+                patch.object(packages.time, 'sleep', side_effect=sleep), contextlib.redirect_stderr(io.StringIO()) as log:
+            self.assertTrue(packages.ready_packages(Path('/unused')))
+        elapsed = sum(calls)
+        self.assertGreaterEqual(elapsed, 1.7)
+        self.assertLessEqual(elapsed, 1.81)
+        self.assertIn('Verified npm package seeds: codex', log.getvalue())
+
+    def test_missing_unknown_slow_stalled_or_failed_transfers_never_delay_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp) / 'packages'
+            directory.mkdir()
+            now = time.monotonic()
+            for state, count, length, rate, age in (
+                    ('pending', 0, 0, 0, 0), ('metadata', 0, 0, 0, 0),
+                    ('timeout', 60, 100, 10, 0), ('invalid-metadata', 0, 0, 0, 0),
+                    ('transfer', 25, 0, 10, 0), ('transfer', 25, 100, 10, 0),
+                    ('transfer', 99, 100, 10, 20)):
+                with self.subTest(state=state, length=length, age=age):
+                    with patch.object(packages.time, 'monotonic', return_value=now - age):
+                        packages.write_state(directory, 'codex', state, now - 10, length, count, rate)
+                    partial = Path(tmp) / 'codex.partial'
+                    partial.write_bytes(b'x' * count)
+                    with patch.object(packages.time, 'sleep') as sleep, contextlib.redirect_stderr(io.StringIO()):
+                        self.assertEqual(packages.ready_packages(directory), state == 'transfer')
+                    sleep.assert_not_called()
+
+    def test_only_published_regular_files_count_as_verified(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp) / 'packages'
+            directory.mkdir()
+            packages.write_state(directory, 'codex', 'verified', time.monotonic(), 1, 1)
+            (directory / 'codex.tgz').symlink_to(Path(tmp) / 'codex.json')
+            (directory / 'claude.tgz').mkdir()
+            with contextlib.redirect_stderr(io.StringIO()) as log:
+                self.assertFalse(packages.ready_packages(directory))
+            self.assertNotIn('Verified npm package seeds:', log.getvalue())
+
+    def test_cancelled_worker_never_requests_another_manifest_or_payload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp) / 'packages'
+            directory.mkdir()
+            cancelled = threading.Event()
+            cancelled.set()
+            with patch.object(packages.urllib.request, 'urlopen') as request:
+                with self.assertRaises(InterruptedError):
+                    packages.download('codex', directory, request, cancelled)
+                request.assert_not_called()
+            self.assertEqual(packages.progress(directory, 'codex', time.monotonic()).state, 'cancelled')
+            self.assertEqual(list(directory.iterdir()), [])
+
+    def test_handoff_stops_unused_network_work_without_removing_guest_mount(self):
+        code = (f'import sys;sys.path.insert(0,{str(ROOT / "scripts")!r});import apple_ai_packages as p;'
+                'p.fetch_one=lambda tool,directory,stop: stop.wait(3) and (directory.parent / tool).touch();'
+                'p.serve(True, False)')
+        process = subprocess.Popen([sys.executable, '-I', '-c', code], stdin=subprocess.PIPE,
+                                   stdout=subprocess.PIPE, text=True)
+        try:
+            staging = Path(json.loads(process.stdout.readline()))
+            process.stdin.write('H')
+            process.stdin.flush()
+            timeout = time.monotonic() + 2.5
+            while time.monotonic() < timeout and not (staging / 'codex').exists():
+                time.sleep(0.02)
+            self.assertTrue((staging / 'codex').exists())
+            self.assertTrue((staging / 'packages').is_dir())
+            self.assertIsNone(process.poll())
+        finally:
+            process.stdin.close()
+            process.wait(timeout=3)
+            process.stdout.close()
+        self.assertFalse(staging.exists())
+
     def test_closing_parent_pipe_reclaims_private_directory_including_failed_downloads(self):
         # No network or timing-dependent registry behavior in the worker.
         code = (f'import sys;sys.path.insert(0,{str(ROOT / "scripts")!r});import apple_ai_packages as p;'
-                'p.fetch_one=lambda tool,directory: None;p.serve(True, False)')
+                'p.fetch_one=lambda *args: None;p.serve(True, False)')
         process = subprocess.Popen([sys.executable, '-I', '-c', code], stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, text=True)
         try:
