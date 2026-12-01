@@ -22,7 +22,7 @@ import uuid
 import zlib
 from typing import NamedTuple, Optional
 from urllib.error import HTTPError, URLError
-from urllib.request import build_opener
+from urllib.request import ProxyHandler, build_opener
 
 from apple_rootfs_gzip import open_rootfs_gzip
 from oci_registry import INDEX, MANIFEST, Registry, digest
@@ -120,7 +120,7 @@ def cold_ai_index(registry):
     deadline = time.monotonic() + 2
     token = None
     try:
-        with build_opener(NoRedirect()).open(url, timeout=1) as response:
+        with build_opener(ProxyHandler({}), NoRedirect()).open(url, timeout=1) as response:
             if response.status != 200:
                 raise ValueError('Unexpected Docker Hub token response')
             record = json.loads(b''.join(chunks(response, 32 * 1024, deadline)))
@@ -128,7 +128,7 @@ def cold_ai_index(registry):
             token = record.get('token') or record.get('access_token')
     except HTTPError as error:
         error.close()
-    except (OSError, ValueError, HTTPException):
+    except (OSError, ValueError, HTTPException, RecursionError):
         pass
     if isinstance(token, str) and re.fullmatch(r'[A-Za-z0-9._~+/-]+=*', token):
         registry.token = token
@@ -136,7 +136,7 @@ def cold_ai_index(registry):
             return registry.tagged_index()
         except HTTPError as error:
             error.close()
-            if error.code != 401:
+            if error.code not in (401, 403):
                 raise
             registry.token = None
     return registry.tagged_index()

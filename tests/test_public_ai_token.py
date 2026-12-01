@@ -49,7 +49,16 @@ class PublicAITokenTests(unittest.TestCase):
         self.assertTrue(self.index.closed)
 
     def test_rejected_token_retries_using_the_registry_challenge(self):
-        rejected = HTTPError('https://registry-1.docker.io', 401, 'rejected', {}, response(b''))
+        for code in (401, 403):
+            with self.subTest(code=code):
+                self.check_rejected_token(code)
+
+    def check_rejected_token(self, code):
+        self.registry.token = None
+        self.registry.opener.open.reset_mock()
+        self.first.open.return_value = response(b'{"token":"fixture.public.token"}')
+        self.index = response(b'{"schemaVersion":2}')
+        rejected = HTTPError('https://registry-1.docker.io', code, 'rejected', {}, response(b''))
         challenge = HTTPError('https://registry-1.docker.io', 401, 'challenge', {'WWW-Authenticate':
             'Bearer realm="https://auth.docker.io/token",service="registry.docker.io"'}, response(b''))
         self.registry.opener.open.side_effect = [rejected, challenge, response(b'{"token":"following"}'), self.index]
@@ -69,7 +78,7 @@ class PublicAITokenTests(unittest.TestCase):
         self.registry.opener.open.assert_called_once()
 
     def test_optional_token_failure_falls_back_without_a_bearer(self):
-        for invalid in (b'{}', b'[]', b'{"token":"bad token"}', b'x' * 32769, b'invalid json',
+        for invalid in (b'{}', b'[]', b'{"token":"bad token"}', b'x' * 32769, b'invalid json', b'[' * 4000 + b']' * 4000,
                         URLError('timed out'), HTTPError('https://auth.docker.io', 503, 'unavailable', {}, response(b''))):
             with self.subTest(kind=type(invalid)):
                 if isinstance(invalid, bytes):
