@@ -62,14 +62,20 @@ class VerifiedStream(io.RawIOBase):
 
 class Registry:
     def __init__(self, image):
-        name, _, tag = image.rpartition(':')
-        repo = image_repository(name)
+        named, separator, pinned = image.partition('@')
+        self.index_digest = digest(pinned) if separator else None
+        _, has_tag, tag = named.rsplit('/', 1)[-1].partition(':')
+        if has_tag and not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}', tag):
+            raise ValueError('Invalid OCI tag')
+        if not has_tag and not self.index_digest:
+            raise ValueError('Expected an OCI tag or digest')
+        repo = image_repository(named)
         domain, self.repository = repo.split('/', 1)
         if not re.fullmatch(r'[a-z0-9._-]+(?::[0-9]+)?', domain) or not re.fullmatch(r'[a-z0-9._/-]+', self.repository):
             raise ValueError('Invalid OCI registry or repository')
-        if '..' in self.repository.split('/') or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}', tag):
-            raise ValueError('Invalid OCI repository or tag')
-        self.tag = tag
+        if '..' in self.repository.split('/'):
+            raise ValueError('Invalid OCI repository')
+        self.tag = self.index_digest or tag
         host = 'registry-1.docker.io' if domain == 'docker.io' else domain
         scheme = 'http' if host.split(':')[0] in ('127.0.0.1', 'localhost') else 'https'
         self.origin = f'{scheme}://{host}'
@@ -112,7 +118,8 @@ class Registry:
             if len(raw) > JSON_LIMIT:
                 raise ValueError('Oversized OCI index')
             expected = response.headers.get('Docker-Content-Digest')
-            if expected and digest(expected) != 'sha256:' + hashlib.sha256(raw).hexdigest():
+            actual = 'sha256:' + hashlib.sha256(raw).hexdigest()
+            if (expected and digest(expected) != actual) or (self.index_digest and self.index_digest != actual):
                 raise ValueError('Incorrect OCI index digest')
             return json.loads(raw)
 

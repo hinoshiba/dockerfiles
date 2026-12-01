@@ -12,6 +12,7 @@ import math
 import os
 from pathlib import Path
 import platform
+import re
 import shlex
 import shutil
 import signal
@@ -20,12 +21,13 @@ import sys
 import tempfile
 import threading
 import time
-from urllib.request import urlopen
+from urllib.request import ProxyHandler, build_opener, urlopen
 
 
 REPO = Path(__file__).resolve().parents[1]
 DEFAULT_SOURCE = Path.home() / 'Library/Application Support/com.apple.container'
 INIT = 'ghcr.io/apple/containerization/vminit:0.33.3'
+FULL_PLUGINS = {'cc@sendbird', 'codex@openai-codex', 'security-guidance@claude-plugins-official', 'ecc@dockerfiles-ecc'}
 COMPACT_KATA_OK = '[runtime] Verified the official Kata kernel component (15153901 bytes).'
 
 
@@ -233,7 +235,7 @@ def verify_ai(tool, skills):
                     'assert (home / ".claude/dockerfiles-ecc/bootstrapped").is_file()', 'VERIFY_CLAUDE']
 
 
-def guest_script(target, skills, verify_both):
+def guest_script(target, skills, verify_both, exercise_plugins=False):
     lines = ['set -eu', 'test "$(id -u)" != 0', 'test "$(uname -m)" = aarch64',
              'test "$(sudo -n id -u)" = 0', 'test -c /dev/null', 'test -r /proc/self/status', 'test -d /sys/class/net']
     if target == 'workbench':
@@ -246,12 +248,16 @@ def guest_script(target, skills, verify_both):
     if target != 'workbench' and verify_both:
         second_tool = 'codex' if target == 'claude' else 'claude'
         lines += [*verify_ai(second_tool, skills), *network, 'echo "DF_BOTH_RX $rx"', 'echo DF_BOTH_OK']
+    if exercise_plugins:
+        lines.append('python3 -I ./ai-plugin-probe.py')
     return '\n'.join(lines) + '\n'
 
 
-def command(target, namespace, mode, project, tag='verified'):
+def command(target, namespace, mode, project, tag='verified', apple_rootfs=None):
     base = ['make', 'test', 'engine=apple', 'auto_install=n', 'docker_socket=n', 'ssh_agent=n', 'ssh_files=n',
             'target=' + target, 'creater=' + namespace, 'tag=' + tag, 'work_dir=' + str(project)]
+    if apple_rootfs is not None:
+        base.append('apple_rootfs=' + apple_rootfs)
     if target == 'workbench':
         # Workbench's interactive shell starts in its login home. Mount the
         # external fixture explicitly so its HOME can stay completely empty.
@@ -259,7 +265,7 @@ def command(target, namespace, mode, project, tag='verified'):
     return [*base, 'ai_build=n', 'AI_TOOLS=' + mode, target.upper() + '_CMD=bash ./first-command.sh']
 
 
-def first_command(argv, env, checkout, verify_second):
+def first_command(argv, env, checkout, verify_second, exercise_plugins=False):
     start = time.monotonic()
     with subprocess.Popen(argv, env=env, cwd=checkout, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True, start_new_session=True) as proc:
@@ -290,8 +296,13 @@ def first_command(argv, env, checkout, verify_second):
                 if line.startswith('DF_TOOL_VERSION '):
                     _, tool, version = line.split(maxsplit=2)
                     ai_versions[tool] = version
+                    if len(ai_versions) == 2:
+                        second['bothBinariesSeconds'] = round(time.monotonic() - start, 6)
                     if marker is None:
                         versions.append(version)
+                if line.startswith('DF_PLUGINS_READY ') and exercise_plugins:
+                    second['pluginsReadySeconds'] = round(time.monotonic() - start, 6)
+                    second['offlinePlugins'] = json.loads(line.partition(' ')[2])
                 if line.startswith('DF_BOTH_RX '):
                     second['bothGuestReceivedBytes'] = int(line.split()[1])
                 if line == 'DF_BOTH_OK':
@@ -302,8 +313,10 @@ def first_command(argv, env, checkout, verify_second):
                     marker = time.monotonic()
                 if line.startswith(('cargo ', 'rustfmt ')):
                     versions.append(line)
-            complete_second = not verify_second or (len(second) == 2 and set(ai_versions) == {'codex', 'claude'})
-            if proc.wait() or marker is None or guest_rx is None or not complete_second:
+            complete_second = not verify_second or (
+                {'bothGuestReceivedBytes', 'bothCommandsSeconds'} <= second.keys() and set(ai_versions) == {'codex', 'claude'})
+            if (proc.wait() or marker is None or guest_rx is None or not complete_second
+                    or (exercise_plugins and set(second.get('offlinePlugins', {})) != FULL_PLUGINS)):
                 raise RuntimeError('First guest command failed:\n' + '\n'.join(tail))
         finally:
             timer.cancel()
@@ -312,6 +325,35 @@ def first_command(argv, env, checkout, verify_second):
                 stop()
     return marker, dict(guestReceivedBytes=guest_rx, commandSeconds=round(marker - start, 6),
                         vmExitSeconds=round(time.monotonic() - start, 6), versions=versions, aiVersions=ai_versions, **second, **host)
+
+
+def npm_latest_versions():
+    opener = build_opener(ProxyHandler({}))
+    versions = {}
+    for tool, package in (('codex', '@openai/codex'), ('claude', '@anthropic-ai/claude-code')):
+        with opener.open('https://registry.npmjs.org/' + package + '/latest', timeout=20) as response:
+            data = response.read(2**20 + 1)
+        if len(data) > 2**20:
+            raise ValueError('Oversize npm version metadata')
+        release = json.loads(data)
+        if release['name'] != package or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.+-]+)?', release['version']):
+            raise ValueError('Unexpected npm release identity for ' + package)
+        versions[tool] = release['version']
+    return versions
+
+
+def verify_latest(result, expected):
+    observed = result['aiVersions']
+    if (observed.get('codex') != 'codex-cli ' + expected['codex']
+            or observed.get('claude') != expected['claude'] + ' (Claude Code)'):
+        raise RuntimeError('The guest CLI versions do not match the public npm latest releases')
+
+
+def record_elapsed(tool, first, started):
+    command_start = first - tool['commandSeconds']
+    for key in ('bothCommands', 'bothBinaries', 'pluginsReady'):
+        if key + 'Seconds' in tool:
+            tool[key + 'FromEmptySeconds'] = round(command_start - started + tool[key + 'Seconds'], 6)
 
 
 def check_delivery(app, home, image, init, prepared, receipts, app_start, official_bootstrap=False):
@@ -357,7 +399,10 @@ def private_fixture(opts, target):
         config.mkdir(parents=True)
         env = dict(PATH=os.environ['PATH'], HOME=str(home), XDG_CONFIG_HOME=str(config.parent),
                    CONTAINER_APP_ROOT=str(app), SKILLS_BOOTSTRAP='1' if opts.skills == 'full' else '0')
-        (project / 'first-command.sh').write_text(guest_script(target, opts.skills, opts.verify_both))
+        exercise_plugins = opts.exercise_plugins and target != 'workbench'
+        (project / 'first-command.sh').write_text(guest_script(target, opts.skills, opts.verify_both, exercise_plugins))
+        if exercise_plugins:
+            shutil.copyfile(Path(__file__).with_name('ai-plugin-probe.py'), project / 'ai-plugin-probe.py')
         oci.require_space(directory, opts.min_free_gib * 2**30)
         if any(app.iterdir()) or any(home.iterdir()):
             raise RuntimeError('Image store and HOME must both start empty')
@@ -408,7 +453,8 @@ def trial(case, images, kernel, server, kernel_desc, opts):
             run(['container', 'image', 'pull', '--platform', 'linux/arm64', '--scheme', 'http',
                  '--progress', 'none', image_ref], env)
         image_finished = time.monotonic()
-        first_verified, tool = first_command(argv, env, opts.checkout, opts.verify_both and target != 'workbench')
+        first_verified, tool = first_command(argv, env, opts.checkout, opts.verify_both and target != 'workbench',
+                                             opts.exercise_plugins and target != 'workbench')
         ended = time.monotonic()
         receipts = server.snapshot()[offset:]
         installed_kernel = (app / 'kernels/default.kernel-arm64').resolve(strict=True)
@@ -435,9 +481,7 @@ def trial(case, images, kernel, server, kernel_desc, opts):
         transfer_seconds = last_response - min(event[3] for event in bodies)
         if len(tool['versions']) != (2 if target == 'workbench' else 1):
             raise RuntimeError('Genuine guest CLI versions are missing')
-        if 'bothCommandsSeconds' in tool:
-            tool['bothCommandsFromEmptySeconds'] = round(
-                first_verified - started - tool['commandSeconds'] + tool['bothCommandsSeconds'], 6)
+        record_elapsed(tool, first_verified, started)
         return dict(condition=name, publisher='anonymous-docker-hub-relay' if name in opts.public else 'loopback-cas',
                     startedAtUTC=sampled_at, emptyHome=True, emptyApplicationRoot=True,
                     vmImageSnapshotAllocatedBytes=layout.st_blocks * 512, vmImageSnapshotLogicalBytes=layout.st_size,
@@ -516,19 +560,30 @@ def direct_snapshot(app, home, image, init, prepared):
     return layout
 
 
+def public_product_reference(reference):
+    tagged, separator, digest = reference.partition('@')
+    repo, colon, tag = tagged.rpartition(':')
+    if (not colon or not tag or repo not in {'hinoshiba/workbench', 'hinoshiba/claude-codex'}
+            or (separator and not re.fullmatch(r'sha256:[0-9a-f]{64}', digest))):
+        raise ValueError('Expected an official hinoshiba image with a tag and optional sha256 digest')
+    return repo, tag + separator + digest
+
+
 def direct_trial(case, image, opts):
     name, target, ref = case
     mode = opts.case_modes.get(name, opts.mode)
     prepared = name in opts.prepared
-    repository_name, tag = ref.rsplit(':', 1)
+    checkout = opts.case_checkouts.get(name, opts.checkout)
+    repository_name, tag = public_product_reference(ref)
     namespace = repository_name.rsplit('/', 1)[0]
     with private_fixture(opts, target) as (directory, app, home, project, _, env):
         guard_private_start(directory, env)
-        rootfs = 'apple_rootfs=y' if prepared else 'apple_rootfs=n'
-        argv = [*command(target, namespace, mode, project, tag=tag), rootfs]
+        override = None if name in opts.default_delivery else ('y' if prepared else 'n')
+        argv = command(target, namespace, mode, project, tag=tag, apple_rootfs=override)
         sampled_at = datetime.now(timezone.utc).isoformat()
         started = time.monotonic()
-        first, tool = first_command(argv, env, opts.checkout, opts.verify_both and target != 'workbench')
+        first, tool = first_command(argv, env, checkout, opts.verify_both and target != 'workbench',
+                                    opts.exercise_plugins and target != 'workbench')
         ended = time.monotonic()
         if not owns(app) or 'vminitPresentAfterSystemStart' not in tool:
             raise RuntimeError('Make did not start the private Apple root')
@@ -537,8 +592,7 @@ def direct_trial(case, image, opts):
             raise RuntimeError('Expected kernel delivery was not observed in the real Make startup')
         if len(tool['versions']) != (2 if target == 'workbench' else 1):
             raise RuntimeError('Genuine guest CLI versions are missing')
-        if 'bothCommandsSeconds' in tool:
-            tool['bothCommandsFromEmptySeconds'] = round(first - started - tool['commandSeconds'] + tool['bothCommandsSeconds'], 6)
+        record_elapsed(tool, first, started)
         kernel = (app / 'kernels/default.kernel-arm64').resolve(strict=True)
         init = stored_image(opts.vminit, app)
         init_snapshot = app / 'snapshots' / init['manifest']['digest'][7:] / 'snapshot'
@@ -551,7 +605,7 @@ def direct_trial(case, image, opts):
                     emptyHome=True, emptyApplicationRoot=True, delivery='prepared-ext4' if prepared else 'stock-oci',
                     vmImageSnapshotAllocatedBytes=layout.st_blocks * 512, vmImageSnapshotLogicalBytes=layout.st_size,
                     target=target, aiMode=mode if target != 'workbench' else None, image=ref,
-                    imageManifest=image['manifest']['digest'], confirmedIndex=image['index']['digest'],
+                    appleRootfsArgument=override, imageManifest=image['manifest']['digest'], confirmedIndex=image['index']['digest'],
                     kernelDelivery='verified-kata-component' if compact else 'native-recommended-bundle',
                     kernel=kernel_descriptor(kernel), kernelFilename=kernel.name, vminitImage=init,
                     startAndInitSeconds=None, kernelSeconds=None, bootstrapHTTPBodyBytes=None,
@@ -591,6 +645,8 @@ def main():
                    help='call normal Make on official Docker Hub tags, with real upstream service bootstrap and no relay')
     p.add_argument('--scratch', type=Path, default=Path('/private/tmp'))
     p.add_argument('--checkout', type=Path, default=REPO)
+    p.add_argument('--case-checkout', action='append', nargs=2, default=[], metavar=('LABEL', 'CHECKOUT'),
+                   help='use a frozen product checkout for this direct public case; the guest probe stays identical')
     p.add_argument('--samples', type=int, default=3)
     p.add_argument('--min-free-gib', type=int, default=12)
     modes = ('latest', 'on-demand', 'on-demand-latest', 'cached')
@@ -603,10 +659,14 @@ def main():
                    help='select this immutable Docker Hub index even after the public tag moves')
     p.add_argument('--prepared', action='append', default=[], metavar='LABEL',
                    help='use the product apple_rootfs=y path for this case; inventory must include its artifact')
+    p.add_argument('--default-delivery', action='append', default=[], metavar='LABEL',
+                   help='omit apple_rootfs for a direct public case and still require prepared disk delivery')
     p.add_argument('--case-mode', action='append', nargs=2, default=[], metavar=('LABEL', 'MODE'),
                    help='override the AI mode for one condition, recorded per sample')
     p.add_argument('--verify-both', '--verify-claude', action='store_true',
                    help='after first AI timing, run the other real CLI and verify its full plugins in the same VM')
+    p.add_argument('--exercise-plugins', action='store_true',
+                   help='after both AI commands, exercise the enabled plugins offline as the guest user')
     p.add_argument('--skills', choices=('full', 'minimal'), default='full')
     p.add_argument('--output', type=Path, required=True)
     opts = p.parse_args()
@@ -617,20 +677,32 @@ def main():
     if (opts.samples <= 0 or opts.min_free_gib <= 0 or bool(opts.inventory) != bool(opts.inventory_blobs)
             or any(c[1] not in ('workbench', 'codex', 'claude') for c in opts.case)):
         p.error('expected positive limits, workbench/codex/claude targets and both inventory options together')
+    if opts.exercise_plugins and (not opts.verify_both or opts.skills != 'full'
+                                  or any(target == 'workbench' for _, target, _ in opts.case)):
+        p.error('--exercise-plugins requires AI targets, --verify-both and --skills full')
     if opts.direct_product:
         opts.official_bootstrap = True
-        official_repos = {'hinoshiba/workbench', 'hinoshiba/claude-codex'}
-        if opts.publisher_mbps or any(label not in opts.public or ref.rpartition(':')[0] not in official_repos
-                                      for label, _, ref in opts.case):
+        if opts.publisher_mbps or any(label not in opts.public for label, _, _ in opts.case):
             p.error('--direct-product requires --public for every official hinoshiba tag and an unlimited link')
+        try:
+            for _, _, reference in opts.case:
+                public_product_reference(reference)
+        except ValueError as error:
+            p.error(str(error))
     if opts.official_bootstrap and (opts.kernel or opts.vminit != INIT):
         p.error('--official-bootstrap requires the native default kernel and vminit')
     opts.case_modes = dict(opts.case_mode)
     labels = {case[0] for case in opts.case}
+    opts.case_checkouts = {label: Path(path).resolve() for label, path in opts.case_checkout}
+    if (len(opts.case_checkouts) != len(opts.case_checkout) or set(opts.case_checkouts) - labels
+            or (opts.case_checkouts and not opts.direct_product)):
+        p.error('--case-checkout requires a distinct direct public case')
     if set(opts.public) - labels:
         p.error('--public requires a known case label')
     if set(opts.prepared) - labels:
         p.error('--prepared requires a known case label')
+    if opts.default_delivery and (not opts.direct_product or set(opts.default_delivery) - set(opts.prepared)):
+        p.error('--default-delivery needs a direct public case listed in --prepared')
     if (len(opts.case_modes) != len(opts.case_mode) or set(opts.case_modes) - labels
             or any(mode not in modes for mode in opts.case_modes.values())):
         p.error('each --case-mode needs a distinct known case label and a supported mode')
@@ -691,6 +763,15 @@ def main():
                                         ('benchmark-cold-first-command.py', 'benchmark-cold-oci.py', 'cold_public_registry.py')},
                       verifyBoth=opts.verify_both, vminit=opts.vminit, kernelFilename=kernel.name if kernel else None,
                       skills=opts.skills, kernel=kernel_desc, images=images, trials=[])
+        if opts.case_checkouts:
+            report['caseCheckouts'] = {
+                label: dict(commit=run(['git', 'rev-parse', 'HEAD'], checkout=path).strip(),
+                            launcherSources=launcher_sources(path)) for label, path in opts.case_checkouts.items()}
+        if opts.exercise_plugins and any(opts.case_modes.get(name, opts.mode) in ('latest', 'on-demand-latest')
+                                         for name, _, _ in opts.case):
+            report['npmLatestVersions'] = npm_latest_versions()
+        if opts.exercise_plugins:
+            report['benchmarkSources']['ai-plugin-probe.py'] = hash_file(Path(__file__).with_name('ai-plugin-probe.py'))
         if pinned:
             report['requestedPublicIndexes'] = pinned
         if opts.official_bootstrap:
@@ -703,7 +784,9 @@ def main():
                 if case[2] in public:
                     # Charge each run for obtaining its own anonymous bearer.
                     public[case[2]].client.token = None
-                if launcher_sources(opts.checkout) != report['launcherSources']:
+                checkout = opts.case_checkouts.get(case[0], opts.checkout)
+                fingerprint = report.get('caseCheckouts', {}).get(case[0], report)['launcherSources']
+                if launcher_sources(checkout) != fingerprint:
                     raise RuntimeError('Launcher sources changed between samples')
                 if opts.direct_product:
                     source = public[case[2]]
@@ -715,8 +798,17 @@ def main():
                         raise RuntimeError('Public tag moved during the direct product trial')
                 else:
                     result = trial(case, images, kernel, server, kernel_desc, opts)
-                if launcher_sources(opts.checkout) != report['launcherSources']:
+                if launcher_sources(checkout) != fingerprint:
                     raise RuntimeError('Launcher sources changed during a sample')
+                if opts.exercise_plugins:
+                    if result['aiMode'] in ('latest', 'on-demand-latest'):
+                        verify_latest(result, report['npmLatestVersions'])
+                        if npm_latest_versions() != report['npmLatestVersions']:
+                            raise RuntimeError('The public npm latest releases changed during the measurements')
+                    if hash_file(Path(__file__).with_name('ai-plugin-probe.py')) != report['benchmarkSources']['ai-plugin-probe.py']:
+                        raise RuntimeError('The guest plugin probe changed during the measurements')
+                    if report['trials'] and any(report['trials'][0][key] != result[key] for key in ('aiVersions', 'offlinePlugins')):
+                        raise RuntimeError('The CLI versions or installed plugins changed during the measurements')
                 if opts.official_bootstrap:
                     init = result['vminitImage']
                     expected_init = report['images'].setdefault(opts.vminit, init)

@@ -103,6 +103,41 @@ python3 tests/benchmark-cold-first-command.py --direct-product \
   --mode latest --skills full --verify-both --samples 3 --output public-direct-ai.json
 ```
 
+## 公開 AI の両 CLI とプラグインの実行時間
+
+`--exercise-plugins` は空の HOME で Codex と Claude を順に起動し、両バイナリがバージョンを返した時刻と、両 CLI のプラグインを使えた時刻を記録します。後者は一般ユーザーのまま実行します。検証プロセスと子プロセスのインターネットソケットを Linux の seccomp で拒否し、IPv4 と IPv6 の両方で拒否を確認します。Git リポジトリ、各ツールの設定、プラグインの状態は試行専用です。
+
+| 対象 | ゲストで成功を確認する操作 |
+|---|---|
+| Codex の `cc@sendbird` | `codex plugin list --marketplace sendbird --json` でインストール・有効状態を確認し、同じバージョンの `claude-companion.mjs status --json` を実行 |
+| Claude の `codex@openai-codex` | `claude plugin list --json` にユーザー単位の有効なプラグインとして現れることを確認し、`codex-companion.mjs status --json` を実行 |
+| Claude の `security-guidance` | 同じ一覧で有効状態を確認し、実際の `UserPromptSubmit` フックが試験用コミットの SHA を記録することを照合 |
+| Claude の ECC | 同じ一覧で有効状態を確認し、インストール先から Node.js の `sql.js`、`ajv`、`js-yaml`、`@iarna/toml` をロード |
+| 同梱スキル | `readable-code` と `verify-deliverables` の `SKILL.md` を `.agents`、`.claude`、`.codex` の各スキルディレクトリで確認 |
+
+2026 年 12 月 1 日、Apple M1 Pro・16 GiB・macOS 26.5.2・Apple container 1.0.0 で、公開済みのホスト実装 `d758670` と同一の公開 AI イメージを使い、標準 OCI と当時の明示的な高速設定を AB・BA・AB の順で比較しました。各回の開始時には Apple サービスが未登録で、専用のストア、カーネルディレクトリ、HOME、AI キャッシュは空です。Codex 0.172.0 と Claude 2.1.333 は全 6 回で公開 npm の最新版と一致しました。[全 6 回の生データ・プラグインの識別情報](benchmarks/apple-first-command/public-ai-full-baseline.json)
+
+| 当時の公開設定 | 両バイナリまでの中央値 | 全プラグインの確認完了（各回） | 確認完了の中央値 |
+|---|---:|---|---:|
+| 標準 OCI（`apple_rootfs=n`） | 104.06 秒 | 98.82 / 104.66 / 118.69 秒 | 104.66 秒 |
+| 準備済み EXT4（`apple_rootfs=y`） | 58.48 秒 | 56.69 / 59.07 / 60.23 秒 | 59.07 秒 |
+
+この公開版同士の差は 43.6% でした。公開 OCI の arm64 レイヤーは 960,540,888 バイト、準備済みディスクは 984,176,368 バイトです。ゲストの受信量は両 CLI の時点で 453.9〜481.7 MB でした。Mac が Docker Hub、Kata、GHCR から直接受信した通信の総量は未計測です。
+
+各プラグインのバージョン、マニフェストの SHA-256、Claude 側のインストールに記録された Git コミットも照合します。`latest` モードでは両 CLI の出力を公開 npm のバージョンと比較します。Sendbird が利用者に案内する初回の対話設定 `$cc:setup`、認証済みモデルによる応答・レビュー、Claude セッション開始時の追加 SDK 取得は、ここで計時する操作に含めていません。[Sendbird のセットアップ手順](https://github.com/sendbird/cc-plugin-codex#quick-start)
+
+```sh
+index=sha256:ccc7dc9ef0830f9f7f44ff6ba6c35329ff98cf7e48d3cdc021edf6951bfc30ba
+image="hinoshiba/claude-codex:202648@$index"
+python3 tests/benchmark-cold-first-command.py --direct-product \
+  --case stock codex "$image" --public stock \
+  --case prepared codex "$image" --public prepared --prepared prepared \
+  --mode latest --skills full --verify-both --exercise-plugins --samples 3 \
+  --output ai-plugins.json
+```
+
+別々のホスト実装を交互に比較する場合は、同じコマンドに `--case-checkout stock /path/to/old` と `--case-checkout prepared /path/to/new` を追加します。各試行の前後にホスト側コードのハッシュを照合します。準備済みディスクが既定の実装を検証する場合は `--prepared prepared --default-delivery prepared` を指定します。Make には `apple_rootfs` を渡さず、準備済みディスクの digest を確認できた場合だけ成功します。古いホスト実装 `d758670` で再現するには、上記の `image` を `hinoshiba/claude-codex:202648` とし、`--public-index "$image" "$index"` と `--checkout /path/to/d758670` を指定してください。この方法ではタグが別のイメージへ移動すると計測を中断します。
+
 ## プラグインの先読みを評価した予備比較
 
 Apple M1 Pro で、通常の OCI レイヤーを毎回新しいストアへ取得し、Codex を先に使ってから同じ VM で Claude も検証しました。各条件 3 回の中央値です。全 9 回で Codex 0.172.0、Claude 2.1.332 とフル設定のプラグインを確認しました。MB は 100 万バイトです。[各試行の時刻・digest・HTTP 応答](benchmarks/apple-first-command/codex-latest.json)
