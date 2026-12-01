@@ -115,15 +115,15 @@ function! ExerciseTitles()
     call WaitTitle(buffer, '[note^I.txt]', '/title-redrawn')
     call term_sendkeys(buffer, ":enew!\<CR>")
     call WaitTitle(buffer, 'vim', '/title-ready')
-    call term_sendkeys(buffer, ":execute 'file ' . fnameescape(\"資料\\t.txt\")\<CR>")
+    call term_sendkeys(buffer, ":execute 'file ' . fnameescape(\"資料\\t\\e.txt\")\<CR>")
     " Screen's UTF-8 caption support varies; verify the actual protected title bytes Vim emitted.
-    let title = "\<Esc>k[資料^I.txt]\<Esc>\\"
+    let title = "\<Esc>k[資料^I^[.txt]\<Esc>\\"
     for unused in range(100)
       call term_wait(buffer, 30)
       let output = join(readfile($HOME . '/title-output', 'b'), "\n")
       if stridx(output, title) >= 0 | break | endif
     endfor
-    call assert_true(stridx(output, title) >= 0, 'UTF-8 Screen title with a printable tab')
+    call assert_true(stridx(output, title) >= 0, 'UTF-8 Screen title with printable tab and escape')
     call writefile(['Screen window titles checked after VimEnter and redraw'], s:report, 'a')
   finally
     call system('screen -S vim-title -X quit')

@@ -105,23 +105,29 @@ def exercise(home, args, custom):
             return []
         return re.findall(r"(?:^|  +)\d+\S*\s+(\S+)", windows.stdout)
 
-    def vim_has_started():
-        if window_titles()[:1] == ["[ready]"]:
-            return True
-        # Vim may discard terminal input while starting. A title it set proves it is ready.
-        screen("-S", "profile-check", "-p", "0", "-X", "stuff", ":file ready\r").check_returncode()
-        return False
+    screen_logs = home / ".shared_cache" / "screen-log"
 
     try:
         for boot in range(2):
             if boot:
                 subprocess.run([runtime, "stop", name], env=env, check=True, capture_output=True, timeout=45)
+            previous_sizes = {path: path.stat().st_size for path in screen_logs.glob("*.log")}
+
+            def ready():
+                if not marker.exists() or not attached() or window_titles() != names:
+                    return False
+                if custom:
+                    return True
+                # The initial layout also says vim. Require Vim's own title from this boot.
+                for path in screen_logs.glob("*.log"):
+                    with path.open("rb") as log:
+                        log.seek(previous_sizes.get(path, 0))
+                        if b"\x1bkvim\x1b\\" in log.read():
+                            return True
+                return False
+
             with terminal(make + ['cmd=cd /tmp && echo run >> "$HOME/work/invocations" && exec screen -S profile-check'], env) as (process, master):
-                wait_for(lambda: marker.exists() and attached() and len(window_titles()) == len(names), process)
-                if not custom:
-                    wait_for(vim_has_started, process)
-                    screen("-S", "profile-check", "-p", "0", "-X", "stuff", ":enew!\r").check_returncode()
-                wait_for(lambda: window_titles() == names, process)
+                wait_for(ready, process)
                 if marker.read_text().splitlines() != ["run"] * (boot + 1):
                     raise AssertionError("The interactive command ran more than once per launch")
                 os.write(master, b"\x14d")  # Shipped Screen escape key is Ctrl-T.
