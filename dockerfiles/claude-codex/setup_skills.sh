@@ -73,8 +73,14 @@ setup_claude() {
 	fi
 
 	log "Registering Claude Code plugin marketplaces..."
-	run claude plugin marketplace add openai/codex-plugin-cc || true
-	run claude plugin marketplace add anthropics/claude-plugins-official || true
+	local openai=(claude) official=(claude)
+	if [[ ${DOCKERFILES_AI_PLUGIN_SEEDS:-} == 1 && -z $FORCE && -d /run/dockerfiles-ai-plugins ]]; then
+		local with_source="$(dirname "${BASH_SOURCE[0]}")/with-plugin-source.sh"
+		openai=(bash "$with_source" openai)
+		official=(bash "$with_source" official)
+	fi
+	run "${openai[@]}" plugin marketplace add openai/codex-plugin-cc || true
+	run "${official[@]}" plugin marketplace add anthropics/claude-plugins-official || true
 
 	log "Installing standard Claude Code plugins..."
 	local failed=0

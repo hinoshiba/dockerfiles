@@ -53,8 +53,12 @@ def atomic_write(path, content):
 def claude(*args, capture=False, values=None):
     # Management commands must not prompt or run ECC lifecycle automation.
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0", ECC_HOOKS_ENABLED="false")
+    command = ["claude"]
+    if (args[0] == "install" and not REFRESH and os.environ.get("DOCKERFILES_AI_PLUGIN_SEEDS") == "1"
+            and Path("/run/dockerfiles-ai-plugins/ecc.git").is_dir()):
+        command = ["bash", "/usr/local/bin/with-plugin-source.sh", "ecc"]
     result = subprocess.run(
-        ["claude", "plugin", *args],
+        [*command, "plugin", *args],
         input=json.dumps(values) if values is not None else None,
         stdin=subprocess.DEVNULL if values is None else None,
         stdout=subprocess.PIPE if capture else None,
