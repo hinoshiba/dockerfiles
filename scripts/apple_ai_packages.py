@@ -1,6 +1,7 @@
 """Stage public AI package and plugin downloads while a prepared guest is delivered."""
 import base64
 import contextlib
+from dataclasses import dataclass
 import hashlib
 from http.client import HTTPException
 import json
@@ -9,6 +10,7 @@ from pathlib import Path
 import re
 import select
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -21,6 +23,13 @@ REGISTRY = 'https://registry.npmjs.org'
 TOOLS = {'claude': '@anthropic-ai/claude-code', 'codex': '@openai/codex'}
 MAX_TARBALL = 384 * 1024**2
 METADATA_LIMIT = 1024**2
+# The public guest reached its installer 0.86–0.96s after native run. Let
+# atomically completed files arrive during VM boot, while bounding launch delay.
+READY_GRACE = 3.0
+VM_HEAD_START = 0.6
+PROGRESS_INTERVAL = 0.5
+STATES = {'metadata', 'transfer', 'verified', 'timeout', 'cancelled', 'network-or-io',
+          'invalid-metadata', 'invalid-transfer', 'invalid-integrity'}
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -28,15 +37,22 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def chunks(source, limit, deadline):
+def content_length(source, limit):
     length = source.headers.get('Content-Length')
     expected = None
     if length is not None:
         if not length.isascii() or not length.isdecimal() or len(length) > 12 or int(length) > limit:
             raise ValueError('Unexpected npm content length')
         expected = int(length)
+    return expected
+
+
+def chunks(source, limit, deadline, cancelled=None):
+    expected = content_length(source, limit)
     size = 0
     while True:
+        if cancelled is not None and cancelled.is_set():
+            raise InterruptedError('Package handoff completed')
         if time.monotonic() >= deadline:
             raise TimeoutError('npm staging exceeded its time budget')
         chunk = source.read1(min(1024**2, limit - size + 1))
@@ -50,19 +66,20 @@ def chunks(source, limit, deadline):
         raise ValueError('Incomplete npm response')
 
 
-def metadata(open_url, package, version, deadline):
+def metadata(open_url, package, version, deadline, cancelled):
+    if cancelled is not None and cancelled.is_set():
+        raise InterruptedError('Package handoff completed')
     with open_url(f'{REGISTRY}/{package}/{version}', timeout=10) as source:
-        raw = b''.join(chunks(source, METADATA_LIMIT, deadline))
+        raw = b''.join(chunks(source, METADATA_LIMIT, deadline, cancelled))
     record = json.loads(raw)
     if record['name'] != package or (version != 'latest' and record['version'] != version):
         raise ValueError('Unexpected npm package or version')
     return record
 
 
-def download(tool, directory, open_url):
+def distribution(tool, open_url, deadline, cancelled):
     package = TOOLS[tool]
-    deadline = time.monotonic() + 30
-    main = metadata(open_url, package, 'latest', deadline)
+    main = metadata(open_url, package, 'latest', deadline, cancelled)
     version = main['version']
     if (not isinstance(version, str) or len(version) > 100
             or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?', version)):
@@ -77,7 +94,7 @@ def download(tool, directory, open_url):
         expected = version
     if pin != expected:
         raise ValueError('Unexpected npm platform dependency')
-    record = metadata(open_url, native, version, deadline)
+    record = metadata(open_url, native, version, deadline, cancelled)
     url = f"{REGISTRY}/{native}/-/{native.split('/')[-1]}-{version}.tgz"
     integrity = record['dist']['integrity']
     if (record['os'] != ['linux'] or record['cpu'] != ['arm64'] or record.get('libc', ['glibc']) != ['glibc']
@@ -87,28 +104,72 @@ def download(tool, directory, open_url):
     if len(digest) != 64:
         raise ValueError('Unexpected npm integrity length')
 
+    return url, digest
+
+
+def write_state(directory, tool, state, started, length=0, received=0, rate=0):
+    # Both the worker receipt and the partial payload stay outside the mount.
+    path = directory.parent / (tool + '.json')
+    with contextlib.suppress(OSError):
+        temporary = path.with_suffix('.new')
+        temporary.write_text(json.dumps([state, started, time.monotonic(), length, received, rate]))
+        temporary.replace(path)
+
+
+def download(tool, directory, open_url, cancelled=None):
+    started = time.monotonic()
+    deadline = started + 30
+    state = 'metadata'
+    length = 0
+    write_state(directory, tool, state, started)
     # Only a completed, verified file becomes visible under the guest's fixed name.
     partial = directory.parent / (tool + '.partial')
     size = 0
     checksum = hashlib.sha512()
     try:
+        url, digest = distribution(tool, open_url, deadline, cancelled)
+        if cancelled is not None and cancelled.is_set():
+            raise InterruptedError('Package handoff completed')
+        state = 'transfer'
+        write_state(directory, tool, state, started)
         with open_url(url, timeout=10) as source, partial.open('xb') as target:
-            for chunk in chunks(source, MAX_TARBALL, deadline):
+            length = content_length(source, MAX_TARBALL) or 0
+            write_state(directory, tool, state, started, length)
+            sampled_at, sampled_bytes = time.monotonic(), 0
+            for chunk in chunks(source, MAX_TARBALL, deadline, cancelled):
                 size += len(chunk)
                 checksum.update(chunk)
                 target.write(chunk)
+                now = time.monotonic()
+                if now - sampled_at >= PROGRESS_INTERVAL:
+                    rate = (size - sampled_bytes) / (now - sampled_at)
+                    write_state(directory, tool, state, started, length, size, rate)
+                    sampled_at, sampled_bytes = now, size
+        state = 'integrity'
         if size == 0 or checksum.digest() != digest:
             raise ValueError('npm tarball integrity mismatch')
         partial.chmod(0o444)
         partial.rename(directory / (tool + '.tgz'))
+        write_state(directory, tool, 'verified', started, length, size)
+    except (OSError, HTTPException, ValueError, KeyError, TypeError) as exc:
+        if isinstance(exc, InterruptedError):
+            state = 'cancelled'
+        elif isinstance(exc, TimeoutError):
+            state = 'timeout'
+        elif isinstance(exc, (OSError, HTTPException)):
+            state = 'network-or-io'
+        else:
+            state = 'invalid-' + state
+        write_state(directory, tool, state, started, length, size)
+        raise
     finally:
         partial.unlink(missing_ok=True)
 
 
-def fetch_one(tool, directory):
+def fetch_one(tool, directory, cancelled):
     try:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
-        download(tool, directory, opener.open)
+        download(tool, directory, opener.open, cancelled)
     except (OSError, HTTPException, ValueError, KeyError, TypeError):
         # The guest still resolves @latest and installs normally on a miss.
         pass
@@ -127,17 +188,25 @@ def serve(packages, plugins):
                 directory.chmod(0o755)
         print(json.dumps(str(staging)), flush=True)
         cancelled = threading.Event()
+        stop_packages = threading.Event()
         plugin_thread = None
         try:
             if packages:
                 for tool in TOOLS:
-                    threading.Thread(target=fetch_one, args=(tool, staging / 'packages'), daemon=True).start()
+                    threading.Thread(target=fetch_one, args=(tool, staging / 'packages', stop_packages), daemon=True).start()
             if plugins:
                 from apple_ai_plugins import prepare
                 plugin_thread = threading.Thread(target=prepare, args=(staging / 'plugins', cancelled), daemon=True)
                 plugin_thread.start()
-            sys.stdin.buffer.read(1)
+            if sys.stdin.buffer.read(1) == b'H':
+                # The guest tests each fixed name once during startup. Avoid a
+                # second long-running host transfer alongside its npm fallback.
+                timer = threading.Timer(1.0, stop_packages.set)
+                timer.daemon = True
+                timer.start()
+                sys.stdin.buffer.read(1)
         finally:
+            stop_packages.set()
             cancelled.set()
             if plugin_thread:
                 plugin_thread.join(1.5)
@@ -165,6 +234,74 @@ def system_proxy():
         return True
     return re.search(r'^\s*(HTTP|HTTPS|SOCKS|ProxyAutoConfig|ProxyAutoDiscovery)Enable\s*:\s*1\s*$',
                      result.stdout, re.MULTILINE) is not None
+
+
+@dataclass
+class Progress:
+    state: str
+    received: int = 0
+    total: int = 0
+    seconds: float = 0.0
+    eta: float = float('inf')
+
+
+def progress(directory, tool, now):
+    record = directory.parent / (tool + '.json')
+    try:
+        with record.open('rb') as source:
+            state, started, changed, total, received, rate = json.loads(source.read(512))
+        if state not in STATES or not all(isinstance(value, (int, float))
+                                          for value in (started, changed, total, received, rate)):
+            raise ValueError('Invalid seed progress')
+    except (OSError, ValueError, TypeError):
+        state, started, changed, total, received, rate = 'pending', now, now, 0, 0, 0
+    final = directory / (tool + '.tgz')
+    try:
+        published = final.lstat()
+        if stat.S_ISREG(published.st_mode):
+            return Progress('verified', published.st_size, total, max(0, changed - started))
+    except OSError:
+        pass
+    seconds = max(0, now - started)
+    if state == 'verified':
+        return Progress('pending', seconds=seconds)
+    if state != 'transfer':
+        if state not in ('metadata', 'pending'):
+            seconds = max(0, changed - started)
+        return Progress(state, received, total, seconds)
+    try:
+        partial = (directory.parent / (tool + '.partial')).stat()
+    except OSError:
+        return Progress(state, received, total, seconds)
+    received = partial.st_size
+    eta = float('inf')
+    if 0 < received <= total and now - changed <= 2 * PROGRESS_INTERVAL:
+        if rate <= 0 and now > changed:
+            rate = received / (now - changed)
+        if rate > 0:
+            eta = (total - received) / rate
+    return Progress(state, received, total, seconds, eta)
+
+
+def ready_packages(directory):
+    started = time.monotonic()
+    while True:
+        now = time.monotonic()
+        tools = {tool: progress(directory, tool, now) for tool in TOOLS}
+        remaining = max(0, started + READY_GRACE - now)
+        # Only spend startup time on known-length, moving, near-complete
+        # transfers. Both packages share one deadline.
+        near_completion = any(VM_HEAD_START < item.eta <= remaining + VM_HEAD_START for item in tools.values())
+        if not near_completion or not remaining:
+            break
+        time.sleep(min(0.1, remaining))
+    summary = ', '.join(f'{name}={item.state}({item.received}/{item.total}B,{item.seconds:.1f}s)'
+                        for name, item in tools.items())
+    print(f'[runtime] npm seed handoff ({now - started:.1f}s): {summary}', file=sys.stderr)
+    verified = [name for name, item in tools.items() if item.state == 'verified']
+    if verified:
+        print('[runtime] Verified npm package seeds: ' + ', '.join(verified), file=sys.stderr)
+    return bool(verified or any(item.state == 'transfer' and item.received for item in tools.values()))
 
 
 class Pending:
@@ -203,10 +340,12 @@ class Pending:
         staging = self.staging_directory()
         if staging is not None:
             directory = staging / 'packages'
-            tools = [tool for tool in TOOLS if (directory / (tool + '.tgz')).is_file()]
-            if tools:
-                print('[runtime] Verified npm package seeds: ' + ', '.join(tools), file=sys.stderr)
-                packages = directory
+            if directory.is_dir():
+                if ready_packages(directory):
+                    packages = directory
+                with contextlib.suppress(BrokenPipeError):
+                    self.process.stdin.write('H')
+                    self.process.stdin.flush()
             directory = staging / 'plugins'
             names = [name for name in ('openai', 'official', 'ecc') if (directory / (name + '.git')).is_dir()]
             if names:
