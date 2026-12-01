@@ -67,7 +67,7 @@ if !empty($STY) && &term =~# '^screen\%($\|[-.]\)'
 	" Screen accepts window titles between ESC k and ESC backslash.
 	let &t_ts = "\<Esc>k"
 	let &t_fs = "\<Esc>\\"
-	let &titlestring = '[%{strtrans(expand("%:t"))}]'
+	let &titlestring = '%{empty(bufname()) ? "vim" : printf("[%s]", strtrans(expand("%:t")))}'
 	set title
 endif
 :let g:vimwiki_list = [{'path':'~/git/', 'index':'links.wiki'}]
