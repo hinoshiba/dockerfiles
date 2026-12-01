@@ -180,6 +180,9 @@ class CompactReleaseTests(unittest.TestCase):
         entry = self.entry(self.manifest)
         self.assertEqual(self.select([entry], entry['digest']), self.layer)
         self.assertIsNone(self.select([], None))
+        sibling = dict(entry, annotations={rootfs.SUBJECT: self.legacy['digest']})
+        self.assertIsNone(self.select([sibling], None))
+        self.assertEqual(self.select([entry, sibling], entry['digest']), self.layer)
         for entries, expected in (([], entry['digest']), ([entry], None), ([entry, entry], entry['digest']),
                                   ([dict(entry, data=entry['data'].swapcase())], entry['digest'])):
             with self.assertRaises(ValueError):

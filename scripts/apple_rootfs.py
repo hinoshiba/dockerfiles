@@ -67,13 +67,14 @@ def xz_raw_limit(allocated):
 
 
 def compact_layer(index, canonical, bgzf, expected, logical, allocated):
-    entries = [entry for entry in index['manifests'] if entry.get('artifactType') == XZ_TYPE]
+    entries = [entry for entry in index['manifests'] if entry.get('artifactType') == XZ_TYPE
+               and entry.get('annotations', {}).get(SUBJECT) == canonical['digest']]
     if not entries and expected is None:
         return None
     if len(entries) != 1:
         raise ValueError('Expected one compact Apple root filesystem')
     entry = entries[0]
-    if (entry.get('annotations', {}).get(SUBJECT) != canonical['digest'] or entry.get('digest') != expected
+    if (entry.get('digest') != expected
             or entry.get('mediaType') != MANIFEST or type(entry.get('size')) is not int or not 0 < entry['size'] <= 64 * 1024
             or not isinstance(entry.get('data'), str) or len(entry['data']) != 4 * ((entry['size'] + 2) // 3)):
         raise ValueError('Unbound or oversized compact Apple manifest')

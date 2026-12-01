@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Attach an optional Apple root volume to the exact OCI index produced by Bake."""
 import argparse
+import base64
+from dataclasses import dataclass
+import gzip
 import hashlib
 import json
 import os
 import re
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
@@ -14,10 +18,22 @@ INDEX = 'application/vnd.oci.image.index.v1+json'
 MANIFEST = 'application/vnd.oci.image.manifest.v1+json'
 ARTIFACT = 'application/vnd.hinoshiba.apple-rootfs.v1'
 DISK = ARTIFACT + '.ext4.tar+gzip'
+XZ_ARTIFACT = 'application/vnd.hinoshiba.apple-rootfs-xz.v1'
+XZ_DISK = XZ_ARTIFACT + '.ext4.tar+xz'
 SUBJECT = 'io.hinoshiba.apple-rootfs.subject'
 GEOMETRY = 'io.hinoshiba.apple-rootfs.'
 RECIPE = GEOMETRY + 'recipe'
 CANONICAL = GEOMETRY + 'source-index'
+XZ_MANIFEST = GEOMETRY + 'xz-manifest'
+XZ_RECIPE = GEOMETRY + 'xz-recipe'
+BGZF_DIGEST = GEOMETRY + 'bgzf-digest'
+FRAME_SIZES = GEOMETRY + 'xz-frame-sizes'
+
+
+@dataclass
+class Volumes:
+    bgzf: dict
+    compact: dict = None
 
 
 def encode(value):
@@ -38,28 +54,49 @@ def arm64(index):
     return {field: candidates[0][field] for field in ('digest', 'mediaType', 'size')}
 
 
-def artifact_manifest(subject, layer, geometry, recipe):
+def compact_recipe_digest():
+    # The encoder contains the stream framing, integrity check and LZMA preset.
+    # Fingerprint it separately so codec releases never invalidate the BGZF disk.
+    source = Path(__file__).with_name('apple_rootfs_xz.py')
+    return 'sha256:' + hashlib.sha256(source.read_bytes()).hexdigest()
+
+
+def artifact_manifest(subject, layer, geometry, recipe, *, bgzf_digest=None, frame_sizes=None):
     logical, allocated = geometry['logical'], geometry['allocated']
     if type(logical) is not int or type(allocated) is not int:
         raise ValueError('Expected integer EXT4 geometry')
     if not (1024**2 <= allocated <= 16 * 1024**3 and allocated <= logical <= 1024**4):
         raise ValueError('EXT4 geometry exceeds the supported client bounds')
-    if (layer['mediaType'] != DISK or not re.fullmatch(r'sha256:[0-9a-f]{64}', layer['digest'])
+    compact = bgzf_digest is not None
+    if (layer['mediaType'] != (XZ_DISK if compact else DISK) or not re.fullmatch(r'sha256:[0-9a-f]{64}', layer['digest'])
             or type(layer['size']) is not int or not 0 < layer['size'] <= 4 * 1024**3):
         raise ValueError('Invalid compressed EXT4 layer')
-    layer = dict(layer, annotations={'org.opencontainers.image.title': 'snapshot.tar.gz',
-                                    GEOMETRY + 'logical-bytes': str(logical),
-                                    GEOMETRY + 'allocated-bytes': str(allocated)})
-    return {'schemaVersion': 2, 'mediaType': MANIFEST, 'artifactType': ARTIFACT,
-            'subject': subject, 'annotations': {RECIPE: recipe}, 'config': descriptor(b'{}', 'application/vnd.oci.empty.v1+json'), 'layers': [layer]}
+    annotations = {'org.opencontainers.image.title': 'snapshot.tar.xz' if compact else 'snapshot.tar.gz',
+                   GEOMETRY + 'logical-bytes': str(logical), GEOMETRY + 'allocated-bytes': str(allocated)}
+    manifest_annotations = {RECIPE: recipe}
+    if compact:
+        manifest_annotations[XZ_RECIPE] = compact_recipe_digest()
+        from apple_rootfs_xz import MAX_RAW, validate_sizes
+        # Match the reader's allowance for GNU sparse/PAX tar metadata.
+        max_raw = min(MAX_RAW, allocated + 8 * 1024**2)
+        if (not re.fullmatch(r'sha256:[0-9a-f]{64}', bgzf_digest) or layer['digest'] == bgzf_digest
+                or validate_sizes(frame_sizes, max_raw) != layer['size']):
+            raise ValueError('Invalid compact root volume or frame sizes')
+        annotations.update({BGZF_DIGEST: bgzf_digest, FRAME_SIZES: encode(frame_sizes).decode('ascii')})
+    return {'schemaVersion': 2, 'mediaType': MANIFEST, 'artifactType': XZ_ARTIFACT if compact else ARTIFACT,
+            'subject': subject, 'annotations': manifest_annotations,
+            'config': descriptor(b'{}', 'application/vnd.oci.empty.v1+json'), 'layers': [dict(layer, annotations=annotations)]}
 
 
-def supplemented(index, subject, artifact, canonical):
-    disk = dict(artifact, artifactType=ARTIFACT, platform={'os': 'unknown', 'architecture': 'unknown'},
-                annotations={SUBJECT: subject['digest']})
-    retained = [m for m in index['manifests'] if not (m.get('artifactType') == ARTIFACT and
+def supplemented(index, subject, artifact, canonical, compact=None):
+    platform = {'os': 'unknown', 'architecture': 'unknown'}
+    annotation = {SUBJECT: subject['digest']}
+    retained = [m for m in index['manifests'] if not (m.get('artifactType') in (ARTIFACT, XZ_ARTIFACT) and
                 m.get('annotations', {}).get(SUBJECT) == subject['digest'])]
-    return dict(index, manifests=[*retained, disk], annotations={**index.get('annotations', {}), CANONICAL: canonical})
+    retained.append(dict(artifact, artifactType=ARTIFACT, platform=platform, annotations=annotation))
+    if compact is not None:
+        retained.append(dict(compact, artifactType=XZ_ARTIFACT, platform=platform, annotations=annotation))
+    return dict(index, manifests=retained, annotations={**index.get('annotations', {}), CANONICAL: canonical})
 
 
 def oras(*args):
@@ -126,25 +163,60 @@ def fetch_manifest(repository, digest):
     return data
 
 
-def reusable_volume(repository, digest, subject, recipe):
+def check_blob(repository, layer):
+    available = json.loads(oras('blob', 'fetch', '--descriptor', repository + '@' + layer['digest']))
+    # Registries commonly report blobs as application/octet-stream. The exact
+    # media type belongs to the verified manifest descriptor, not the blob HEAD.
+    if (type(available.get('size')) is not int or any(available.get(k) != layer[k] for k in ('digest', 'size'))
+            or available.get('mediaType') not in (layer['mediaType'], 'application/octet-stream')):
+        raise RuntimeError('The registry does not contain the expected root volume blob')
+
+
+def layer_descriptor(layer):
+    return {k: layer[k] for k in ('mediaType', 'digest', 'size')}
+
+
+def reusable_volume(repository, digest, subject, recipe, allow_compact=False, *, exact_retry=False):
     data = fetch_manifest(repository, digest)
     value = json.loads(data)
     if (value.get('artifactType') != ARTIFACT or value.get('subject') != subject
             or value.get('annotations', {}).get(RECIPE) != recipe):
         return None
+    compact_digest = value['annotations'].get(XZ_MANIFEST)
+    # A new AI release must acquire a dual-format volume. Only an already
+    # published index can authorize completing an original BGZF-only release.
+    if allow_compact and compact_digest is None and not exact_retry:
+        return None
     layer, = value['layers']
     annotations = layer['annotations']
     geometry = {k: int(annotations[GEOMETRY + k + '-bytes']) for k in ('logical', 'allocated')}
-    expected = artifact_manifest(subject, {k: layer[k] for k in ('mediaType', 'digest', 'size')}, geometry, recipe)
+    expected = artifact_manifest(subject, layer_descriptor(layer), geometry, recipe)
+    if compact_digest is not None and allow_compact:
+        expected['annotations'][XZ_MANIFEST] = compact_digest
     if value != expected:
         raise ValueError('A matching root-volume artifact has unexpected metadata')
-    available = json.loads(oras('blob', 'fetch', '--descriptor', repository + '@' + layer['digest']))
-    if any(available.get(k) != layer[k] for k in ('digest', 'size')):
-        raise RuntimeError('The registry does not contain the expected root volume blob')
-    return descriptor(data, MANIFEST)
+    check_blob(repository, expected['config'])
+    volumes = Volumes(descriptor(data, MANIFEST))
+    if compact_digest is not None:
+        raw = fetch_manifest(repository, compact_digest)
+        if len(raw) > 64 * 1024:
+            raise ValueError('Oversized embedded compact manifest')
+        compact = json.loads(raw)
+        if compact.get('annotations', {}).get(XZ_RECIPE) != compact_recipe_digest():
+            return None
+        compressed, = compact['layers']
+        sizes = json.loads(compressed['annotations'][FRAME_SIZES])
+        expected = artifact_manifest(subject, layer_descriptor(compressed), geometry, recipe,
+                                     bgzf_digest=layer['digest'], frame_sizes=sizes)
+        if compact != expected:
+            raise ValueError('The compact artifact does not match its verified BGZF source')
+        check_blob(repository, compressed)
+        volumes.compact = dict(descriptor(raw, MANIFEST), data=base64.b64encode(raw).decode('ascii'))
+    check_blob(repository, layer)
+    return volumes
 
 
-def find_volume(repository, tags, canonical, index, subject, recipe):
+def find_volume(repository, tags, canonical, index, subject, recipe, allow_compact=False):
     # A successful tag from a partial publication identifies the exact artifact
     # to continue with, including when the registry returns multiple referrers.
     changed = {json.loads(oras('manifest', 'fetch', '--descriptor', tag))['digest'] for tag in tags} - {canonical}
@@ -158,8 +230,8 @@ def find_volume(repository, tags, canonical, index, subject, recipe):
         matches = [item for item in value.get('manifests', []) if item.get('artifactType') == ARTIFACT and
                    item.get('annotations', {}).get(SUBJECT) == subject['digest']]
         if len(matches) == 1:
-            volume = reusable_volume(repository, matches[0]['digest'], subject, recipe)
-            if volume and current == encode(supplemented(index, subject, volume, canonical)):
+            volume = reusable_volume(repository, matches[0]['digest'], subject, recipe, allow_compact, exact_retry=True)
+            if volume and current == encode(supplemented(index, subject, volume.bgzf, canonical, volume.compact)):
                 return volume
         raise RuntimeError('Release tag does not match the canonical index, root volume and recipe')
 
@@ -169,13 +241,77 @@ def find_volume(repository, tags, canonical, index, subject, recipe):
         raise RuntimeError('Registry returned referrers for another subject')
     for item in sorted(discovered.get('referrers', []), key=lambda record: record['digest']):
         if item.get('artifactType') == ARTIFACT and item.get('mediaType') == MANIFEST:
-            volume = reusable_volume(repository, item['digest'], subject, recipe)
+            volume = reusable_volume(repository, item['digest'], subject, recipe, allow_compact)
             if volume:
                 return volume
     return None
 
 
-def build_volume(repository, subject, recipe, directory):
+def push_archive(repository, archive, media_type):
+    layer = json.loads(oras('blob', 'push', '--descriptor', '--media-type', media_type, repository, archive))
+    content_hash = hashlib.sha256()
+    with archive.open('rb') as stream:
+        while block := stream.read(1024 * 1024):
+            content_hash.update(block)
+    if layer['size'] != archive.stat().st_size or layer['digest'] != 'sha256:' + content_hash.hexdigest():
+        raise RuntimeError('Registry root volume descriptor differs from the archive')
+    return layer_descriptor(layer)
+
+
+class HashedInput:
+    def __init__(self, stream):
+        self.stream = stream
+        self.size = 0
+        self.checksum = hashlib.sha256()
+
+    def read(self, size):
+        data = self.stream.read(size)
+        self.size += len(data)
+        self.checksum.update(data)
+        return data
+
+
+def encode_verified_xz(source, archive, allocated):
+    from apple_rootfs_xz import MAX_RAW, encode as encode_xz, open_xz
+    # Reuse the exact BGZF disk and sparse extent map without creating an
+    # expanded tar. Refuse to upload until the client decoder reproduces it.
+    with gzip.open(source, 'rb') as sparse_tar, archive.open('xb') as compressed:
+        original = HashedInput(sparse_tar)
+        sizes = encode_xz(original, compressed)
+        if original.read(1):
+            raise ValueError('XZ encoder did not consume the entire BGZF sparse tar')
+    limit = min(MAX_RAW, allocated + 8 * 1024**2)
+    with archive.open('rb') as compressed, open_xz(compressed, sizes, limit) as decoded:
+        checksum = hashlib.sha256()
+        size = 0
+        while block := decoded.read(1024**2):
+            checksum.update(block)
+            size += len(block)
+    if size != original.size or checksum.digest() != original.checksum.digest():
+        raise ValueError('Decoded XZ sparse tar differs from the original BGZF input')
+    print(f'Verified compact sparse tar: {size} bytes, sha256:{checksum.hexdigest()}', flush=True)
+    return sizes
+
+
+def publish_volumes(repository, subject, recipe, directory, output, compact):
+    geometry = json.loads((output / 'geometry.json').read_text())
+    source = output / 'snapshot.tar.gz'
+    layer = push_archive(repository, source, DISK)
+    regular = artifact_manifest(subject, layer, geometry, recipe)
+    compact_entry = None
+    if compact:
+        archive = output / 'snapshot.tar.xz'
+        sizes = encode_verified_xz(source, archive, geometry['allocated'])
+        compact_layer = push_archive(repository, archive, XZ_DISK)
+        manifest = artifact_manifest(subject, compact_layer, geometry, recipe, bgzf_digest=layer['digest'], frame_sizes=sizes)
+        desc, file = push_manifest(repository, manifest, directory)
+        compact_entry = dict(desc, data=base64.b64encode(file.read_bytes()).decode('ascii'))
+        regular['annotations'][XZ_MANIFEST] = desc['digest']
+    bgzf, _ = push_manifest(repository, regular, directory)
+    return Volumes(bgzf, compact_entry)
+
+
+def build_volume(repository, subject, recipe, directory, compact=False):
     layout = directory / 'oci'
     local = ['--src-tls-verify=false'] if repository.startswith('127.0.0.1:') else []
     subprocess.run(['skopeo', 'copy', '--preserve-digests', '--retry-times', '3', *local,
@@ -190,20 +326,11 @@ def build_volume(repository, subject, recipe, directory):
     empty = directory / 'empty.json'
     empty.write_bytes(b'{}')
     oras('blob', 'push', '--media-type', 'application/vnd.oci.empty.v1+json', repository, empty)
-    layer = json.loads(oras('blob', 'push', '--descriptor', '--media-type', DISK, repository, output / 'snapshot.tar.gz'))
-    archive = output / 'snapshot.tar.gz'
-    content_hash = hashlib.sha256()
-    with archive.open('rb') as stream:
-        while block := stream.read(1024 * 1024):
-            content_hash.update(block)
-    if layer['size'] != archive.stat().st_size or layer['digest'] != 'sha256:' + content_hash.hexdigest():
-        raise RuntimeError('Registry root volume descriptor differs from the archive')
-    manifest = artifact_manifest(subject, layer, json.loads((output / 'geometry.json').read_text()), recipe)
-    artifact, _ = push_manifest(repository, manifest, directory)
-    return artifact
+    shutil.rmtree(layout)
+    return publish_volumes(repository, subject, recipe, directory, output, compact)
 
 
-def publish(tags, digest, directory):
+def publish(tags, digest, directory, compact=False):
     tags = [qualified_tag(tag) for tag in tags]
     repository = tags[0].rsplit(':', 1)[0]
     if any(tag.rsplit(':', 1)[0] != repository for tag in tags):
@@ -211,12 +338,12 @@ def publish(tags, digest, directory):
     index = json.loads(fetch_manifest(repository, digest))
     subject = arm64(index)
     recipe = recipe_digest()
-    artifact = find_volume(repository, tags, digest, index, subject, recipe)
+    artifact = find_volume(repository, tags, digest, index, subject, recipe, compact)
     if artifact is None:
-        artifact = build_volume(repository, subject, recipe, directory)
+        artifact = build_volume(repository, subject, recipe, directory, compact)
     else:
-        print(f'{repository}: reusing verified root volume {artifact["digest"]}', flush=True)
-    final, data = push_manifest(repository, supplemented(index, subject, artifact, digest), directory)
+        print(f'{repository}: reusing verified root volume {artifact.bgzf["digest"]}', flush=True)
+    final, data = push_manifest(repository, supplemented(index, subject, artifact.bgzf, digest, artifact.compact), directory)
     for tag in tags:
         current = json.loads(oras('manifest', 'fetch', '--descriptor', tag))['digest']
         if current == final['digest']:
@@ -227,7 +354,7 @@ def publish(tags, digest, directory):
         actual = json.loads(oras('manifest', 'fetch', '--descriptor', tag))['digest']
         if actual != final['digest']:
             raise RuntimeError(f'{tag} did not resolve to the prepared index')
-    print(f'{repository}: {subject["digest"]} + {artifact["digest"]} -> {final["digest"]}', flush=True)
+    print(f'{repository}: {subject["digest"]} + {artifact.bgzf["digest"]} -> {final["digest"]}', flush=True)
 
 
 if __name__ == '__main__':
@@ -240,4 +367,4 @@ if __name__ == '__main__':
     for name in ('workbench', 'claude-codex'):
         if name in targets:
             with tempfile.TemporaryDirectory(prefix='apple-release-') as scratch:
-                publish(targets[name]['tags'], builds[name]['containerimage.digest'], Path(scratch))
+                publish(targets[name]['tags'], builds[name]['containerimage.digest'], Path(scratch), compact=name == 'claude-codex')
