@@ -99,14 +99,17 @@ COPY --link --from=node_builder /layer/ /
 RUN python3 -c "import bz2, ctypes, curses, dbm.gnu, lzma, readline, sqlite3, ssl, zlib"
 
 FROM common AS claude-codex
+LABEL io.hinoshiba.apple-ai-package-prefetch="1" io.hinoshiba.apple-ai-plugin-prefetch="1"
 RUN npm install -g @openai/codex --before="$(date -u -d "${COOLDOWN_DAYS} days ago" +%F)" && \
     rm -rf /root/.npm
 COPY shared/guest-init.sh /usr/local/lib/dockerfiles/guest-init.sh
+COPY claude-codex/seed-npm-package.cjs /usr/local/libexec/seed-npm-package.cjs
 COPY --chmod=755 claude-codex/install-latest-ai.sh /usr/local/libexec/install-latest-ai
 COPY --chmod=755 claude-codex/ai-on-demand.sh /usr/local/libexec/ai-on-demand
 COPY claude-codex/exec_user.sh /usr/local/bin/exec_user.sh
 COPY claude-codex/setup_cached_claude.py /usr/local/bin/setup_cached_claude.py
 COPY claude-codex/setup_skills.sh /usr/local/bin/setup_skills.sh
+COPY claude-codex/with-plugin-source.sh /usr/local/bin/with-plugin-source.sh
 COPY claude-codex/setup_ecc.sh /usr/local/bin/setup_ecc.sh
 RUN chmod +x /usr/local/bin/exec_user.sh /usr/local/bin/setup_skills.sh /usr/local/bin/setup_ecc.sh
 

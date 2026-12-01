@@ -17,7 +17,7 @@ import tarfile
 import tempfile
 import uuid
 import zlib
-from typing import NamedTuple
+from typing import NamedTuple, Optional
 from urllib.error import HTTPError, URLError
 
 from apple_rootfs_gzip import open_rootfs_gzip
@@ -100,11 +100,11 @@ class Delivery:
         return cls(registry, layer, logical, allocated, config)
 
     @classmethod
-    def for_image(cls, image, cache):
+    def for_image(cls, image, cache, *, initial_lookup=None):
         # Match normal pull's offline behavior for a previously verified tag.
         saved = reference_path(cache, image)
         try:
-            delivery = cls.resolve(image)
+            delivery = initial_lookup.result() if initial_lookup is not None else cls.resolve(image)
         except (TypeError, KeyError, AttributeError, IndexError) as error:
             raise ValueError('Malformed OCI root filesystem release') from error
         except (URLError, TimeoutError, HTTPException) as error:
@@ -269,6 +269,8 @@ class PreparedGuest(NamedTuple):
     volume: str
     delivery: Delivery
     domain: str
+    ai_packages: Optional[Path] = None
+    ai_plugins: Optional[Path] = None
 
 
 def tar_header(stream):
@@ -459,17 +461,17 @@ def clone_disk(source, destination):
 
 
 @contextlib.contextmanager
-def guest_volume(runtime, cache, delivery):
+def guest_volume(runtime, cache, delivery, *, on_download=None):
     candidate = getattr(runtime, 'new_apple_init', None)
-    if candidate:
-        from apple_kernel import prefetch_init
-        # Release the verified template's lock before waiting for the native client.
-        with contextlib.ExitStack() as tasks:
-            def start_init():
+    # Release the template lock before joining the native image pull.
+    with contextlib.ExitStack() as tasks:
+        def start_downloads():
+            if on_download:
+                on_download()
+            if candidate:
+                from apple_kernel import prefetch_init
                 tasks.enter_context(prefetch_init(runtime, *candidate))
-            template = delivery.template(cache, on_download=start_init)
-    else:
-        template = delivery.template(cache)
+        template = delivery.template(cache, on_download=start_downloads)
     leases = lease_directory(runtime, cache)
     leases.mkdir(mode=0o700, parents=True, exist_ok=True)
     reap(runtime, cache)

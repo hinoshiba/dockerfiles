@@ -28,6 +28,9 @@ class FakeRuntime:
     def container_state(self, name):
         return None
 
+    def image_exists(self, image):
+        return True
+
     def pull(self, image, *, for_run=False):
         self.pulls.append((image, for_run))
 
@@ -105,6 +108,39 @@ elif argv[:1] == ["run"]:
         # Agent discovery must never read the real user's SSH configuration.
         (self.bin / "ssh").write_text("#!" + sys.executable + "\nimport os\nprint('identityagent ' + os.environ.get('DF_TEST_IDENTITY_AGENT', 'none'))\n")
         (self.bin / "ssh").chmod(0o755)
+
+    def test_official_latest_ai_defaults_to_auto_with_an_explicit_oci_opt_out(self):
+        for target, creator, mode, explicit, expected in (
+                ('claude', 'hinoshiba', '', '', 'auto'), ('codex', 'docker.io/hinoshiba', 'latest', '', 'auto'),
+                ('claude', 'hinoshiba', 'latest', 'n', 'n'), ('codex', 'other/hinoshiba', '', '', 'n'),
+                ('workbench', 'hinoshiba', '', '', 'n'), ('claude', 'hinoshiba', 'cached', '', 'n')):
+            with self.subTest(target=target, creator=creator, mode=mode, explicit=explicit), mock.patch.dict(
+                    os.environ, dict(self.env, DF_TARGET=target, DF_CREATER=creator, AI_TOOLS=mode,
+                                     DF_APPLE_ROOTFS=explicit), clear=True):
+                self.assertEqual(Options().apple_rootfs, expected)
+
+    def test_package_and_plugin_prefetch_respect_image_capabilities_and_user_state(self):
+        env = dict(self.env, DF_TARGET='codex', DF_WORK_DIR=str(self.work), AI_TOOLS='latest')
+        with mock.patch.dict(os.environ, env, clear=True):
+            launcher = Launcher(Options(), FakeRuntime())
+            image = mock.Mock(config={'config': {}})
+            self.assertEqual(launcher.ai_prefetch_options(image), (False, False))
+            image.config['config']['Labels'] = {'io.hinoshiba.apple-ai-package-prefetch': '1',
+                                                'io.hinoshiba.apple-ai-plugin-prefetch': '1'}
+            self.assertEqual(launcher.ai_prefetch_options(image), (True, True))
+            launcher.o.mount = '/run/dockerfiles-ai-packages'
+            self.assertEqual(launcher.ai_prefetch_options(image), (False, True))
+            launcher.o.mount = '/run'
+            self.assertEqual(launcher.ai_prefetch_options(image), (False, False))
+            launcher.o.mount = ''
+            with mock.patch.dict(os.environ, ECC_BOOTSTRAP='0'):
+                self.assertEqual(launcher.ai_prefetch_options(image), (True, False))
+            with mock.patch.dict(os.environ, AI_TOOLS='on-demand-latest'):
+                self.assertEqual(launcher.ai_prefetch_options(image), (False, False))
+            user_config = self.home / '.shared_ai_cache' / '.claude'
+            user_config.mkdir(parents=True)
+            (user_config / 'settings.json').write_text('{}')
+            self.assertEqual(launcher.ai_prefetch_options(image), (True, False))
 
     def invoke(self, action="start", target="workbench", ok=True, **options):
         args = [
