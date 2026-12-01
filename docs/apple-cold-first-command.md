@@ -136,7 +136,29 @@ python3 tests/benchmark-cold-first-command.py --direct-product \
   --output ai-plugins.json
 ```
 
-別々のホスト実装を交互に比較する場合は、同じコマンドに `--case-checkout stock /path/to/old` と `--case-checkout prepared /path/to/new` を追加します。各試行の前後にホスト側コードのハッシュを照合します。準備済みディスクが既定の実装を検証する場合は `--prepared prepared --default-delivery prepared` を指定します。Make には `apple_rootfs` を渡さず、準備済みディスクの digest を確認できた場合だけ成功します。古いホスト実装 `d758670` で再現するには、上記の `image` を `hinoshiba/claude-codex:202648` とし、`--public-index "$image" "$index"` と `--checkout /path/to/d758670` を指定してください。この方法ではタグが別のイメージへ移動すると計測を中断します。
+別々のホスト実装を交互に比較する場合は、同じコマンドに `--case-checkout stock /path/to/old` と `--case-checkout prepared /path/to/new` を追加します。各試行の前後にホスト側コードのハッシュを照合します。配布方式の既定動作を比較するには、`--default-delivery stock --default-delivery prepared --prepared prepared` を追加します。両方とも Make に `apple_rootfs` を渡さず、stock は通常の OCI、prepared は指定した準備済みディスクの digest を確認します。AI の `--foreground LABEL` は `test` ターゲットも省略し、通常の `make` で同じゲストコマンドを実行します。古いホスト実装 `d758670` で再現するには、上記の `image` を `hinoshiba/claude-codex:202648` とし、`--public-index "$image" "$index"` と `--checkout /path/to/d758670` を指定してください。この方法ではタグが別のイメージへ移動すると計測を中断します。通常 OCI の固定 digest は旧ホスト `d758670` の Apple 実機でも確認しました。Docker Hub で HTTP 404 を返すタグに既存の index digest を付けて起動し、Apple ストアに `docker.io/hinoshiba/claude-codex@sha256:…` として同じ index が保存されたことと、両 CLI の動作を確認しました。
+
+## 同一の AI ディスクを BGZF と XZ で取得した実機比較
+
+2026 年 12 月 1 日、公開中の AI イメージの準備済みディスクを使い、同じ sparse tar を BGZF と複数ストリームの XZ で配布した場合を Apple M1 Pro で各 1 回測定しました。実機の Apple サービス、ストアと HOME は毎回空にし、400 Mbps 上限の同じローカル HTTP 配布元から実際の製品コード `0e440b3` で取得・復元しました。通常の Kata カーネル・GHCR の vminit、npm とプラグインは各回それぞれの公開配布元から取得しました。ローカルイメージ名では公式イメージ向け npm・Git 先読みを使いません。[HTTP 応答、ディスク digest、各段階の実時間、CLI・プラグインの結果](benchmarks/apple-first-command/ai-disk-codecs-400mbps.json)
+
+| 一般ユーザーの AI ゲストを起動するまでの観測値 | BGZF | XZ |
+|---|---:|---:|
+| ディスク本体の応答サイズ | 984,176,368 B | 588,406,640 B |
+| ディスク本体の実転送速度 | 389.72 Mbps | 399.97 Mbps |
+| 本体の要求から検証済み EXT4 テンプレートの公開まで | 20.30 秒 | 12.79 秒 |
+| 最初のアプリ要求から両 CLI と全プラグインの確認完了まで | 55.48 秒 | 44.35 秒 |
+| 空のサービスから同じ確認完了まで | 78.84 秒 | 75.41 秒 |
+
+アプリの全応答では 984,191,179 → 588,425,771 バイトでした。XZ では本体の転送量が 40.2% 減り、要求から検証済みテンプレートまでが 37.0% 短縮しました。全体の差は 3.42 秒でした。公開基盤の初期化には 22.99 / 30.61 秒、ネイティブの `run` 呼び出しからゲストが CLI のインストールを始めるまでには 8.56 / 5.27 秒を要しました。残りの処理では npm による両 CLI の導入が 7.62 / 7.70 秒、標準 Claude プラグイン完了から ECC の依存関係がそろうまでが 10.21 / 10.25 秒でした。
+
+`--trace-stages` はホストの HTTP 要求、テンプレート公開、APFS クローン、Apple CLI 呼び出し、ゲストの初期化メッセージを時刻と操作名だけで記録します。`--prepared candidate --expect-xz candidate` は XZ の取得と正しい digest のテンプレートを要求し、同一 index の BGZF 取得を検出した場合は失敗します。このオプションを指定した回では全条件で時刻を記録します。ループバック試験では `--publisher-mbps 400`、通常の公開 Make では `--direct-product` を使います。
+
+### npm・Git の先読みを使うゲストの内訳
+
+開発中の `bc8d33c` と旧公開ディスク `ccc7dc9e…` を使い、候補の 6 ファイルを読み取り専用でゲストにマウントしました。この試行だけで旧ディスクの対応ラベルを補い、ECC と Git の実行箇所に時刻用のメッセージを加えました。`apple_rootfs` は無指定です。新規の実ゲストで得た 1 回の診断値で、本番公開前後の比較は別に行います。[先読みを使ったゲストの各時刻・バージョン](benchmarks/apple-first-command/ai-seeded-entrypoint-diagnostic.json)
+
+BGZF の取得開始からテンプレート公開まで 25.46 秒、Apple の `run` からゲストの npm 初期化開始まで 0.83 秒、両 CLI の npm インストールに 5.32 秒を要しました。Claude の標準マーケットプレイス登録から標準プラグインのインストール完了までは 4.19 秒です。ECC は有効リストの照会 0.36 秒、マーケットプレイスの照会 0.37 秒、登録 0.38 秒、実際の `claude plugin install` 5.73 秒、ロックファイルによる `npm ci` 1.07 秒でした。2 つの npm パッケージのゲスト取り込みと 3 つの Git ミラーの実使用を確認しました。
 
 ## プラグインの先読みを評価した予備比較
 

@@ -144,6 +144,37 @@ class PreparedDeliveryTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'size mismatch'):
                 benchmark.check_delivery(app, None, tool, init, False, gets, 1, official_bootstrap=True)
 
+    def test_prepared_cache_confirms_format_identity_and_absence_of_an_alternative(self):
+        reference = 'hinoshiba/claude-codex:fixture'
+        def layer(name):
+            return {'digest': 'sha256:' + hashlib.sha256(name.encode()).hexdigest(), 'size': 1,
+                    'annotations': {'io.hinoshiba.apple-rootfs.logical-bytes': '128'}}
+        image = {'archive': layer('gzip'), 'compactArchive': layer('xz')}
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            root = home / 'Library/Caches/dockerfiles/apple-rootfs-v1'
+            references = root / 'references'
+            references.mkdir(parents=True)
+            record = references / hashlib.sha256(reference.encode()).hexdigest()
+            record.write_text(json.dumps({'image': reference, 'layer': image['compactArchive']}))
+            template = root / 'images' / image['compactArchive']['digest'][7:]
+            template.mkdir(parents=True)
+            (template / 'snapshot').write_bytes(bytes(128))
+            self.assertEqual(benchmark.prepared_template(home, image, reference, True).st_size, 128)
+            with self.assertRaisesRegex(RuntimeError, 'different archive'):
+                benchmark.prepared_template(home, image, reference, False)
+            (root / 'images' / image['archive']['digest'][7:]).mkdir()
+            with self.assertRaisesRegex(RuntimeError, 'alternative disk'):
+                benchmark.prepared_template(home, image, reference, True)
+
+    def test_xz_transfer_rejects_a_download_of_the_gzip_alternative(self):
+        image = {key: {'digest': key} for key in ('index', 'manifest', 'config', 'artifact', 'archive',
+                                                  'compactArtifact', 'compactArchive')}
+        image['layers'] = []
+        with self.assertRaisesRegex(RuntimeError, 'alternative disk'):
+            benchmark.check_delivery(None, None, image, {}, True, [('GET', 'archive', 1, 2, 3)], 1,
+                                     official_bootstrap=True, expect_xz=True)
+
     def test_prepared_measurement_rejects_an_ordinary_layer_download(self):
         def item(value):
             return {'digest': value, 'size': 1}
@@ -223,6 +254,22 @@ class DirectProductTests(unittest.TestCase):
         self.assertFalse(any(arg.startswith('apple_rootfs=') for arg in benchmark.command(*args)))
         for value in ('n', 'y'):
             self.assertIn('apple_rootfs=' + value, benchmark.command(*args, apple_rootfs=value))
+        self.assertNotIn('test', benchmark.command(*args, foreground=True))
+        self.assertIn('test', benchmark.command(*args))
+
+    def test_pinned_native_lookup_requires_the_requested_repository_and_index(self):
+        sha = 'sha256:' + 'b' * 64
+        ref = 'hinoshiba/claude-codex:unused@' + sha
+        name = 'docker.io/hinoshiba/claude-codex@' + sha
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp)
+            for key, value in ((name, sha), (name, 'sha256:' + '1' * 64), ('different/image@' + sha, sha)):
+                (app / 'state.json').write_text(json.dumps({key: {'digest': value}}))
+                if (key, value) == (name, sha):
+                    self.assertEqual(benchmark.native_pinned_reference(app, ref, {'index': {'digest': sha}}), {name: sha})
+                else:
+                    with self.assertRaisesRegex(RuntimeError, 'private native store'):
+                        benchmark.native_pinned_reference(app, ref, {'index': {'digest': sha}})
 
     def test_product_receives_complete_tag_and_immutable_index(self):
         digest = 'sha256:' + 'a' * 64
@@ -270,6 +317,26 @@ class DirectProductTests(unittest.TestCase):
             image = dict(layers=[dict(digest=digest, size=5)])
             with patch.object(benchmark.oci, 'verify_blobs'), self.assertRaisesRegex(RuntimeError, 'canonical application layers'):
                 benchmark.direct_snapshot(app, None, image, init, True)
+
+
+class PhaseTraceTests(unittest.TestCase):
+    def test_only_sanitized_observed_events_are_recorded_and_an_extra_archive_fails(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            scripts = root / 'scripts'
+            scripts.mkdir()
+            script = scripts / 'launch.py'
+            script.write_text("import sys\n"
+                              "sys.audit('urllib.Request', 'https://example.invalid/v2/a/blobs/sha256:01?secret',"
+                              " None, {'Authorization': 'secret'}, 'GET')\n")
+            env = dict(os.environ, HOME=str(root))
+            events = benchmark.phase_trace(root, env, {'compactArchive': {'digest': 'sha256:01'}})
+            subprocess.run([sys.executable, str(script)], env=env, check=True)
+            receipt = benchmark.stage_receipt(events, {}, 0, 'xz')
+            self.assertEqual(set(receipt), {'launcherInterpreterStarted', 'xzArchiveRequested'})
+            self.assertNotIn('secret', events.read_text())
+            with self.assertRaisesRegex(RuntimeError, 'HTTP archive requests'):
+                benchmark.stage_receipt(events, {}, 0, 'gzip')
 
 
 class BandwidthTests(unittest.TestCase):

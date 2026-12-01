@@ -1,4 +1,5 @@
 """Stream immutable Docker Hub objects anonymously for an optional WAN cold trial."""
+import base64
 import hashlib
 import importlib
 import json
@@ -61,27 +62,51 @@ class PublicImage:
         manifest = self.client.json('manifests', arm64[0])
         image = dict(reference=self.reference, index=desc, manifest=arm64[0],
                      config=manifest['config'], layers=manifest['layers'])
-        artifacts = [d for d in index['manifests']
-                     if d.get('artifactType') == 'application/vnd.hinoshiba.apple-rootfs.v1'
-                     and d.get('annotations', {}).get('io.hinoshiba.apple-rootfs.subject') == arm64[0]['digest']]
-        if artifacts:
-            if len(artifacts) != 1:
-                raise ValueError('Multiple supplemental root filesystems for one native image')
-            artifact = self.client.json('manifests', artifacts[0])
-            image.update(artifact=artifacts[0], empty=artifact['config'], archive=artifact['layers'][0])
+        for artifact_type, artifact_key, archive_key in (
+                ('application/vnd.hinoshiba.apple-rootfs.v1', 'artifact', 'archive'),
+                ('application/vnd.hinoshiba.apple-rootfs-xz.v1', 'compactArtifact', 'compactArchive')):
+            matches = [d for d in index['manifests'] if d.get('artifactType') == artifact_type
+                       and d.get('annotations', {}).get('io.hinoshiba.apple-rootfs.subject') == arm64[0]['digest']]
+            if not matches:
+                continue
+            if len(matches) != 1:
+                raise ValueError('Multiple supplemental root filesystems for one format')
+            entry = matches[0]
+            if 'data' in entry:
+                encoded = entry['data']
+                if type(entry['size']) is not int or not 0 < entry['size'] <= 64 * 1024 or len(encoded) != 4 * ((entry['size'] + 2) // 3):
+                    raise ValueError('Invalid embedded public manifest length')
+                data = base64.b64decode(encoded, validate=True)
+                if len(data) != entry['size'] or 'sha256:' + hashlib.sha256(data).hexdigest() != entry['digest']:
+                    raise ValueError('Invalid embedded public manifest digest')
+                artifact = json.loads(data)
+            else:
+                artifact = self.client.json('manifests', entry)
+            if artifact['subject']['digest'] != arm64[0]['digest'] or len(artifact['layers']) != 1:
+                raise ValueError('Invalid published root filesystem subject or payload')
+            image[artifact_key] = matches[0]
+            image[archive_key] = artifact['layers'][0]
+            image['empty'] = artifact['config']
         return image
 
     def register(self, server, image, repository, prepared_only):
         refs = [('manifests', image['index']), ('manifests', image['manifest']), ('blobs', image['config'])]
         if not prepared_only:
             refs.extend(('blobs', layer) for layer in image['layers'])
-        if 'artifact' in image:
-            refs.extend([('manifests', image['artifact']), ('blobs', image['empty']), ('blobs', image['archive'])])
+        for key, kind in supplemental_objects(image):
+            refs.append((kind, image[key]))
         for kind, descriptor in refs:
             route = (descriptor, RemoteBody(self.client, kind))
             server.routes[f'/v2/{repository}/{kind}/{descriptor["digest"]}'] = route
         server.routes[f'/v2/{repository}/manifests/verified'] = server.routes[
             f'/v2/{repository}/manifests/{image["index"]["digest"]}']
+
+
+def supplemental_objects(image):
+    for key, kind in (('artifact', 'manifests'), ('empty', 'blobs'), ('archive', 'blobs'),
+                      ('compactArtifact', 'manifests'), ('compactArchive', 'blobs')):
+        if key in image:
+            yield key, kind
 
 
 class RemoteBody:
