@@ -130,13 +130,13 @@ def source_registry(images, paths, kernel, prepared_only, public, init_ref, mbps
             oci.verify_blobs(paths[ref], [supplied])
             repo = repository(image)
             server.add_image(supplied, paths[ref], repo, tag='verified')
-            if 'artifact' in image:
-                for key, resource in (('artifact', 'manifests'), ('empty', 'blobs'), ('archive', 'blobs')):
-                    desc = image[key]
-                    path = oci.digest_path(paths[ref], desc['digest'])
-                    if path.stat().st_size != desc['size'] or hash_file(path) != desc['digest']:
-                        raise ValueError(f'Invalid prepared source descriptor: {key}')
-                    server.routes[f'/v2/{repo}/{resource}/{desc["digest"]}'] = (desc, path)
+            from cold_public_registry import supplemental_objects
+            for key, resource in supplemental_objects(image):
+                desc = image[key]
+                path = oci.digest_path(paths[ref], desc['digest'])
+                if path.stat().st_size != desc['size'] or hash_file(path) != desc['digest']:
+                    raise ValueError(f'Invalid prepared source descriptor: {key}')
+                server.routes[f'/v2/{repo}/{resource}/{desc["digest"]}'] = (desc, path)
         kernel_desc = None
         if kernel:
             kernel_desc = kernel_descriptor(kernel)
@@ -253,8 +253,8 @@ def guest_script(target, skills, verify_both, exercise_plugins=False):
     return '\n'.join(lines) + '\n'
 
 
-def command(target, namespace, mode, project, tag='verified', apple_rootfs=None):
-    base = ['make', 'test', 'engine=apple', 'auto_install=n', 'docker_socket=n', 'ssh_agent=n', 'ssh_files=n',
+def command(target, namespace, mode, project, tag='verified', apple_rootfs=None, foreground=False):
+    base = ['make', *([] if foreground else ['test']), 'engine=apple', 'auto_install=n', 'docker_socket=n', 'ssh_agent=n', 'ssh_files=n',
             'target=' + target, 'creater=' + namespace, 'tag=' + tag, 'work_dir=' + str(project)]
     if apple_rootfs is not None:
         base.append('apple_rootfs=' + apple_rootfs)
@@ -265,7 +265,57 @@ def command(target, namespace, mode, project, tag='verified', apple_rootfs=None)
     return [*base, 'ai_build=n', 'AI_TOOLS=' + mode, target.upper() + '_CMD=bash ./first-command.sh']
 
 
-def first_command(argv, env, checkout, verify_second, exercise_plugins=False):
+GUEST_PHASES = {
+    'Updating Claude and Codex...': 'guestCliInstallationStarted',
+    '[ai] Imported the claude package seed into the guest npm cache.': 'guestClaudeSeedImported',
+    '[ai] Imported the codex package seed into the guest npm cache.': 'guestCodexSeedImported',
+    'Setting up standard skills (claude/codex plugins)...': 'guestCliInstallationFinished',
+    '[skills] Registering Claude Code plugin marketplaces...': 'claudeMarketplacesStarted',
+    '[skills] Installing standard Claude Code plugins...': 'claudePluginsStarted',
+    '[skills] Installing cc-plugin-codex (use Claude Code from inside Codex)...': 'codexPluginStarted',
+    '[skills] Claude Code plugins ready (codex, security-guidance).': 'claudePluginsReady',
+    '[skills] Standard skills bootstrap complete.': 'guestBootstrapFinished',
+    'DF_FIRST_OK': 'firstCommandVerified',
+    'DF_BOTH_OK': 'bothCommandsVerified',
+}
+
+
+def phase_trace(directory, env, image):
+    recorder = directory / 'phase-recorder'
+    recorder.mkdir(mode=0o700)
+    shutil.copyfile(Path(__file__).with_name('cold_phase_trace.py'), recorder / 'sitecustomize.py')
+    events = directory / 'host-phases'
+    events.touch(mode=0o600)
+    # Older and newer macOS Python runtimes can use different monotonic epochs.
+    # Exchange UTC timestamps and reject a host wall-clock step during the trial.
+    events.write_text(f'{time.time() - time.monotonic():.9f} clockOffset\n')
+    env.update(PYTHONPATH=str(recorder), PYTHONDONTWRITEBYTECODE='1', DF_BENCH_PHASE_FILE=str(events))
+    for key, variable in (('archive', 'DF_BENCH_BGZF'), ('compactArchive', 'DF_BENCH_XZ')):
+        if key in image:
+            env[variable] = image[key]['digest']
+    return events
+
+
+def stage_receipt(events, milestones, started, expected_disk=None):
+    anchor, *lines = events.read_text().splitlines()
+    utc_offset = float(anchor.split()[0])
+    if abs(time.time() - time.monotonic() - utc_offset) > 0.05:
+        raise RuntimeError('Wall clock changed during the cross-interpreter phase trace')
+    for line in lines:
+        timestamp, name = line.split()
+        milestones.setdefault(name, float(timestamp) - utc_offset)
+    if any(timestamp < started - 0.05 for timestamp in milestones.values()):
+        raise RuntimeError('A recorded phase precedes the beginning of the trial')
+    if 'launcherInterpreterStarted' not in milestones:
+        raise RuntimeError('The host launcher trace is missing')
+    if expected_disk:
+        observed = {name for name in ('gzipArchiveRequested', 'xzArchiveRequested') if name in milestones}
+        if observed != {expected_disk + 'ArchiveRequested'}:
+            raise RuntimeError('The HTTP archive requests disagree with the selected disk format')
+    return {name: round(timestamp - started, 6) for name, timestamp in sorted(milestones.items(), key=lambda item: item[1])}
+
+
+def first_command(argv, env, checkout, verify_second, exercise_plugins=False, milestones=None):
     start = time.monotonic()
     with subprocess.Popen(argv, env=env, cwd=checkout, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True, start_new_session=True) as proc:
@@ -287,6 +337,20 @@ def first_command(argv, env, checkout, verify_second, exercise_plugins=False):
             for line in proc.stdout:
                 line = line.rstrip()
                 tail.append(line)
+                if milestones is not None:
+                    phase = GUEST_PHASES.get(line)
+                    if line.startswith('[skills] Codex plugin installed;'):
+                        phase = 'codexPluginReady'
+                    elif line.startswith('[skills:ecc] ECC ') and ' installed;' in line:
+                        phase = 'eccDependenciesReady'
+                    elif line.startswith('[runtime] Verified npm package seeds:'):
+                        phase = 'hostNpmSeedsAvailable'
+                    elif line == '[runtime] Native VM init is ready for the prepared Apple guest.':
+                        phase = 'nativeInitReady'
+                    elif line.startswith('DF_PLUGINS_READY '):
+                        phase = 'offlinePluginsVerified'
+                    if phase:
+                        milestones.setdefault(phase, time.monotonic())
                 if line in ('DF_HOST_SYSTEM_START present', 'DF_HOST_SYSTEM_START absent'):
                     host['vminitPresentAfterSystemStart'] = line.endswith('present')
                     host['systemBootstrapSeconds'] = round(time.monotonic() - start, 6)
@@ -356,24 +420,56 @@ def record_elapsed(tool, first, started):
             tool[key + 'FromEmptySeconds'] = round(command_start - started + tool[key + 'Seconds'], 6)
 
 
-def check_delivery(app, home, image, init, prepared, receipts, app_start, official_bootstrap=False):
+def prepared_template(home, image, reference, expect_xz):
+    archive = image['compactArchive' if expect_xz else 'archive']
+    cache = home / 'Library/Caches/dockerfiles/apple-rootfs-v1'
+    name = hashlib.sha256(reference.encode()).hexdigest()
+    record = json.loads((cache / 'references' / name).read_bytes())
+    if record['image'] != reference or record['layer'] != archive:
+        raise RuntimeError('The product selected a different archive than requested')
+    for key in ('archive', 'compactArchive'):
+        if key in image and image[key]['digest'] != archive['digest']:
+            if (cache / 'images' / image[key]['digest'][7:]).exists():
+                raise RuntimeError('The product attempted to stage the alternative disk format')
+    snapshot = cache / 'images' / archive['digest'][7:] / 'snapshot'
+    layout = snapshot.stat()
+    if layout.st_size != int(archive['annotations']['io.hinoshiba.apple-rootfs.logical-bytes']):
+        raise RuntimeError('Prepared template has the wrong geometry')
+    return layout
+
+
+def disk_receipt(image, expect_xz):
+    archive = image['compactArchive' if expect_xz else 'archive']
+    return dict(diskTransport='xz' if expect_xz else 'gzip', diskDigest=archive['digest'],
+                diskMediaType=archive['mediaType'], diskCompressedBytes=archive['size'])
+
+
+def check_delivery(app, home, image, init, prepared, receipts, app_start, official_bootstrap=False,
+                   reference=None, expect_xz=False):
     received = {digest for method, digest, size, _, _ in receipts if method == 'GET' and size > 0}
     needed = set() if official_bootstrap else {desc['digest'] for desc in oci.objects(init)}
     app_gets = {digest for method, digest, size, begin, _ in receipts
                 if method == 'GET' and size > 0 and begin >= app_start}
     if prepared:
-        required = [image[k] for k in ('index', 'manifest', 'config', 'artifact', 'archive')]
+        archive_key = 'compactArchive' if expect_xz else 'archive'
+        required = [image[k] for k in ('index', 'manifest', 'config', 'artifact', archive_key)]
+        alternative = image.get('archive' if expect_xz else 'compactArchive')
+        if alternative and alternative['digest'] in app_gets:
+            raise RuntimeError('Prepared delivery downloaded the alternative disk format')
+        # The dual-format index embeds and authenticates the XZ manifest; its
+        # parent digest binding is in the fetched backwards-compatible artifact.
+        if expect_xz and 'data' not in image['compactArtifact']:
+            raise RuntimeError('The compact manifest is missing its inline index data')
+        if 'compactArtifact' in image and image['compactArtifact']['digest'] in app_gets:
+            required.append(image['compactArtifact'])
         if {layer['digest'] for layer in image['layers']} & app_gets:
             raise RuntimeError('Prepared delivery unexpectedly fetched canonical OCI layers')
         if json.loads(run(['container', 'volume', 'ls', '--format', 'json'])):
             raise RuntimeError('Prepared foreground command left an Apple volume behind')
-        archive = image['archive']
-        snapshot = home / 'Library/Caches/dockerfiles/apple-rootfs-v1/images' / archive['digest'][7:] / 'snapshot'
-        if snapshot.stat().st_size != int(archive['annotations']['io.hinoshiba.apple-rootfs.logical-bytes']):
-            raise RuntimeError('Prepared template has the wrong geometry')
+        layout = prepared_template(home, image, reference, expect_xz)
         destination = [init]
     else:
-        if 'archive' in image and image['archive']['digest'] in app_gets:
+        if any(image[key]['digest'] in app_gets for key in ('archive', 'compactArchive') if key in image):
             raise RuntimeError('Stock Apple unexpectedly downloaded the supplemental root filesystem')
         required = list(oci.objects(image))
         snapshot = app / 'snapshots' / image['manifest']['digest'][7:] / 'snapshot'
@@ -382,7 +478,7 @@ def check_delivery(app, home, image, init, prepared, receipts, app_start, offici
     if needed - received:
         raise RuntimeError('Missing descriptor in measured HTTP responses')
     oci.verify_blobs(app / 'content/blobs/sha256', destination)
-    return snapshot.stat(), {desc['digest'] for desc in required}
+    return (layout if prepared else snapshot.stat()), {desc['digest'] for desc in required}
 
 
 @contextlib.contextmanager
@@ -414,8 +510,10 @@ def private_fixture(opts, target):
 def trial(case, images, kernel, server, kernel_desc, opts):
     name, target, ref = case
     mode = opts.case_modes.get(name, opts.mode)
+    milestones = {} if opts.trace_stages else None
     prepared = name in opts.prepared
     with private_fixture(opts, target) as (directory, app, home, project, config, env):
+        phase_file = phase_trace(directory, env, images[ref]) if opts.trace_stages else None
         init_ref = opts.vminit
         if not opts.official_bootstrap:
             init_ref = remote(server, images[opts.vminit])
@@ -454,7 +552,7 @@ def trial(case, images, kernel, server, kernel_desc, opts):
                  '--progress', 'none', image_ref], env)
         image_finished = time.monotonic()
         first_verified, tool = first_command(argv, env, opts.checkout, opts.verify_both and target != 'workbench',
-                                             opts.exercise_plugins and target != 'workbench')
+                                             opts.exercise_plugins and target != 'workbench', milestones)
         ended = time.monotonic()
         receipts = server.snapshot()[offset:]
         installed_kernel = (app / 'kernels/default.kernel-arm64').resolve(strict=True)
@@ -472,7 +570,11 @@ def trial(case, images, kernel, server, kernel_desc, opts):
                 raise RuntimeError('Installed kernel hash mismatch')
             init = images[opts.vminit]
         layout, app_digests = check_delivery(app, home, images[ref], init, prepared, receipts,
-                                             kernel_finished, opts.official_bootstrap)
+                                            kernel_finished, opts.official_bootstrap, image_ref, name in opts.expect_xz)
+        if prepared:
+            tool.update(disk_receipt(images[ref], name in opts.expect_xz))
+        if phase_file:
+            tool['stagesFromEmptySeconds'] = stage_receipt(phase_file, milestones, started, tool.get('diskTransport'))
         app_receipts = [event for event in receipts if event[3] >= kernel_finished and event[1] in app_digests]
         first_request = min(event[3] for event in app_receipts)
         bodies = [event for event in app_receipts if event[0] == 'GET' and event[2] > 0]
@@ -538,11 +640,12 @@ exec "$DF_REAL_APPLE_CLI" "$@"
     env['PATH'] = str(bindir) + os.pathsep + env['PATH']
 
 
-def direct_snapshot(app, home, image, init, prepared):
+def direct_snapshot(app, home, image, init, prepared, reference=None, expect_xz=False):
     blobs = app / 'content/blobs/sha256'
     if not prepared:
         oci.verify_blobs(blobs, [init, image])
-        if 'archive' in image and oci.digest_path(blobs, image['archive']['digest']).exists():
+        if any(oci.digest_path(blobs, image[key]['digest']).exists()
+               for key in ('archive', 'compactArchive') if key in image):
             raise RuntimeError('Stock Apple stored the supplemental archive')
         return (app / 'snapshots' / image['manifest']['digest'][7:] / 'snapshot').stat()
     oci.verify_blobs(blobs, [init])
@@ -552,12 +655,22 @@ def direct_snapshot(app, home, image, init, prepared):
             raise RuntimeError('Prepared product unexpectedly stored canonical application layers')
     if json.loads(run(['container', 'volume', 'ls', '--format', 'json'])):
         raise RuntimeError('Prepared product left a guest volume behind')
-    archive = image['archive']
-    snapshot = home / 'Library/Caches/dockerfiles/apple-rootfs-v1/images' / archive['digest'][7:] / 'snapshot'
-    layout = snapshot.stat()
-    if layout.st_size != int(archive['annotations']['io.hinoshiba.apple-rootfs.logical-bytes']):
-        raise RuntimeError('Direct product used the wrong prepared template')
-    return layout
+    return prepared_template(home, image, reference, expect_xz)
+
+
+def native_pinned_reference(app, reference, image):
+    repo, tag = public_product_reference(reference)
+    pin = tag.partition('@')[2]
+    if not pin:
+        return None
+    # Apple normalizes tag@digest to repo@digest. Only consider the requested
+    # repository in this trial's new private store.
+    expected = {f'{repo}@{pin}', f'docker.io/{repo}@{pin}', reference, 'docker.io/' + reference}
+    records = json.loads((app / 'state.json').read_bytes())
+    matched = {key: value['digest'] for key, value in records.items() if key in expected}
+    if not matched or set(matched.values()) != {image['index']['digest']}:
+        raise RuntimeError('The private native store did not bind the public digest to the requested repository')
+    return matched
 
 
 def public_product_reference(reference):
@@ -572,18 +685,20 @@ def public_product_reference(reference):
 def direct_trial(case, image, opts):
     name, target, ref = case
     mode = opts.case_modes.get(name, opts.mode)
+    milestones = {} if opts.trace_stages else None
     prepared = name in opts.prepared
     checkout = opts.case_checkouts.get(name, opts.checkout)
     repository_name, tag = public_product_reference(ref)
     namespace = repository_name.rsplit('/', 1)[0]
     with private_fixture(opts, target) as (directory, app, home, project, _, env):
         guard_private_start(directory, env)
+        phase_file = phase_trace(directory, env, image) if opts.trace_stages else None
         override = None if name in opts.default_delivery else ('y' if prepared else 'n')
-        argv = command(target, namespace, mode, project, tag=tag, apple_rootfs=override)
+        argv = command(target, namespace, mode, project, tag=tag, apple_rootfs=override, foreground=name in opts.foreground)
         sampled_at = datetime.now(timezone.utc).isoformat()
         started = time.monotonic()
         first, tool = first_command(argv, env, checkout, opts.verify_both and target != 'workbench',
-                                    opts.exercise_plugins and target != 'workbench')
+                                    opts.exercise_plugins and target != 'workbench', milestones)
         ended = time.monotonic()
         if not owns(app) or 'vminitPresentAfterSystemStart' not in tool:
             raise RuntimeError('Make did not start the private Apple root')
@@ -598,14 +713,20 @@ def direct_trial(case, image, opts):
         init_snapshot = app / 'snapshots' / init['manifest']['digest'][7:] / 'snapshot'
         if init_snapshot.stat().st_size <= 0:
             raise RuntimeError('Official vminit snapshot is missing')
-        layout = direct_snapshot(app, home, image, init, prepared)
+        layout = direct_snapshot(app, home, image, init, prepared, ref, name in opts.expect_xz)
+        if prepared:
+            tool.update(disk_receipt(image, name in opts.expect_xz))
+        if phase_file:
+            tool['stagesFromEmptySeconds'] = stage_receipt(phase_file, milestones, started, tool.get('diskTransport'))
+        if not prepared and '@' in ref:
+            tool['nativeStoredReferences'] = native_pinned_reference(app, ref, image)
         # No relay is on either native network path. Unknown totals are kept
         # null so that later analysis cannot mistake them for measured zeroes.
         return dict(condition=name, publisher='direct-public-docker-hub', startedAtUTC=sampled_at,
                     emptyHome=True, emptyApplicationRoot=True, delivery='prepared-ext4' if prepared else 'stock-oci',
                     vmImageSnapshotAllocatedBytes=layout.st_blocks * 512, vmImageSnapshotLogicalBytes=layout.st_size,
                     target=target, aiMode=mode if target != 'workbench' else None, image=ref,
-                    appleRootfsArgument=override, imageManifest=image['manifest']['digest'], confirmedIndex=image['index']['digest'],
+                    makeTarget='all' if name in opts.foreground else 'test', appleRootfsArgument=override, imageManifest=image['manifest']['digest'], confirmedIndex=image['index']['digest'],
                     kernelDelivery='verified-kata-component' if compact else 'native-recommended-bundle',
                     kernel=kernel_descriptor(kernel), kernelFilename=kernel.name, vminitImage=init,
                     startAndInitSeconds=None, kernelSeconds=None, bootstrapHTTPBodyBytes=None,
@@ -659,8 +780,14 @@ def main():
                    help='select this immutable Docker Hub index even after the public tag moves')
     p.add_argument('--prepared', action='append', default=[], metavar='LABEL',
                    help='use the product apple_rootfs=y path for this case; inventory must include its artifact')
+    p.add_argument('--trace-stages', action='store_true',
+                   help='record host HTTP, disk, native CLI and guest installation milestones without retaining command lines')
+    p.add_argument('--expect-xz', action='append', default=[], metavar='LABEL',
+                   help='require the compact XZ archive for a prepared case and reject use of its gzip sibling')
     p.add_argument('--default-delivery', action='append', default=[], metavar='LABEL',
-                   help='omit apple_rootfs for a direct public case and still require prepared disk delivery')
+                   help='omit apple_rootfs for a direct public case, still verifying the expected delivery')
+    p.add_argument('--foreground', action='append', default=[], metavar='LABEL',
+                   help='omit the test target for a direct public AI case, exercising the normal foreground make default')
     p.add_argument('--case-mode', action='append', nargs=2, default=[], metavar=('LABEL', 'MODE'),
                    help='override the AI mode for one condition, recorded per sample')
     p.add_argument('--verify-both', '--verify-claude', action='store_true',
@@ -701,8 +828,15 @@ def main():
         p.error('--public requires a known case label')
     if set(opts.prepared) - labels:
         p.error('--prepared requires a known case label')
-    if opts.default_delivery and (not opts.direct_product or set(opts.default_delivery) - set(opts.prepared)):
-        p.error('--default-delivery needs a direct public case listed in --prepared')
+    if set(opts.expect_xz) - set(opts.prepared):
+        p.error('--expect-xz requires a case listed in --prepared')
+    if opts.expect_xz:
+        opts.trace_stages = True
+    if opts.default_delivery and (not opts.direct_product or set(opts.default_delivery) - labels):
+        p.error('--default-delivery needs a direct public case')
+    ai_cases = {name for name, target, _ in opts.case if target in ('claude', 'codex')}
+    if opts.foreground and (not opts.direct_product or set(opts.foreground) - ai_cases):
+        p.error('--foreground needs a direct public AI case')
     if (len(opts.case_modes) != len(opts.case_mode) or set(opts.case_modes) - labels
             or any(mode not in modes for mode in opts.case_modes.values())):
         p.error('each --case-mode needs a distinct known case label and a supported mode')
@@ -743,6 +877,8 @@ def main():
     stock_refs = {ref for label, _, ref in opts.case if label not in opts.prepared}
     if any('artifact' not in images[ref] for ref in prepared_refs):
         p.error('every --prepared case needs an artifact inventory')
+    if any('compactArchive' not in images[ref] for label, _, ref in opts.case if label in opts.expect_xz):
+        p.error('Every XZ case requires an augmented image index')
     if opts.official_bootstrap:
         anonymous = {'ghcr.io'}
         if opts.direct_product:
@@ -763,6 +899,8 @@ def main():
                                         ('benchmark-cold-first-command.py', 'benchmark-cold-oci.py', 'cold_public_registry.py')},
                       verifyBoth=opts.verify_both, vminit=opts.vminit, kernelFilename=kernel.name if kernel else None,
                       skills=opts.skills, kernel=kernel_desc, images=images, trials=[])
+        if opts.trace_stages:
+            report['benchmarkSources']['cold_phase_trace.py'] = hash_file(Path(__file__).with_name('cold_phase_trace.py'))
         if opts.case_checkouts:
             report['caseCheckouts'] = {
                 label: dict(commit=run(['git', 'rev-parse', 'HEAD'], checkout=path).strip(),
@@ -778,7 +916,7 @@ def main():
             report['bootstrapSource'] = 'upstream-apple-cli-defaults'
         if opts.direct_product:
             report['bootstrapSource'] = 'direct-product-selected-kernel'
-            report['metricsOrigin'] = 'immediately before the normal public image make test command'
+            report['metricsOrigin'] = 'immediately before the public image make command recorded by makeTarget'
         for i in range(opts.samples):
             for case in (opts.case if i % 2 == 0 else reversed(opts.case)):
                 if case[2] in public:

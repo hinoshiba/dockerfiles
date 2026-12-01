@@ -105,6 +105,33 @@ python3 tests/benchmark-cold-first-command.py --direct-product \
 
 ## 公開 AI の両 CLI とプラグインの実行時間
 
+2026 年 12 月 2 日（日本時間）、Apple M1 Pro・16 GiB・macOS 26.5.2・Apple container 1.0.0 で、旧版と新版を AB・BA・AB の順に公開 Docker Hub から直接起動しました。空の HOME・Apple ストアと未登録の Apple サービスから、最新版の両 CLI と 4 プラグインの動作確認までの中央値は **89.32 秒から 49.50 秒へ、44.6% 短縮**しました。今回の既定設定は目標の 50% に届きませんでした。[全 6 回の生データ](benchmarks/apple-first-command/public-latest-default-pair.json)
+
+| `make test target=codex` の既定設定 | 最初の Codex（中央値） | 両 CLI（中央値） | 両 CLI と全プラグインの確認完了（各回） | 確認完了の中央値 |
+|---|---:|---:|---|---:|
+| 旧版の標準 OCI（`d758670`） | 88.78 秒 | 88.79 秒 | 97.04 / 89.32 / 86.19 秒 | 89.32 秒 |
+| 新版の XZ 準備済みディスク（`b1a9b83`） | 48.98 秒 | 48.98 秒 | 56.20 / 41.86 / 49.50 秒 | 49.50 秒 |
+
+両条件とも `apple_rootfs` を指定せず、毎回同じ一般ユーザーで Codex 0.172.0、Claude 2.1.333、同じバージョン・マニフェストの 4 プラグインを確認しました。旧版で手動指定できた BGZF 準備済みディスクの別試行 3 回は中央値 59.07 秒で、今回の新版はそこから 16.2% 短縮しました。各回で公式 Kata カーネルと GHCR の vminit も新規取得し、終了後に試行専用のサービスとストアを削除しました。[旧版の標準・手動設定の生データ](benchmarks/apple-first-command/public-ai-full-baseline.json)
+
+新版は 3 回とも公開 index の XZ ディスク（588,471,900 バイト）を取得しました。要求から検証済みディスクの用意まで 29.48 / 16.76 / 15.33 秒でした。最初の 2 回はホストが用意した両方の npm パッケージをゲストが取り込みました。3 回目はどちらの取り込みも記録されず、通常の npm インストールで両 CLI が使えるまで進みました。ゲストが両 CLI までに受信した量は新版 17.41 / 17.31 / 433.05 MB、旧版 453.64 / 453.64 / 453.67 MB です。このカウンタはホストの先読みやイメージ転送を含みません。WAN 全体の受信量・通信料・モデル利用料は未計測です。公開 `latest` と `202648` の一致、両アーキテクチャの出荷リビジョン、arm64 に対応する両ディスクの digest を確認しました。[出荷レシート](benchmarks/apple-first-command/public-latest-default-release.json)
+
+通常の `make target=claude` でも、同じ新版を空の環境から起動しました。Claude が 43.72 秒、両バイナリが 43.74 秒、全プラグインの確認が 44.25 秒でした。この補足計測は `test` を指定せず、`CLAUDE_CMD` から同じ検証コマンドを実行しています。1 回目のハーネスは終了コード 1 で有効な完了記録を生成できず、詳細な原因は未確定です。新規環境で同じ条件を再実行した 1 回分を掲載します。[通常の Claude 起動の生データ](benchmarks/apple-first-command/public-latest-claude-foreground.json)
+
+`old_checkout` を `d758670`、`new_checkout` を `b1a9b83` のチェックアウト先に設定して再現できます。
+
+```sh
+old=hinoshiba/claude-codex:202648@sha256:ccc7dc9ef0830f9f7f44ff6ba6c35329ff98cf7e48d3cdc021edf6951bfc30ba
+new=hinoshiba/claude-codex:202648@sha256:c811bbf344e9c82c642384dcbecb2eb0f3d93dcfcfb6e2200851bad60049c59a
+python3 tests/benchmark-cold-first-command.py --direct-product \
+  --case old codex "$old" --public old --default-delivery old --case-checkout old "$old_checkout" \
+  --case new codex "$new" --public new --default-delivery new --prepared new --expect-xz new \
+  --checkout "$new_checkout" --mode latest --skills full --verify-both --exercise-plugins \
+  --trace-stages --samples 3 --output public-ai-both.json
+```
+
+### プラグインの検証内容と旧版の記録
+
 `--exercise-plugins` は空の HOME で Codex と Claude を順に起動し、両バイナリがバージョンを返した時刻と、両 CLI のプラグインを使えた時刻を記録します。後者は一般ユーザーのまま実行します。検証プロセスと子プロセスのインターネットソケットを Linux の seccomp で拒否し、IPv4 と IPv6 の両方で拒否を確認します。Git リポジトリ、各ツールの設定、プラグインの状態は試行専用です。
 
 | 対象 | ゲストで成功を確認する操作 |
@@ -136,7 +163,35 @@ python3 tests/benchmark-cold-first-command.py --direct-product \
   --output ai-plugins.json
 ```
 
-別々のホスト実装を交互に比較する場合は、同じコマンドに `--case-checkout stock /path/to/old` と `--case-checkout prepared /path/to/new` を追加します。各試行の前後にホスト側コードのハッシュを照合します。準備済みディスクが既定の実装を検証する場合は `--prepared prepared --default-delivery prepared` を指定します。Make には `apple_rootfs` を渡さず、準備済みディスクの digest を確認できた場合だけ成功します。古いホスト実装 `d758670` で再現するには、上記の `image` を `hinoshiba/claude-codex:202648` とし、`--public-index "$image" "$index"` と `--checkout /path/to/d758670` を指定してください。この方法ではタグが別のイメージへ移動すると計測を中断します。
+別々のホスト実装を交互に比較する場合は、同じコマンドに `--case-checkout stock /path/to/old` と `--case-checkout prepared /path/to/new` を追加します。各試行の前後にホスト側コードのハッシュを照合します。配布方式の既定動作を比較するには、`--default-delivery stock --default-delivery prepared --prepared prepared` を追加します。両方とも Make に `apple_rootfs` を渡さず、stock は通常の OCI、prepared は指定した準備済みディスクの digest を確認します。AI の `--foreground LABEL` は `test` ターゲットも省略し、通常の `make` で同じゲストコマンドを実行します。古いホスト実装 `d758670` で再現するには、上記の `image` を `hinoshiba/claude-codex:202648` とし、`--public-index "$image" "$index"` と `--checkout /path/to/d758670` を指定してください。この方法ではタグが別のイメージへ移動すると計測を中断します。通常 OCI の固定 digest は旧ホスト `d758670` の Apple 実機でも確認しました。Docker Hub で HTTP 404 を返すタグに既存の index digest を付けて起動し、Apple ストアに `docker.io/hinoshiba/claude-codex@sha256:…` として同じ index が保存されたことと、両 CLI の動作を確認しました。
+
+### 公開処理にかかった時間
+
+この版の Workbench と AI の公開では、GitHub Actions のネイティブビルドが amd64 で 5 分 19 秒、arm64 で 6 分 01 秒かかり、両者は並列に進みました。Apple 用ディスクの公開ステップは 9 分 56 秒、ワークフロー作成から成功までは 19 分 11 秒でした。以前に完了した同じ 2 イメージの公開では、amd64 ランナーから両アーキテクチャを構築した Bake ステップに 96 分 03 秒かかりました。これは公開側の実時間で、利用者の初回起動時間、ランナーの請求時間・金額はそれぞれ別の指標です。[ネイティブ並列ビルドと公開](https://github.com/hinoshiba/dockerfiles/actions/runs/46696512265)・[以前の公開ビルド](https://github.com/hinoshiba/dockerfiles/actions/runs/46536482062/job/142263698375)
+
+## 同一の AI ディスクを BGZF と XZ で取得した実機比較
+
+2026 年 12 月 1 日、公開中の AI イメージの準備済みディスクを使い、同じ sparse tar を BGZF と複数ストリームの XZ で配布した場合を Apple M1 Pro で各 1 回測定しました。実機の Apple サービス、ストアと HOME は毎回空にし、400 Mbps 上限の同じローカル HTTP 配布元から実際の製品コード `0e440b3` で取得・復元しました。通常の Kata カーネル・GHCR の vminit、npm とプラグインは各回それぞれの公開配布元から取得しました。ローカルイメージ名では公式イメージ向け npm・Git 先読みを使いません。[HTTP 応答、ディスク digest、各段階の実時間、CLI・プラグインの結果](benchmarks/apple-first-command/ai-disk-codecs-400mbps.json)
+
+| 一般ユーザーの AI ゲストを起動するまでの観測値 | BGZF | XZ |
+|---|---:|---:|
+| ディスク本体の応答サイズ | 984,176,368 B | 588,406,640 B |
+| ディスク本体の実転送速度 | 389.72 Mbps | 399.97 Mbps |
+| 本体の要求から検証済み EXT4 テンプレートの公開まで | 20.30 秒 | 12.79 秒 |
+| 最初のアプリ要求から両 CLI と全プラグインの確認完了まで | 55.48 秒 | 44.35 秒 |
+| 空のサービスから同じ確認完了まで | 78.84 秒 | 75.41 秒 |
+
+アプリの全応答では 984,191,179 → 588,425,771 バイトでした。XZ では本体の転送量が 40.2% 減り、要求から検証済みテンプレートまでが 37.0% 短縮しました。全体の差は 3.42 秒でした。公開基盤の初期化には 22.99 / 30.61 秒、ネイティブの `run` 呼び出しからゲストが CLI のインストールを始めるまでには 8.56 / 5.27 秒を要しました。残りの処理では npm による両 CLI の導入が 7.62 / 7.70 秒、標準 Claude プラグイン完了から ECC の依存関係がそろうまでが 10.21 / 10.25 秒でした。
+
+同じ 2 ファイルを Mac 上に置き、製品版 `90f9ab3` の読込処理で圧縮データの検証から新しい sparse EXT4 の復元・検査までを各 3 回測りました。中央値は BGZF が 5.16 秒、XZ が 6.43 秒で、プロセスの最大常駐メモリの中央値は 50.3 MB と 420.1 MB でした。XZ の 8 並列デコードによるローカル復元は 1.26 秒長く、最大常駐メモリの中央値が約 370 MB 増えました。全 6 回で展開後の tar は 3,774,074,880 バイト、SHA-256 も一致しました。各回は新規プロセスで実行し、OS のファイルキャッシュは制御していません。計時は出力を閉じて EXT4 を検査するまでで、ディスクへの同期書き込みは含みません。[各回の時間・RSS・ハッシュ・実行条件](benchmarks/apple-first-command/ai-disk-local-restore.json)・[実測に使用した再実行スクリプト](benchmarks/apple-first-command/df405-verified-codec-pairs.py)
+
+`--trace-stages` はホストの HTTP 要求、テンプレート公開、APFS クローン、Apple CLI 呼び出し、ゲストの初期化メッセージを時刻と操作名だけで記録します。`--prepared candidate --expect-xz candidate` は XZ の取得と正しい digest のテンプレートを要求し、同一 index の BGZF 取得を検出した場合は失敗します。このオプションを指定した回では全条件で時刻を記録します。ループバック試験では `--publisher-mbps 400`、通常の公開 Make では `--direct-product` を使います。
+
+### npm・Git の先読みを使うゲストの内訳
+
+開発中の `bc8d33c` と旧公開ディスク `ccc7dc9e…` を使い、候補の 6 ファイルを読み取り専用でゲストにマウントしました。この試行だけで旧ディスクの対応ラベルを補い、ECC と Git の実行箇所に時刻用のメッセージを加えました。`apple_rootfs` は無指定です。新規の実ゲストで得た 1 回の診断値で、本番公開前後の比較は別に行います。[先読みを使ったゲストの各時刻・バージョン](benchmarks/apple-first-command/ai-seeded-entrypoint-diagnostic.json)
+
+BGZF の取得開始からテンプレート公開まで 25.46 秒、Apple の `run` からゲストの npm 初期化開始まで 0.83 秒、両 CLI の npm インストールに 5.32 秒を要しました。Claude の標準マーケットプレイス登録から標準プラグインのインストール完了までは 4.19 秒です。ECC は有効リストの照会 0.36 秒、マーケットプレイスの照会 0.37 秒、登録 0.38 秒、実際の `claude plugin install` 5.73 秒、ロックファイルによる `npm ci` 1.07 秒でした。2 つの npm パッケージのゲスト取り込みと 3 つの Git ミラーの実使用を確認しました。
 
 ## プラグインの先読みを評価した予備比較
 
