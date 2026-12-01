@@ -105,6 +105,19 @@ python3 tests/benchmark-cold-first-command.py --direct-product \
 
 ## 公開 AI の両 CLI とプラグインの実行時間
 
+### Apple ゲストの初回 DNS を切り分けた測定
+
+公開イメージ `c811bbf3` に開発中のゲストスクリプトを読み取り専用で渡し、各 CLI の名前解決、TLS 接続、SHA-512 照合、npm、インストール先への反映を個別に計時しました。M1 Pro 上に毎回新しいストアと HOME を作り、同じ両バイナリと 4 プラグインの動作を確認しました。[各工程の実測値](benchmarks/apple-first-command/public-ai-first-dns-profile.json)
+
+| ゲストインストーラーの DNS 設定 | Claude の初回名前解決 | Codex の初回名前解決 | 全プラグインまで |
+|---|---:|---:|---:|
+| 標準・1 回目 | 5,021 ms | 5,021 ms | 46.65 秒 |
+| 標準・2 回目 | 6.1 ms | 5.9 ms | 41.43 秒 |
+| `single-request-reopen`・1 回目 | 6.5 ms | 6.5 ms | 41.19 秒 |
+| `single-request-reopen`・2 回目 | 6.1 ms | 6.2 ms | 40.72 秒 |
+
+遅かった回でも、TLS は約 0.03 秒、各 CLI のネイティブアーカイブのハッシュ照合は約 0.3 秒、npm は各 3 秒前後でした。変更後は、対象のインストーラー内で glibc が A と AAAA の照会を別々のソケットから送信します。別に行った Linux の試験では IPv4・IPv6 両方の回答を確認しました。上の各 2 回は原因を切り分けるための診断で、公開版の短縮率は新旧の公開版を対にした試行で算出します。[実装と IPv4・IPv6 の検証](https://github.com/hinoshiba/dockerfiles/pull/419)
+
 ### ホストの起動順とパッケージ引き渡しを変更した第 2 回
 
 2026 年 12 月 2 日（日本時間）、同じ M1 Pro・16 GiB の Mac で、新旧の既定設定を再度 3 組測定しました。Apple container 1.0.0 の未登録サービス、空のストア・HOME・AI キャッシュから毎回始め、`make test target=codex` に配布方法を指定せず、公開イメージの digest を固定しました。両 CLI と全プラグインまでの中央値は **82.31 秒から 42.32 秒へ、48.59% 短縮**しました。今回の旧版中央値の半分は 41.15 秒で、目標まで 1.16 秒を残しました。[各回のハッシュ・時間・先読みの状態](benchmarks/apple-first-command/public-ai-handoff-matched.json)
