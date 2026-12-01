@@ -51,6 +51,24 @@ AI のアプリ中継でも同じ両 CLI とフルプラグインを検証しま
 
 workbench の直接取得の 6 回目は、作業中の launcher ソースのハッシュが途中で変わり、時間を採用しませんでした。先の 5 回に記録された全ハッシュに一致する `ee9cabf` を独立した checkout に用意し、最後の条件だけを再実行しました。先の 5 回と再実行の記録は元のファイルのまま掲載しています。この workbench の 6 回および公開前の直接取得で記録された `vminitPresentAfterSystemStart` は、当時の計測器が Swift の JSON でエスケープされた文字を正しく読み取れず、取得時点の判定には使用できません。コマンド完了後の vminit の OCI digest と展開済みスナップショットは全回で検証済みです。後続の AI 直接計測では JSON を解析し、全試行でサービス起動直後の状態に vminit がないことを確認しました。
 
+### Screen の公開後検証
+
+後続ビルドで `latest` と `202648` が示すインデックスは workbench `b44cafb96240…`、AI `ccc7dc9ef083…` になりました。通常の公開ワークフローが両アーキテクチャ・provenance を保持して補助アーカイブを公開し、arm64 manifest と subject の対応、BGZF ヘッダーと Content-Length を照合しました。公開したアーカイブのサイズは workbench 892,452,542 B、AI 984,176,368 B です。[公開ワークフロー](https://github.com/hinoshiba/dockerfiles/actions/runs/46536482062)・[中間リリースの公開記録](benchmarks/apple-first-command/screen-intermediate-release-index.json)
+
+Docker Desktop の arm64 イメージで全 29 個の diffID が一致しました。標準設定で Screen 1 セッションに Vim 1 個と Bash 2 個が生存していましたが、ファイルを開いていない Vim のタイトルは初期化後も `[]` で、`vim` を待つ実機テストは 90 秒後に失敗しました。利用者の独自 2 ペイン構成は初回・既存ホーム・再 attach と終了を確認し、一般ユーザーの Vim 描画は 30 状態・698 行で差分がありませんでした。Apple の実ゲストでも同じ Screen セッションの先頭が `vim` から `[]` になり、2 秒後にも戻りませんでした。両イメージの準備済み EXT4、マウント・署名・分離、Docker の振り分けを切り替える 2 通りの指定、終了状態と broker の停止は確認できました。このインデックスでの速度比較は実施していません。名前付きの `make start` が必要なプラットフォーム以外も取得する挙動は別のテストで扱います。[未命名 Vim バッファの回帰記録](https://github.com/hinoshiba/dockerfiles/issues/397)・[名前付き起動での取得範囲](https://github.com/hinoshiba/dockerfiles/issues/399)
+
+#### 修正版での確認
+
+修正版の公開イメージとホスト `637d3b3` を使い、ストア・カーネル・ホームがすべて空の状態から、通常の `make test target=workbench` で Cargo 1.100.0 と rustfmt 1.11.0 が使えるまでを 1 組測りました。通常 OCI と推奨 Kata 全体の取得では **68.91 秒**、準備済み EXT4・検証済み Kata コンポーネント・vminit の先行取得を有効にした経路では **30.29 秒**（56.0% 短縮）でした。サービス・カーネルの準備は 21.74 → 3.86 秒です。開始前後のタグ、インストールしたカーネルと vminit の SHA-256、終了時の専用ストア削除を照合しました。直接取得した全通信量と金額は測定していません。先の公開リリースの 3 組から独立した確認です。[この 1 組の実行記録](benchmarks/apple-first-command/screen-final-workbench-cold.json)
+
+修正を含む workbench の通常公開では amd64・arm64 のビルドとタグ公開が 55 分 13 秒、補助ディスク公開が 1 分 48 秒でした。`latest` と `202648` はともに完全な index `b1c0ea28a75f…` を指しました。arm64 manifest は `c799587c57a3…`、BGZF アーカイブは 892,455,208 B です。AI の index は `ccc7dc9ef083…` でした。[最終リリース](https://github.com/hinoshiba/dockerfiles/actions/runs/46557419068)・[Linux manifest と補助ディスクの照合](benchmarks/apple-first-command/screen-final-release-index.json)
+
+この workbench は、GNU Screen の非 ASCII のウィンドウ名を `vim` と表示し、Vim と NERDTree では元のファイル名を表示します。公開イメージの実 PTY を署名済み iTerm2 3.7.9 に再生し、強制再描画前後のピクセルを比較しました。日本語名のファイルを選択した 91×28 セルでは修正前の Metal 191,384・旧描画方式 190,219 ピクセル、40×24 では 88,418・87,949 が変化しました。修正版はどちらのサイズ・描画方式でも 0 ピクセルでした。標準の 3 ペインを使う別の 91×28 テストも、両描画方式で 122 ピクセルから 0 になりました。[端末記録の SHA-256 と描画結果](benchmarks/apple-first-command/screen-iterm2-render.json)・[日本語名を扱う Screen の改修](https://github.com/hinoshiba/dockerfiles/pull/403)
+
+この公開 workbench の Apple 通常 OCI・準備済み EXT4、Docker Desktop の一般ユーザーで、Vim の 36 状態・758 行がそれぞれ全セル一致しました。Docker 側は UID 1000 で外部ネットワークを無効にし、初期・既存 HOME と標準・独自 Screen 設定の 4 起動を確認しました。Apple 側でも新規 4 起動・保持済み 4 起動で detach・再 attach・終了が成功しました。[描画試験](../tests/screen-vim-grid.sh)・[Docker 実行記録](benchmarks/apple-first-command/screen-final-docker-qa.json)
+
+Apple では公開した workbench と claude-codex の準備済みディスクで、使い捨て SSH 鍵による署名、Docker socket、読み取り専用・書き込み共有、AI のマスク、同時起動の分離と後片付けを確認しました。通常 workbench の実行先 3 通りと 2 通りの無効化指定、コマンドの終了コードと broker の停止も確認済みです。[準備済みディスク試験](../tests/apple_prepared_root_smoke.py)・[workbench の振り分け試験](../tests/workbench-routing-smoke.py)
+
 ### Apple CLI が上流から基盤を用意する場合
 
 `--official-bootstrap` は新しい HOME・設定・ストアから公式の `container system start --enable-kernel-install` を実行します。初期化用イメージやカーネルをローカルに用意する必要はありません。Apple が推奨する Kata リリースを CLI が取得して標準カーネルを配置します。サービス起動後に vminit がない場合は、通常の VM 作成処理が GHCR から取得・展開します。公式経路で配置されたカーネル・vminit の SHA-256、OCI の各オブジェクトと EXT4 の存在を検証します。独自リレーを通らない上流基盤の実通信バイト数は `null` と記録します。Docker Hub のアプリは匿名リレーを通し、実ゲストのコマンドは前節と同じ方法で測ります。GHCR に対して Apple CLI のログイン登録がないことをホスト名の一覧で確認しています。[Apple の初期化](https://github.com/apple/container/blob/1.0.0/Sources/ContainerCommands/System/SystemStart.swift)・[VM 作成時の vminit 取得](https://github.com/apple/container/blob/1.0.0/Sources/Services/ContainerAPIService/Client/Utility.swift#L121-L146)
