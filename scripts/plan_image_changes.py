@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from image_build import APPLE_PUBLISH_ACTION, IMAGES, affected, changed_paths, publish_groups
+from image_build import APPLE_PUBLISH_ACTION, COMPOSITES, IMAGES, affected, changed_paths, publish_groups
 
 
 # These files can change the contents, platforms, or tags that reach a registry.
@@ -16,6 +16,7 @@ PUBLISH_INPUTS = {
     '.github/workflows/publish_group.yml',
 }
 SCREEN_FIXTURES = {'tests/screen-vim-grid.sh', 'tests/screen-vim-grid.vim'}
+NATIVE_RELEASE = {'scripts/native_composite_release.py', '.github/workflows/publish_native_composites.yml'}
 
 
 def plan(repo, paths):
@@ -24,13 +25,15 @@ def plan(repo, paths):
 
     publish_paths = [path for path in paths
                      if path.startswith(('dockerfiles/', 'version/', APPLE_PUBLISH_ACTION)) or path in PUBLISH_INPUTS]
-    validate_all = 'scripts/plan_image_changes.py' in paths
+    validate_all = not {'scripts/plan_image_changes.py', '.github/workflows/publish_selected_group.yml'}.isdisjoint(paths)
     screen_changed = not SCREEN_FIXTURES.isdisjoint(paths)
-    compact_ai_changed = 'scripts/apple_rootfs_xz.py' in paths
+    release_targets = set(COMPOSITES) if not NATIVE_RELEASE.isdisjoint(paths) else set()
+    if 'scripts/apple_rootfs_xz.py' in paths:
+        release_targets.add('claude-codex')
     validate = [image for image in IMAGES
                 if validate_all or (image == 'workbench' and screen_changed)
-                or (image == 'claude-codex' and compact_ai_changed) or affected(repo, image, paths)]
-    publish = [image for image in IMAGES if (image == 'claude-codex' and compact_ai_changed)
+                or image in release_targets or affected(repo, image, paths)]
+    publish = [image for image in IMAGES if image in release_targets
                or (publish_paths and affected(repo, image, publish_paths))]
     return validate, publish_groups(publish)
 

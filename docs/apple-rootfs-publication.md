@@ -4,7 +4,7 @@ workbench と claude-codex のリリースでは、Buildx Bake が作成した L
 
 ## リリースから追跡する
 
-1. Bake が amd64、arm64 およびビルドの provenance を含む index を公開します。配布処理にはタグと今回の Bake の index digest を渡します。
+1. 公開対象の workbench・claude-codex を、同じ Git コミットと週タグで amd64 と arm64 のネイティブ Linux ランナーに振り分けます。各ランナーは両イメージの共有ステージを 1 回の Bake でビルドし、結果を digest で登録します。公開ジョブは両アーキテクチャの manifest とそのビルド来歴を照合して OCI index を組み立てます。展開済みディスクの作成にもこの index digest を渡します。[Docker の分散ビルド手順](https://docs.docker.com/build/ci/github-actions/multi-platform/)・[GitHub のネイティブランナー](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
 2. `skopeo copy --preserve-digests` で、その index が指す arm64 manifest とレイヤーを取得します。Linux 上の `umoci unpack` がレイヤー順、whiteout、所有者、パーミッション、拡張属性を適用します。イメージ内のプログラムの実行は不要です。
 3. `mke2fs -d` で sparse EXT4 を生成し、`e2fsck -fn` で整合性を検証します。Apple container 1.0.0 の元のディスクと同じ論理容量 512 GiB、4 KiB ブロック、256 バイト inode を使います。GNU sparse PAX 1.0 に実データのある領域を記録し、HTSlib の bgzip（レベル 4、4 スレッド）で圧縮します。BGZF の各ブロックは最大 64 KiB で、通常の gzip でも順に復元できます。[HTSlib の BGZF 形式とコマンド](https://www.htslib.org/doc/bgzip.html)
 4. 公開済み arm64 manifest を `subject` とする OCI artifact manifest を作成します。その descriptor を元の index に追加し、同一リリースの `latest` と週タグを更新します。通常のプラットフォーム選択では Docker が従来の Linux イメージを取得します。元の index digest と各プラットフォームの digest でも直接取得できます。[OCI manifest の subject と artifactType](https://github.com/opencontainers/image-spec/blob/v1.1.1/manifest.md) [BuildKit の provenance の格納](https://docs.docker.com/build/metadata/attestations/attestation-storage/)
@@ -24,7 +24,7 @@ oras manifest fetch docker.io/hinoshiba/claude-codex:latest |
 
 Apple 用の識別子は `application/vnd.hinoshiba.apple-rootfs.v1` です。descriptor の `io.hinoshiba.apple-rootfs.subject` と artifact 内の `subject.digest` は同じ arm64 manifest を指します。Docker 通常利用の際には、追加のディスクを取得する必要はありません。
 
-Bake の出力から各対象の `containerimage.digest`（`sha256:` と小文字の16進数64桁）を選び、公開処理に渡します。対象のダイジェストが1つでも欠ける場合は、レジストリ操作を始める前に停止します。過去の2イメージ同時公開では、来歴情報を含む Bake JSON が137,740文字（UTF-8 で137,772バイト）となり、環境変数1個に設定したため Ubuntu のランナーでシェルを起動できませんでした。現在のダイジェスト入力は1対象71バイトです。[当該 GitHub Actions 実行](https://github.com/hinoshiba/dockerfiles/actions/runs/46520937516/job/142209274137)
+各アーキテクチャの Bake は、対象ごとの `containerimage.digest`（`sha256:` と小文字の16進数64桁）を小さな JSON に記録します。公開ジョブは両方の記録を同じコミット・週・実行 ID と照合し、全ターゲットが揃った段階でタグを更新します。過去の2イメージ同時公開では、来歴情報を含む Bake JSON が137,740文字（UTF-8 で137,772バイト）となり、環境変数1個に設定したため Ubuntu のランナーでシェルを起動できませんでした。現在のダイジェスト入力は1対象71バイトです。[当該 GitHub Actions 実行](https://github.com/hinoshiba/dockerfiles/actions/runs/46520937516/job/142209274137)
 
 ## コストと検証
 
@@ -44,7 +44,9 @@ sudo python3 tests/apple-rootfs-metadata-smoke.py
 
 ## 公開済みイメージのディスク配布を再開する
 
-Bake が両アーキテクチャのイメージを公開した後で Apple ディスクの配布が止まった場合は、成功した Bake の build record から各ターゲットの OCI index digest と週タグを取得します。build record のターゲット名、exporter の出力先と週タグ、`Result` の OCI index digest を確認してください。次の変数にその値を設定してから実行します。
+両アーキテクチャの公開後に Apple ディスクの配布が止まった場合は、該当する GitHub Actions 実行で `gh run rerun <run-id> --failed` を使います。`volumes` ジョブは公開済みの index digest と同じソースからディスク配布を再開します。
+
+workbench を含む公開を手動で修復するときは、`promote` ジョブのサマリーにある週タグと各ターゲットの統合済み OCI index digest を使います。以前の単一ビルダーのリリースでは、成功した Bake の build record の週タグと `Result` を参照してください。
 
 ```sh
 gh workflow run repair_apple_rootfs.yml --ref master \

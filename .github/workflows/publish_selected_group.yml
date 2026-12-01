@@ -1,0 +1,35 @@
+name: Route selected release images
+on:
+  workflow_call:
+    inputs:
+      images:
+        required: true
+        type: string
+      lock:
+        required: true
+        type: string
+    secrets:
+      DOCKER_USERNAME:
+        required: true
+      DOCKER_PASSWORD:
+        required: true
+permissions:
+  contents: read
+jobs:
+  composites:
+    if: inputs.lock == 'composites'
+    uses: ./.github/workflows/publish_native_composites.yml
+    with:
+      images: ${{ inputs.images }}
+    secrets:
+      DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+      DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+  other:
+    if: inputs.lock != 'composites'
+    uses: ./.github/workflows/publish_group.yml
+    with:
+      lock: ${{ inputs.lock }}
+      images: ${{ inputs.images }}
+    secrets:
+      DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+      DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}

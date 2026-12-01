@@ -77,7 +77,7 @@ Go / Rust / Node / Python のバージョン変更は workbench と claude-codex
 Dockerfile を直接使う場合は `scripts/image_build.py <image>` が出力する `build_args` を
 各 `--build-arg` に渡してください。
 
-週次配布と master への push では、配布対象に workbench と claude-codex の両方が含まれると、同じ Buildx ビルダーで両ターゲットを解決します。各アーキテクチャの共通ステージを 1 回ビルドし、両方のイメージに同じレイヤーを使えます。片方だけに関係する変更は、そのイメージだけを配布します。週次と push が重なったときは同じ配布先のジョブをキューで順に実行し、順番が来た時点のデフォルトブランチからビルドします。実際に配布したコミットはジョブのサマリーに記録します。[Docker Buildx Bake](https://docs.docker.com/build/bake/targets/)・[GitHub Actions のキュー](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
+週次配布と master への push では、配布対象に workbench と claude-codex の両方が含まれると、amd64 と arm64 の各ネイティブランナーで両ターゲットをまとめてビルドします。共通ステージはアーキテクチャごとに 1 回実行し、両イメージで同じレイヤーを使います。片方だけに関係する変更は、そのイメージだけを配布します。週次と push が重なったときは同じ配布先のジョブをキューで順に実行し、順番が来た時点のデフォルトブランチからビルドします。実際に配布したコミットはジョブのサマリーに記録します。[Docker Buildx Bake](https://docs.docker.com/build/bake/targets/)・[GitHub Actions のキュー](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
 
 PR の検証用ワークフローを変更すると全 8 イメージで検証します。テストだけの変更で master にイメージを再配布することはありません。Workbench の設定ファイルと検証用ワークフローを同時に変更した場合は、全 8 イメージを検証し、Workbench だけを配布します。
 

@@ -1,0 +1,166 @@
+name: Publish native composite images
+on:
+  workflow_call:
+    inputs:
+      images:
+        required: true
+        type: string
+    secrets:
+      DOCKER_USERNAME:
+        required: true
+      DOCKER_PASSWORD:
+        required: true
+permissions:
+  contents: read
+# Repair and earlier release workflows use the same group. Hold it across
+# source selection, both native runners, canonical tags and prepared volumes.
+concurrency:
+  group: publish-composites
+  queue: max
+env:
+  IMAGES: ${{ inputs.images }}
+jobs:
+  select:
+    runs-on: ubuntu-24.04
+    outputs:
+      source: ${{ steps.selection.outputs.source }}
+      week: ${{ steps.selection.outputs.week }}
+      previous: ${{ steps.selection.outputs.previous }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Pin the checkout, UTC release week and current public tags
+        id: selection
+        run: |
+          source=$(git rev-parse HEAD)
+          week=$(date -u +%Y%U)
+          snapshot="$RUNNER_TEMP/previous-tags.json"
+          python3 scripts/native_composite_release.py snapshot --images "$IMAGES" --source "$source" \
+            --week "$week" --run "$GITHUB_RUN_ID" --out "$snapshot"
+          printf 'source=%s\nweek=%s\nprevious=%s\n' "$source" "$week" "$(jq -c . "$snapshot")" >> "$GITHUB_OUTPUT"
+          printf 'Publishing %s at %s for UTC week %s\n' "$IMAGES" "$source" "$week" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: select
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      ARCH: ${{ matrix.arch }}
+      SOURCE: ${{ needs.select.outputs.source }}
+      WEEK: ${{ needs.select.outputs.week }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.select.outputs.source }}
+          persist-credentials: false
+      - name: Prepare the native digest-only Bake plan
+        run: |
+          case "$ARCH:$(uname -m)" in amd64:x86_64|arm64:aarch64) ;; *) exit 1 ;; esac
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          echo "Native $ARCH, $(nproc) available CPUs"
+          free -h
+          df -h "$RUNNER_TEMP"
+          python3 scripts/native_composite_release.py plan --images "$IMAGES" --source "$SOURCE" \
+            --week "$WEEK" --arch "$ARCH" --out "$RUNNER_TEMP/native-bake.json"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+      - name: Build all selected images together for this architecture
+        id: bake
+        uses: docker/bake-action@v6
+        with:
+          source: .
+          files: ${{ runner.temp }}/native-bake.json
+      - name: Record the immutable native output digests
+        env:
+          WORKBENCH_DIGEST: ${{ fromJSON(steps.bake.outputs.metadata)['workbench']['containerimage.digest'] }}
+          AI_DIGEST: ${{ fromJSON(steps.bake.outputs.metadata)['claude-codex']['containerimage.digest'] }}
+        run: |
+          python3 scripts/native_composite_release.py record --images "$IMAGES" --source "$SOURCE" \
+            --week "$WEEK" --arch "$ARCH" --run "$GITHUB_RUN_ID" --workbench-digest "$WORKBENCH_DIGEST" \
+            --ai-digest "$AI_DIGEST" --out "$RUNNER_TEMP/$ARCH.json"
+          cat "$RUNNER_TEMP/$ARCH.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-composite-${{ github.run_id }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/${{ matrix.arch }}.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
+  promote:
+    needs: [select, build]
+    runs-on: ubuntu-24.04
+    env:
+      SOURCE: ${{ needs.select.outputs.source }}
+      WEEK: ${{ needs.select.outputs.week }}
+    outputs:
+      workbench-digest: ${{ steps.indexes.outputs.workbench-digest }}
+      ai-digest: ${{ steps.indexes.outputs.ai-digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.select.outputs.source }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: native-composite-${{ github.run_id }}-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/native-digests
+      - uses: oras-project/setup-oras@22ce207df3b08e061f537244349aac6ae1d214f6
+        with:
+          url: https://github.com/oras-project/oras/releases/download/v1.4.0/oras_1.4.0_linux_amd64.tar.gz
+          checksum: d8e1dce2fd8ce996f1d901845b688eb0cf505a6082897606f053825bb47935d1
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+      - name: Verify both platforms and attestations before promoting release tags
+        id: indexes
+        env:
+          PREVIOUS: ${{ needs.select.outputs.previous }}
+        run: |
+          printf '%s\n' "$PREVIOUS" > "$RUNNER_TEMP/previous-tags.json"
+          python3 scripts/native_composite_release.py promote --images "$IMAGES" --source "$SOURCE" \
+            --week "$WEEK" --run "$GITHUB_RUN_ID" --expected "$RUNNER_TEMP/previous-tags.json" \
+            --amd64 "$RUNNER_TEMP/native-digests/amd64.json" --arm64 "$RUNNER_TEMP/native-digests/arm64.json" \
+            --out "$RUNNER_TEMP/canonical-digests"
+          cat "$RUNNER_TEMP/canonical-digests" >> "$GITHUB_OUTPUT"
+          {
+            printf 'Canonical indexes for source `%s` and UTC week `%s`\n\n' "$SOURCE" "$WEEK"
+            sed -n '/=sha256:/s/^/    /p' "$RUNNER_TEMP/canonical-digests"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  volumes:
+    needs: [select, promote]
+    runs-on: ubuntu-24.04
+    env:
+      WEEK: ${{ needs.select.outputs.week }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.select.outputs.source }}
+          persist-credentials: false
+      - name: Select the same tags for Apple root volumes
+        run: python3 scripts/release_images.py --images "$IMAGES" --week "$WEEK" > "$RUNNER_TEMP/image-release.json"
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+      - name: Publish the verified Apple volumes for the canonical indexes
+        uses: ./.github/actions/publish-apple-rootfs
+        with:
+          plan: ${{ runner.temp }}/image-release.json
+          workbench-digest: ${{ needs.promote.outputs.workbench-digest }}
+          ai-digest: ${{ needs.promote.outputs.ai-digest }}
