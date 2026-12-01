@@ -17,10 +17,12 @@ import stat
 import struct
 import tarfile
 import tempfile
+import time
 import uuid
 import zlib
 from typing import NamedTuple, Optional
 from urllib.error import HTTPError, URLError
+from urllib.request import ProxyHandler, build_opener
 
 from apple_rootfs_gzip import open_rootfs_gzip
 from oci_registry import INDEX, MANIFEST, Registry, digest
@@ -106,6 +108,40 @@ def compact_layer(index, canonical, bgzf, expected, logical, allocated):
     return layer
 
 
+def cold_ai_index(registry):
+    from apple_ai_packages import NoRedirect, chunks, system_proxy
+    transport = {'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy', 'ssl_cert_file', 'ssl_cert_dir'}
+    if (registry.origin != 'https://registry-1.docker.io' or registry.repository != 'hinoshiba/claude-codex'
+            or any(value and key.lower() in transport for key, value in os.environ.items()) or system_proxy()):
+        return registry.tagged_index()
+    # Docker Hub documents this anonymous pull endpoint. If it changes, let
+    # the registry supply its current challenge through the usual index lookup.
+    url = 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:hinoshiba/claude-codex:pull'
+    deadline = time.monotonic() + 2
+    token = None
+    try:
+        with build_opener(ProxyHandler({}), NoRedirect()).open(url, timeout=1) as response:
+            if response.status != 200:
+                raise ValueError('Unexpected Docker Hub token response')
+            record = json.loads(b''.join(chunks(response, 32 * 1024, deadline)))
+        if isinstance(record, dict):
+            token = record.get('token') or record.get('access_token')
+    except HTTPError as error:
+        error.close()
+    except (OSError, ValueError, HTTPException, RecursionError):
+        pass
+    if isinstance(token, str) and re.fullmatch(r'[A-Za-z0-9._~+/-]+=*', token):
+        registry.token = token
+        try:
+            return registry.tagged_index()
+        except HTTPError as error:
+            error.close()
+            if error.code not in (401, 403):
+                raise
+            registry.token = None
+    return registry.tagged_index()
+
+
 class Delivery:
     def __init__(self, registry, layer, logical_size, allocated_size, config):
         self.registry = registry
@@ -125,9 +161,9 @@ class Delivery:
         return self._config
 
     @classmethod
-    def resolve(cls, image, *, config_pool=None):
+    def resolve(cls, image, *, config_pool=None, cold_public_ai=False):
         registry = Registry(image)
-        index = registry.tagged_index()
+        index = cold_ai_index(registry) if cold_public_ai else registry.tagged_index()
         candidates = [d for d in index.get('manifests', []) if d.get('artifactType') == TYPE]
         if not candidates:
             return None
@@ -177,6 +213,10 @@ class Delivery:
         if compact is not None:
             delivery.legacy_layer = layer
         return delivery
+
+    @property
+    def supports_direct_ai_seeds(self):
+        return (self.config.get('config', {}).get('Labels') or {}).get('io.hinoshiba.apple-ai-direct-seeds') == '1'
 
     @classmethod
     def for_image(cls, image, cache, *, initial_lookup=None):

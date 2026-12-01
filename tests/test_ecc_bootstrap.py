@@ -4,8 +4,10 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import tempfile
+import time
 import unittest
 
 
@@ -19,11 +21,22 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
 
 root = Path(os.environ["ECC_TEST_DIR"])
 args = sys.argv[1:]
 with (root / "calls.jsonl").open("a") as stream:
     stream.write(json.dumps(args) + "\n")
+if args[:2] == ["plugin", "install"] and (root / "require-early").exists():
+    for _ in range(300):
+        if (root / "early-npm-pid").exists():
+            break
+        time.sleep(0.01)
+    else:
+        raise RuntimeError("Expected the isolated npm job before native install")
+    (root / "native-install-pid").write_text(str(os.getpid()))
+    if (root / "pause-native").exists():
+        time.sleep(30)
 if os.environ.get("ECC_FAIL") == " ".join(args[:3]):
     sys.exit(23)
 state_file = root / "state.json"
@@ -75,13 +88,21 @@ from pathlib import Path
 import sys
 import time
 
-root = Path(os.environ["ECC_TEST_DIR"])
+root = Path(os.environ.get("ECC_TEST_DIR") or Path(sys.argv[0]).resolve().parent.parent)
 name = Path(sys.argv[0]).name
 with (root / "runtime.jsonl").open("a") as stream:
     stream.write(json.dumps({"name":name, "args":sys.argv[1:], "cwd":os.getcwd()}) + "\n")
 if os.environ.get("ECC_FAIL_RUNTIME") == name:
     sys.exit(27)
 if name == "npm":
+    if not os.environ.get("ECC_TEST_DIR"):
+        assert Path.home().resolve() == Path.cwd().resolve()
+        assert not any(k in os.environ for k in ("NPM_TOKEN", "NODE_AUTH_TOKEN", "GIT_ASKPASS"))
+        (root / "early-npm-pid").write_text(str(os.getpid()))
+        if (root / "pause-npm").exists():
+            time.sleep(30)
+        if (root / "fail-early").exists():
+            sys.exit(23)
     time.sleep(float(os.environ.get("ECC_RUNTIME_PAUSE", "0")))
     assert "--omit=dev" in sys.argv and "--ignore-scripts" in sys.argv
     assert not Path(".npmrc").exists()
@@ -134,6 +155,118 @@ class EccBootstrapTests(unittest.TestCase):
     def run_script(self, **environment):
         return subprocess.run(["bash", str(self.script)], env=dict(self.env, **environment),
                               capture_output=True, text=True, timeout=15)
+
+    def prepare_local_mirror(self, change_lock=False):
+        repository = self.root / "reviewed"
+        repository.mkdir()
+        git_env = {"PATH": "/usr/bin:/bin", "HOME": str(self.home), "GIT_CONFIG_NOSYSTEM": "1",
+                   "GIT_CONFIG_GLOBAL": os.devnull}
+        def git(*args):
+            return subprocess.check_output(["/usr/bin/git", "-C", str(repository), *args], env=git_env,
+                                           stderr=subprocess.DEVNULL, text=True).strip()
+        git("init", "-q", "--template=")
+        for name in ("package.json", "package-lock.json"):
+            (repository / name).write_bytes((self.root / name).read_bytes())
+        if change_lock:
+            (repository / "package-lock.json").write_text(LOCK + " ")
+        git("add", "package.json", "package-lock.json")
+        git("-c", "user.name=Fixture", "-c", "user.email=f@example.invalid", "commit", "-qm", "Reviewed dependencies")
+        revision = git("rev-parse", "HEAD")
+        seed = self.root / "ecc.git"
+        git("clone", "--bare", "--no-hardlinks", str(repository), str(seed))
+        git("--git-dir=" + str(seed), "config", "remote.origin.url", "https://github.com/affaan-m/ECC.git")
+        wrapper = self.root / "use-mirror.sh"
+        wrapper.write_text('shift\nexec claude "$@"\n')
+        source = self.script.read_text().replace(REVISION, revision)
+        source = source.replace('Path("/run/dockerfiles-ai-plugins/ecc.git")', 'Path(' + repr(str(seed)) + ')')
+        source = source.replace('"/usr/local/bin/with-plugin-source.sh"', repr(str(wrapper)))
+        self.script.write_text(source)
+        for name in list(self.env):
+            if name.lower().startswith('npm_config_') or name.lower() in {
+                    'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy', 'npm_token', 'node_auth_token',
+                    'ssl_cert_file', 'ssl_cert_dir', 'node_extra_ca_certs', 'node_options'}:
+                self.env.pop(name)
+        self.env.update(ECC_RECORD_SHA=revision, DOCKERFILES_AI_PLUGIN_SEEDS="1")
+
+    def test_verified_mirror_overlaps_native_install_and_checks_installed_manifests(self):
+        self.prepare_local_mirror()
+        (self.root / "require-early").touch()
+        (self.root / "package-lock.json").write_text(LOCK + " ")
+        result = self.run_script()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("differs from the reviewed", result.stderr)
+        self.assertFalse(self.marker.exists())
+        lock = self.config / "plugins/cache/dockerfiles-ecc/ecc/2.2.3/package-lock.json"
+        self.assertFalse((lock.parent / "node_modules").exists())
+        lock.write_text(LOCK)
+        self.assertEqual(self.run_script().returncode, 0)
+
+    def test_verified_dependencies_are_installed_only_after_native_user_install(self):
+        self.prepare_local_mirror()
+        (self.root / "require-early").touch()
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("[skills:ecc] Installed verified staged dependencies.", result.stderr)
+        self.assertTrue(self.marker.is_file())
+        self.assertEqual(len([call for call in self.runtime_calls() if call["name"] == "npm"]), 1)
+        self.assertIn(["plugin", "install", PLUGIN, "--scope", "user", "--config", "hooks_enabled=false"], self.calls())
+        self.assertFalse(list((self.config / "plugins").glob(".dockerfiles-ecc-deps-*")))
+
+    def test_failed_early_npm_uses_the_installed_manifests_for_a_serial_retry(self):
+        self.prepare_local_mirror()
+        (self.root / "fail-early").touch()
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("Installed verified staged dependencies", result.stderr)
+        self.assertEqual([call["name"] for call in self.runtime_calls()], ["npm", "npm", "node"])
+
+    def test_mirror_with_different_lock_uses_reviewed_native_install(self):
+        self.prepare_local_mirror(change_lock=True)
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.root / "early-npm-pid").exists())
+        self.assertEqual([call["name"] for call in self.runtime_calls()], ["npm", "node"])
+
+    def test_custom_npm_configuration_avoids_anonymous_speculation(self):
+        self.prepare_local_mirror()
+        (self.home / ".npmrc").write_text("fund=false\n")
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.root / "early-npm-pid").exists())
+        self.assertEqual([call["name"] for call in self.runtime_calls()], ["npm", "node"])
+
+    def test_native_failure_cancels_the_inflight_npm(self):
+        self.prepare_local_mirror()
+        for name in ("require-early", "pause-npm"):
+            (self.root / name).touch()
+        result = self.run_script(ECC_FAIL="plugin install " + PLUGIN)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.marker.exists())
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int((self.root / "early-npm-pid").read_text()), 0)
+        self.assertFalse(list((self.config / "plugins").glob(".dockerfiles-ecc-deps-*")))
+
+    def test_cancelling_bootstrap_reaps_native_and_npm_processes(self):
+        self.prepare_local_mirror()
+        for name in ("require-early", "pause-npm", "pause-native"):
+            (self.root / name).touch()
+        proc = subprocess.Popen(["bash", str(self.script)], env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            for _ in range(500):
+                if (self.root / "native-install-pid").exists():
+                    break
+                time.sleep(0.01)
+            self.assertTrue((self.root / "native-install-pid").exists())
+            proc.send_signal(signal.SIGTERM)
+            proc.communicate(timeout=5)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            proc.communicate()
+        self.assertFalse(self.marker.exists())
+        for name in ("early-npm-pid", "native-install-pid"):
+            with self.assertRaises(ProcessLookupError):
+                os.kill(int((self.root / name).read_text()), 0)
 
     def calls(self):
         path = self.root / "calls.jsonl"
