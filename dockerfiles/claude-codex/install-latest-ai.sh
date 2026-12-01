@@ -12,7 +12,11 @@ esac
 seed="/run/dockerfiles-ai-packages/$1.tgz"
 if [[ ${DOCKERFILES_AI_PACKAGE_SEEDS:-} == 1 && -f $seed ]]; then
 	if [[ ${DOCKERFILES_AI_DIRECT_SEEDS:-} == 1 && -f /run/dockerfiles-ai-packages/$1-wrapper.tgz ]]; then
-		if python3 -I /usr/local/libexec/install-current-ai.py "$1" "$2"; then exit 0; fi
+		# On a fresh Apple guest, simultaneous A/AAAA queries from one UDP
+		# socket can wait a full resolver retry. Keep both address families.
+		if RES_OPTIONS="${RES_OPTIONS-single-request-reopen}" python3 -I /usr/local/libexec/install-current-ai.py "$1" "$2"; then
+			exit 0
+		fi
 	fi
 	if cache=$(npm config get cache) && node /usr/local/libexec/seed-npm-package.cjs "$(command -v npm)" "$cache" "$seed" "$1"; then
 		echo "[ai] Imported the $1 package seed into the guest npm cache."

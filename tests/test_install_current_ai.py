@@ -143,18 +143,26 @@ class CurrentPackageTests(unittest.TestCase):
             for name, code in [('id', 'echo 501'), ('python3', 'echo direct >> "$HOME/log"; exit "$DIRECT_STATUS"'),
                                ('node', 'echo import >> "$HOME/log"'), ('npm', 'echo "$1" >> "$HOME/log"; echo /tmp')]:
                 path = root / name
-                path.write_text('#!/bin/sh\n' + code + '\n')
+                capture = '' if name == 'id' else 'echo "${RES_OPTIONS-unset}" >> "$HOME/resolver"\n'
+                path.write_text('#!/bin/sh\n' + capture + code + '\n')
                 path.chmod(0o755)
             for packages, capability, status, expected in [
                     ('0', '1', '0', ['install']), ('1', '', '0', ['config', 'import', 'install']),
                     ('1', '1', '0', ['direct']), ('1', '1', '1', ['direct', 'config', 'import', 'install'])]:
-                with self.subTest(packages=packages, capability=capability, status=status):
-                    (root / 'log').write_bytes(b'')
-                    env = dict(PATH=tmp + os.pathsep + os.defpath, HOME=tmp, DIRECT_STATUS=status,
-                               DOCKERFILES_AI_PACKAGE_SEEDS=packages, DOCKERFILES_AI_DIRECT_SEEDS=capability)
-                    subprocess.run(['bash', str(launcher), 'claude', str(root / 'prefix')], env=env,
-                                   check=True, capture_output=True)
-                    self.assertEqual((root / 'log').read_text().splitlines(), expected)
+                for options in (None, '', 'rotate timeout:2'):
+                    with self.subTest(packages=packages, capability=capability, status=status, options=options):
+                        (root / 'log').write_bytes(b'')
+                        (root / 'resolver').write_bytes(b'')
+                        env = dict(PATH=tmp + os.pathsep + os.defpath, HOME=tmp, DIRECT_STATUS=status,
+                                   DOCKERFILES_AI_PACKAGE_SEEDS=packages, DOCKERFILES_AI_DIRECT_SEEDS=capability)
+                        if options is not None:
+                            env['RES_OPTIONS'] = options
+                        subprocess.run(['bash', str(launcher), 'claude', str(root / 'prefix')], env=env,
+                                       check=True, capture_output=True)
+                        self.assertEqual((root / 'log').read_text().splitlines(), expected)
+                        defaults = ['single-request-reopen' if step == 'direct' else 'unset' for step in expected]
+                        resolver = [options] * len(expected) if options is not None else defaults
+                        self.assertEqual((root / 'resolver').read_text().splitlines(), resolver)
 
     def test_bin_created_by_another_caller_is_never_replaced(self):
         with tempfile.TemporaryDirectory() as tmp:
