@@ -1,4 +1,5 @@
 """Use an image publisher's sparse EXT4 artifact as a private Apple guest root."""
+import base64
 import contextlib
 import ctypes
 import fcntl
@@ -17,7 +18,7 @@ import tarfile
 import tempfile
 import uuid
 import zlib
-from typing import NamedTuple
+from typing import NamedTuple, Optional
 from urllib.error import HTTPError, URLError
 
 from apple_rootfs_gzip import open_rootfs_gzip
@@ -27,6 +28,11 @@ from container_runtime import image_repository
 
 TYPE = 'application/vnd.hinoshiba.apple-rootfs.v1'
 LAYER = TYPE + '.ext4.tar+gzip'
+XZ_TYPE = 'application/vnd.hinoshiba.apple-rootfs-xz.v1'
+XZ_LAYER = XZ_TYPE + '.ext4.tar+xz'
+XZ_MANIFEST = 'io.hinoshiba.apple-rootfs.xz-manifest'
+XZ_FRAMES = 'io.hinoshiba.apple-rootfs.xz-frame-sizes'
+BGZF_DIGEST = 'io.hinoshiba.apple-rootfs.bgzf-digest'
 SUBJECT = 'io.hinoshiba.apple-rootfs.subject'
 PREFIX = 'dockerfiles-rootfs-'
 LABEL = 'io.hinoshiba.apple-rootfs.volume'
@@ -55,6 +61,50 @@ def reference_path(cache, image):
     return cache / 'references' / hashlib.sha256(image.encode()).hexdigest()
 
 
+def xz_raw_limit(allocated):
+    # The sparse tar also contains a bounded decimal extent map and PAX headers.
+    return min(16 * 1024**3, allocated + 8 * 1024**2)
+
+
+def compact_layer(index, canonical, bgzf, expected, logical, allocated):
+    entries = [entry for entry in index['manifests'] if entry.get('artifactType') == XZ_TYPE
+               and entry.get('annotations', {}).get(SUBJECT) == canonical['digest']]
+    if not entries and expected is None:
+        return None
+    if len(entries) != 1:
+        raise ValueError('Expected one compact Apple root filesystem')
+    entry = entries[0]
+    if (entry.get('digest') != expected
+            or entry.get('mediaType') != MANIFEST or type(entry.get('size')) is not int or not 0 < entry['size'] <= 64 * 1024
+            or not isinstance(entry.get('data'), str) or len(entry['data']) != 4 * ((entry['size'] + 2) // 3)):
+        raise ValueError('Unbound or oversized compact Apple manifest')
+    data = base64.b64decode(entry['data'], validate=True)
+    if descriptor(data, MANIFEST) != ref(entry):
+        raise ValueError('Invalid embedded Apple manifest digest or size')
+    manifest = json.loads(data)
+    if (manifest.get('schemaVersion') != 2 or manifest.get('mediaType') != MANIFEST
+            or manifest.get('artifactType') != XZ_TYPE or ref(manifest['subject']) != ref(canonical)
+            or ref(manifest['config']) != descriptor(b'{}', 'application/vnd.oci.empty.v1+json')
+            or len(manifest['layers']) != 1):
+        raise ValueError('Invalid compact Apple root filesystem manifest')
+    layer = manifest['layers'][0]
+    hints = layer['annotations']
+    if (layer.get('mediaType') != XZ_LAYER or hints.get('org.opencontainers.image.title') != 'snapshot.tar.xz'
+            or hints.get(BGZF_DIGEST) != bgzf['digest'] or digest(layer['digest']) == bgzf['digest']
+            or hints.get('io.hinoshiba.apple-rootfs.logical-bytes') != str(logical)
+            or hints.get('io.hinoshiba.apple-rootfs.allocated-bytes') != str(allocated)
+            or type(layer.get('size')) is not int or not 0 < layer['size'] <= 4 * 1024**3):
+        raise ValueError('Compact Apple disk does not match its compatibility disk')
+    try:
+        from apple_rootfs_xz import validate_sizes
+    except ImportError:
+        # Some Python installations omit the optional stdlib lzma module.
+        return None
+    if validate_sizes(json.loads(hints[XZ_FRAMES]), xz_raw_limit(allocated)) != layer['size']:
+        raise ValueError('Inconsistent compact Apple disk frame sizes')
+    return layer
+
+
 class Delivery:
     def __init__(self, registry, layer, logical_size, allocated_size, config):
         self.registry = registry
@@ -62,6 +112,7 @@ class Delivery:
         self.logical_size = logical_size
         self.allocated_size = allocated_size
         self.config = config
+        self.legacy_layer = None
 
     @classmethod
     def resolve(cls, image):
@@ -97,14 +148,18 @@ class Delivery:
         config = registry.json('blobs', manifest['config'])
         if config.get('os') != 'linux' or config.get('architecture') != 'arm64':
             raise ValueError('Incorrect canonical image platform')
-        return cls(registry, layer, logical, allocated, config)
+        compact = compact_layer(index, canonical, layer, artifact.get('annotations', {}).get(XZ_MANIFEST), logical, allocated)
+        delivery = cls(registry, compact or layer, logical, allocated, config)
+        if compact is not None:
+            delivery.legacy_layer = layer
+        return delivery
 
     @classmethod
-    def for_image(cls, image, cache):
+    def for_image(cls, image, cache, *, initial_lookup=None):
         # Match normal pull's offline behavior for a previously verified tag.
         saved = reference_path(cache, image)
         try:
-            delivery = cls.resolve(image)
+            delivery = initial_lookup.result() if initial_lookup is not None else cls.resolve(image)
         except (TypeError, KeyError, AttributeError, IndexError) as error:
             raise ValueError('Malformed OCI root filesystem release') from error
         except (URLError, TimeoutError, HTTPException) as error:
@@ -121,6 +176,10 @@ class Delivery:
         if delivery is None:
             saved.unlink(missing_ok=True)
             return None
+        if delivery.legacy_layer:
+            cached = cache / 'images' / digest(delivery.legacy_layer['digest'])[7:] / 'snapshot'
+            if cached.is_file():
+                delivery.layer = delivery.legacy_layer
         return delivery
 
     def remember(self, image, cache):
@@ -188,7 +247,13 @@ class Delivery:
                 # Decode only into unshared temporary storage. A failed digest,
                 # even after valid decompression, discards the entire disk.
                 with self.registry.stream('blobs', self.layer, 4 * 1024**3) as compressed:
-                    with open_rootfs_gzip(compressed) as source:
+                    if self.layer['mediaType'] == XZ_LAYER:
+                        from apple_rootfs_xz import open_xz
+                        frames = json.loads(self.layer['annotations'][XZ_FRAMES])
+                        archive = open_xz(compressed, frames, xz_raw_limit(self.allocated_size))
+                    else:
+                        archive = open_rootfs_gzip(compressed)
+                    with archive as source:
                         try:
                             unpack_from_stream(source, disk, self.logical_size, self.allocated_size)
                         except (EOFError, zlib.error) as error:
@@ -269,6 +334,8 @@ class PreparedGuest(NamedTuple):
     volume: str
     delivery: Delivery
     domain: str
+    ai_packages: Optional[Path] = None
+    ai_plugins: Optional[Path] = None
 
 
 def tar_header(stream):
@@ -459,17 +526,17 @@ def clone_disk(source, destination):
 
 
 @contextlib.contextmanager
-def guest_volume(runtime, cache, delivery):
+def guest_volume(runtime, cache, delivery, *, on_download=None):
     candidate = getattr(runtime, 'new_apple_init', None)
-    if candidate:
-        from apple_kernel import prefetch_init
-        # Release the verified template's lock before waiting for the native client.
-        with contextlib.ExitStack() as tasks:
-            def start_init():
+    # Release the template lock before joining the native image pull.
+    with contextlib.ExitStack() as tasks:
+        def start_downloads():
+            if on_download:
+                on_download()
+            if candidate:
+                from apple_kernel import prefetch_init
                 tasks.enter_context(prefetch_init(runtime, *candidate))
-            template = delivery.template(cache, on_download=start_init)
-    else:
-        template = delivery.template(cache)
+        template = delivery.template(cache, on_download=start_downloads)
     leases = lease_directory(runtime, cache)
     leases.mkdir(mode=0o700, parents=True, exist_ok=True)
     reap(runtime, cache)

@@ -58,6 +58,12 @@ def new_store(root):
         return False
 
 
+def store_path(app_root):
+    if app_root:
+        return Path(app_root).resolve()
+    return Path(pwd.getpwuid(os.getuid()).pw_dir) / 'Library/Application Support/com.apple.container'
+
+
 def active_root(runtime):
     status = json.loads(runtime.call(['system', 'status', '--format', 'json'], capture=True).stdout)
     if status.get('status') != 'running' or not os.path.isabs(status.get('appRoot', '')):
@@ -158,7 +164,7 @@ def prefetch_init(runtime, root, reference):
 def prepare(runtime, available, app_root):
     # Apple's default Application Support path is based on the login user's
     # home. An explicit --app-root is needed for isolated/custom stores.
-    root = app_root or Path(pwd.getpwuid(os.getuid()).pw_dir) / 'Library/Application Support/com.apple.container'
+    root = store_path(app_root)
     key = hashlib.sha256(os.fsencode(root)).hexdigest()
     directory = Path.home() / 'Library/Caches/dockerfiles/apple-first-boot' / key
     pending = directory / 'pending'

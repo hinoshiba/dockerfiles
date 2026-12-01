@@ -12,13 +12,14 @@ function update_latest_tools() {
 		exit 1
 	}
 	local codex_prefix=/run/dockerfiles-codex
+	local packages="DOCKERFILES_AI_PACKAGE_SEEDS=${DOCKERFILES_AI_PACKAGE_SEEDS:-}"
 	install -d -m 700 -o "${LOCAL_WHOAMI}" "$codex_prefix"
 	guest_bins="$guest_bins:$codex_prefix/bin"
 	# Keep the cooled image copy and existing user commands untouched.
 	echo "Updating Claude and Codex..."
-	sudo -H -u "${LOCAL_WHOAMI}" /usr/local/libexec/install-latest-ai claude "$user_home/.local" &
+	sudo -H -u "${LOCAL_WHOAMI}" env "$packages" /usr/local/libexec/install-latest-ai claude "$user_home/.local" &
 	local claude_install=$! status=0
-	sudo -H -u "${LOCAL_WHOAMI}" /usr/local/libexec/install-latest-ai codex "$codex_prefix" || status=$?
+	sudo -H -u "${LOCAL_WHOAMI}" env "$packages" /usr/local/libexec/install-latest-ai codex "$codex_prefix" || status=$?
 	wait "$claude_install" || status=$?
 	[[ $status == 0 ]] || return "$status"
 	hash -r
@@ -67,6 +68,7 @@ function setup_startup_tools() {
 		PATH="$guest_path" RUSTUP_HOME="$rustup_home" "${tool_env[@]}" \
 		SKILLS_BOOTSTRAP="${SKILLS_BOOTSTRAP:-}" \
 		SKILLS_REFRESH="${SKILLS_REFRESH:-}" \
+		DOCKERFILES_AI_PLUGIN_SEEDS="${DOCKERFILES_AI_PLUGIN_SEEDS:-}" \
 		ECC_BOOTSTRAP="${ECC_BOOTSTRAP:-}" \
 		bash /usr/local/bin/setup_skills.sh "$skills_scope" || true
 }

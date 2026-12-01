@@ -7,6 +7,16 @@ case "$1" in
 	claude) package=@anthropic-ai/claude-code; policy=--allow-scripts=@anthropic-ai/claude-code ;;
 	*) exit 2 ;;
 esac
+# Import only opaque bytes. npm independently resolves @latest and accepts a
+# cached body only when its digest matches the selected registry manifest.
+seed="/run/dockerfiles-ai-packages/$1.tgz"
+if [[ ${DOCKERFILES_AI_PACKAGE_SEEDS:-} == 1 && -f $seed ]]; then
+	if cache=$(npm config get cache) && node /usr/local/libexec/seed-npm-package.cjs "$(command -v npm)" "$cache" "$seed" "$1"; then
+		echo "[ai] Imported the $1 package seed into the guest npm cache."
+	else
+		echo "[ai] Package seed unavailable for $1; continuing with npm." >&2
+	fi
+fi
 npm install --global --prefix "$2" --registry=https://registry.npmjs.org \
 	--include=optional "$policy" --no-audit --no-fund "$package@latest"
 [[ -x "$2/bin/$1" ]] || { echo "npm did not install the $1 executable." >&2; exit 1; }

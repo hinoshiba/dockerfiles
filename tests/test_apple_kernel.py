@@ -244,8 +244,32 @@ class AppleKernelTests(unittest.TestCase):
                     CONTAINER_DEFAULT_PLATFORM=platform):
                 runtime = Mock()
                 runtime.engine = 'apple'
-                Launcher(Options(), runtime).ensure_runtime('test')
+                with patch.object(kernel, 'new_store', return_value=False):
+                    Launcher(Options(), runtime).ensure_runtime('test')
                 runtime.ensure.assert_called_once_with(compact_kernel=expected)
+
+    def test_new_ai_store_resolves_public_metadata_while_apple_starts(self):
+        entered, finish = threading.Event(), threading.Event()
+
+        def lookup(image):
+            entered.set()
+            self.assertTrue(finish.wait(3))
+            return image
+
+        def start(**kwargs):
+            self.assertTrue(entered.wait(3))
+            finish.set()
+
+        env = dict(DF_TARGET='codex', DF_CREATER='hinoshiba', DF_LOCALIMG='', DF_APPLE_ROOTFS='y',
+                   CONTAINER_DEFAULT_PLATFORM='linux/arm64', CONTAINER_APP_ROOT=str(self.root))
+        with patch.dict(os.environ, env), patch('launch.shutil.which', return_value='/usr/local/bin/container'), \
+                patch('apple_rootfs.Delivery.resolve', side_effect=lookup) as resolve:
+            runtime = Mock(engine='apple')
+            runtime.ensure.side_effect = start
+            launcher = Launcher(Options(), runtime)
+            launcher.ensure_runtime('test')
+            self.assertEqual(launcher.initial_ai_lookup.result(), launcher.o.image)
+            resolve.assert_called_once_with(launcher.o.image)
 
 
 if __name__ == '__main__':

@@ -23,6 +23,10 @@ from container_runtime import DOCKER_SERVER_VERSION, Runtime, image_repository
 from image_build import build_args as image_build_args, build_layout
 
 
+AI_PACKAGE_MOUNT = Path('/run/dockerfiles-ai-packages')
+AI_PLUGIN_MOUNT = Path('/run/dockerfiles-ai-plugins')
+
+
 class Options:
     def __init__(self):
         for key in ('target', 'tag', 'mount', 'root', 'autorm', 'creater', 'port',
@@ -32,7 +36,6 @@ class Options:
         self.repo = Path(os.environ.get('DF_REPO') or Path(__file__).resolve().parents[1])
         self.home = Path.home()
         self.engine = os.environ.get('DF_ENGINE') or 'auto'
-        self.apple_rootfs = os.environ.get('DF_APPLE_ROOTFS') or 'n'
         self.docker_backend = os.environ.get('DF_DOCKER_BACKEND') or 'auto'
         if self.docker_backend not in ('auto', 'docker'):
             raise ValueError('docker_backend must be auto or docker')
@@ -49,6 +52,9 @@ class Options:
         self.user = pwd.getpwuid(os.geteuid()).pw_name
         self.group = grp.getgrgid(os.getegid()).gr_name
         self.ai = self.target in ('codex', 'claude')
+        public_ai = self.ai and image_repository(self.image) == 'docker.io/hinoshiba/claude-codex'
+        latest = os.environ.get('AI_TOOLS') in (None, '', 'latest')
+        self.apple_rootfs = os.environ.get('DF_APPLE_ROOTFS') or ('auto' if public_ai and latest else 'n')
 
 
 def is_socket(path):
@@ -63,6 +69,7 @@ class Launcher:
         self.o = options or Options()
         self.runtime = runtime or Runtime(self.o.engine, self.o.auto_install)
         self.mount_sources = {}
+        self.initial_ai_lookup = None
 
     def check_target(self):
         if not self.o.target:
@@ -542,7 +549,7 @@ class Launcher:
                 raise ValueError('A prepared release requires the native linux/arm64 platform')
             cache = cache_path(self.o.home)
             with cache_lock(cache):
-                delivery = Delivery.for_image(self.o.image, cache)
+                delivery = Delivery.for_image(self.o.image, cache, initial_lookup=self.initial_ai_lookup)
                 if delivery is None:
                     if mode == 'auto':
                         return None
@@ -554,16 +561,57 @@ class Launcher:
                         raise ValueError('An explicit mount overlaps prepared root initialization')
                 domain = delivery.network_domain(self.runtime)
                 shim = delivery.shim(self.runtime, cache)
-                volume = resources.enter_context(guest_volume(self.runtime, cache, delivery))
+                staging = None
+
+                def start_ai_downloads():
+                    nonlocal staging
+                    packages, plugins = self.ai_prefetch_options(delivery)
+                    if packages or plugins:
+                        from apple_ai_packages import prefetch
+                        staging = resources.enter_context(prefetch(packages=packages, plugins=plugins,
+                                                                  cache=cache, rootfs_bytes=delivery.allocated_size))
+
+                volume = resources.enter_context(guest_volume(self.runtime, cache, delivery, on_download=start_ai_downloads))
                 delivery.remember(self.o.image, cache)
             reclaim(cache)
-            return PreparedGuest(shim, volume, delivery, domain)
+            packages, plugins = staging.ready() if staging else (None, None)
+            return PreparedGuest(shim, volume, delivery, domain, packages, plugins)
         except (OSError, ValueError, HTTPException, subprocess.CalledProcessError) as error:
             if mode != 'auto':
                 raise
             print(f'[runtime] Using the canonical OCI image after Apple root filesystem preparation failed ({error})',
                   file=sys.stderr)
             return None
+
+    def ai_prefetch_options(self, delivery):
+        if (not self.o.ai or self.o.daemon or os.environ.get('AI_TOOLS') not in (None, '', 'latest')
+                or image_repository(self.o.image) != 'docker.io/hinoshiba/claude-codex'):
+            return False, False
+        labels = delivery.config.get('config', {}).get('Labels') or {}
+        packages = labels.get('io.hinoshiba.apple-ai-package-prefetch') == '1'
+        plugins = labels.get('io.hinoshiba.apple-ai-plugin-prefetch') == '1'
+        # Explicit mounts and the project must keep their original contents.
+        for path in filter(None, (self.o.mount, self.o.work_dir)):
+            target = Path(os.path.normpath(path))
+            if target.is_relative_to(AI_PACKAGE_MOUNT) or AI_PACKAGE_MOUNT.is_relative_to(target):
+                packages = False
+            if target.is_relative_to(AI_PLUGIN_MOUNT) or AI_PLUGIN_MOUNT.is_relative_to(target):
+                plugins = False
+        if plugins:
+            enabled = os.environ.get('SKILLS_BOOTSTRAP', '').lower() not in ('0', 'no', 'false', 'off')
+            refresh = os.environ.get('SKILLS_REFRESH', '').lower() in ('1', 'yes', 'true', 'on')
+            config = self.o.home / '.shared_ai_cache' / '.claude'
+            ecc = os.environ.get('ECC_BOOTSTRAP', '').lower() not in ('0', 'no', 'false', 'off')
+            project = Path(self.o.work_dir) / '.claude'
+            state = config.with_name('.claude.json')
+            try:
+                plugins = (enabled and ecc and not refresh and not config.is_symlink()
+                           and not any(os.path.lexists(project / name) for name in ('settings.json', 'settings.local.json'))
+                           and (not os.path.lexists(state) or (state.is_file() and state.stat().st_size == 0))
+                           and (not config.exists() or (config.is_dir() and not any(config.iterdir()))))
+            except OSError:
+                plugins = False
+        return packages, plugins
 
     def launch_guest(self, testing, native_socket, prepared, command_on_attach):
         if not testing and not prepared:
@@ -611,6 +659,12 @@ class Launcher:
                     args.extend(['--label', 'io.github.hinoshiba.native-session=' + native_socket.parent.name])
             elif self.o.ai:
                 self.ai_options(args)
+                if prepared and prepared.ai_packages:
+                    self.mount(args, prepared.ai_packages, AI_PACKAGE_MOUNT, readonly=True)
+                    self.env(args, 'DOCKERFILES_AI_PACKAGE_SEEDS', '1')
+                if prepared and prepared.ai_plugins:
+                    self.mount(args, prepared.ai_plugins, AI_PLUGIN_MOUNT, readonly=True)
+                    self.env(args, 'DOCKERFILES_AI_PLUGIN_SEEDS', '1')
             elif not self.o.root:
                 args.extend(['--user', str(self.o.uid) + ':' + str(os.getgid())])
                 self.env(args, 'HOME', '/tmphome')
@@ -705,6 +759,18 @@ class Launcher:
                           and self.o.image_target in ('workbench', 'claude-codex')
                           and image_repository(self.o.image) == 'docker.io/hinoshiba/' + self.o.image_target
                           and os.environ.get('CONTAINER_DEFAULT_PLATFORM') in (None, '', 'linux/arm64'))
+        self.initial_ai_lookup = None
+        if compact_kernel and self.o.ai and action in ('all', 'start', 'test') and shutil.which('container'):
+            from apple_kernel import new_store, store_path
+            if new_store(store_path(os.environ.get('CONTAINER_APP_ROOT'))):
+                from concurrent.futures import ThreadPoolExecutor
+                from apple_rootfs import Delivery
+                # The OCI lookup only reads public metadata. Validate and use its
+                # result under the normal cache lock, after Apple is available.
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    self.initial_ai_lookup = pool.submit(Delivery.resolve, self.o.image)
+                    self.runtime.ensure(compact_kernel=True)
+                return
         self.runtime.ensure(compact_kernel=compact_kernel)
 
     def dispatch(self, action):
