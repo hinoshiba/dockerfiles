@@ -187,7 +187,7 @@ python3 tests/benchmark-cold-first-command.py --direct-product \
 
 `--trace-stages` はホストの HTTP 要求、テンプレート公開、APFS クローン、Apple CLI 呼び出し、ゲストの初期化メッセージを時刻と操作名だけで記録します。`--prepared candidate --expect-xz candidate` は XZ の取得と正しい digest のテンプレートを要求し、同一 index の BGZF 取得を検出した場合は失敗します。このオプションを指定した回では全条件で時刻を記録します。ループバック試験では `--publisher-mbps 400`、通常の公開 Make では `--direct-product` を使います。
 
-ホストが npm 先読みの引き渡し状況を出力する版では、`--trace-stages` が `npmSeedHandoff` にパッケージごとの状態、受信済み／予定バイト数、経過時間、ホストが待った秒数を残します。ゲストが実際に取り込んだパッケージは `guestClaudeSeedImported` と `guestCodexSeedImported` で確認できます。試行が失敗した場合は、指定した出力名に `.failed.jsonl` を付けた別ファイルへ検証段階とエラー種別を追記します。HTTP エラーならステータス、ゲストコマンドの異常終了なら終了コードと各確認項目の成否も残します。失敗した試行は成功レシートと中央値へ加えません。
+ホストが npm 先読みの引き渡し状況を出力する版では、`--trace-stages` が `npmSeedHandoff` にパッケージごとの状態、受信済み／予定バイト数、経過時間、ホストが待った秒数を残します。ゲストが実際に取り込んだパッケージは `guestClaudeSeedImported` と `guestCodexSeedImported` で確認できます。`hostPreparedPluginSources` にはホストが用意した Git ミラーの識別子（`openai`、`official`、`ecc`）を記録します。試行が失敗した場合は、指定した出力名に `.failed.jsonl` を付けた別ファイルへ検証段階とエラー種別を追記します。HTTP エラーならステータス、ゲストコマンドの異常終了なら終了コードと各確認項目の成否も残します。失敗した試行は成功レシートと中央値へ加えません。
 
 2026 年 12 月 2 日（日本時間）に、ホスト候補 `24dfc31` と公開 AI `c811bbf3…` で通常の `make target=codex` を 1 回実行しました。開始後 4.29 秒で XZ を要求し、23.92 秒で EXT4 を検証しました。24.86 秒の引き渡し時点で両パッケージは全バイトを受信・検証済みで、追加待機は 0.0 秒でした。ゲストが両方を npm キャッシュへ取り込んだのは 26.52 / 26.53 秒、両バイナリは 47.78 秒、全プラグインは 48.30 秒で確認できました。ゲストの npm 導入に 10.39 秒、両 CLI までのゲスト受信に 44.73 MB を要した、出荷前の独立診断 1 回の記録です。[引き渡し時の実バイト数・各段階のタイムスタンプ](benchmarks/apple-first-command/public-ai-handoff-diagnostic.json)
 

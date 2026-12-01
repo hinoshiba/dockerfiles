@@ -419,6 +419,11 @@ def first_command(argv, env, checkout, verify_second, exercise_plugins=False, mi
                         phase = 'eccDependenciesReady'
                     elif line.startswith('[runtime] Verified npm package seeds:'):
                         phase = 'hostNpmSeedsAvailable'
+                    elif line.startswith('[runtime] Prepared plugin sources: '):
+                        names = line.removeprefix('[runtime] Prepared plugin sources: ').split(', ')
+                        if names == [name for name in ('openai', 'official', 'ecc') if name in names]:
+                            host.setdefault('hostPreparedPluginSources', names)
+                            phase = 'hostPluginSeedsAvailable'
                     elif line == '[runtime] Native VM init is ready for the prepared Apple guest.':
                         phase = 'nativeInitReady'
                     elif line.startswith('DF_PLUGINS_READY '):
@@ -463,6 +468,8 @@ def first_command(argv, env, checkout, verify_second, exercise_plugins=False, mi
             timer.join()
             if proc.poll() is None:
                 stop()
+    if 'npmSeedHandoff' in host:
+        host.setdefault('hostPreparedPluginSources', [])
     return marker, dict(guestReceivedBytes=guest_rx, commandSeconds=round(marker - start, 6),
                         vmExitSeconds=round(time.monotonic() - start, 6), versions=versions, aiVersions=ai_versions, **second, **host)
 

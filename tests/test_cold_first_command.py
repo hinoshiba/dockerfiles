@@ -64,11 +64,15 @@ class GuestReceiptTests(unittest.TestCase):
     def test_handoff_reports_only_known_tool_states_and_numeric_progress(self):
         line = ('[runtime] npm seed handoff (0.2s): claude=verified(188/188B,12.0s), '
                 'codex=transfer(170/178B,13.4s)')
-        text = line + '\nDF_TOOL_VERSION codex codex-cli 1.0\nDF_GUEST_RX 0\nDF_FIRST_OK'
+        text = '\n'.join([line, '[runtime] Prepared plugin sources: openai, /private/example',
+                          '[runtime] Prepared plugin sources: openai, ecc',
+                          'DF_TOOL_VERSION codex codex-cli 1.0', 'DF_GUEST_RX 0', 'DF_FIRST_OK'])
         phases = {}
         _, receipt = benchmark.first_command([sys.executable, '-c', f'print({text!r})'],
                                              None, None, False, milestones=phases)
         self.assertIn('hostNpmSeedHandoff', phases)
+        self.assertEqual(receipt['hostPreparedPluginSources'], ['openai', 'ecc'])
+        self.assertIn('hostPluginSeedsAvailable', phases)
         self.assertEqual(receipt['npmSeedHandoff'], {
             'graceSeconds': 0.2,
             'claude': dict(state='verified', receivedBytes=188, expectedBytes=188, elapsedSeconds=12.0),
