@@ -105,6 +105,27 @@ python3 tests/benchmark-cold-first-command.py --direct-product \
 
 ## 公開 AI の両 CLI とプラグインの実行時間
 
+### ホストの起動順とパッケージ引き渡しを変更した第 2 回
+
+2026 年 12 月 2 日（日本時間）、同じ M1 Pro・16 GiB の Mac で、新旧の既定設定を再度 3 組測定しました。Apple container 1.0.0 の未登録サービス、空のストア・HOME・AI キャッシュから毎回始め、`make test target=codex` に配布方法を指定せず、公開イメージの digest を固定しました。両 CLI と全プラグインまでの中央値は **82.31 秒から 42.32 秒へ、48.59% 短縮**しました。今回の旧版中央値の半分は 41.15 秒で、目標まで 1.16 秒を残しました。[各回のハッシュ・時間・先読みの状態](benchmarks/apple-first-command/public-ai-handoff-matched.json)
+
+| 組（実行順） | 旧版・両 CLI | 新版・両 CLI | 旧版・全プラグイン | 新版・全プラグイン | 全プラグインまでの短縮率 |
+|---|---:|---:|---:|---:|---:|
+| 1（旧→新） | 90.43 秒 | 41.54 秒 | 91.01 秒 | 42.09 秒 | 53.75% |
+| 2（新→旧） | 81.79 秒 | 46.77 秒 | 82.31 秒 | 47.29 秒 | 42.55% |
+| 3（旧→新） | 80.80 秒 | 41.79 秒 | 81.33 秒 | 42.32 秒 | 47.97% |
+| 各条件の中央値 | 81.79 秒 | 41.79 秒 | 82.31 秒 | 42.32 秒 | 48.59% |
+
+両バイナリまでの中央値は 48.90% 短縮、各組から算出した全プラグインまでの短縮率の中央値は 47.97% です。別に記録した旧版の手動 BGZF 設定（59.07 秒）からは 28.37%、前回の XZ 既定設定（49.50 秒）からは 14.52% 短縮しました。全試行で Codex 0.172.0 と Claude 2.1.333 が公開 npm の最新版と一致し、同一の 4 プラグインを実行しました。[旧手動設定の生データ](benchmarks/apple-first-command/public-ai-full-baseline.json)・[前回の既定設定の生データ](benchmarks/apple-first-command/public-latest-default-pair.json)
+
+新版 3 回の XZ 要求は開始後 4.29 / 4.12 / 4.07 秒、検証済み EXT4 の準備は 24.02 / 23.63 / 24.02 秒でした。新たに用意したプラグインのミラーはすべての回で `openai`、`official`、`ecc` の 3 件です。Claude と Codex の npm パッケージは全回で引き渡し前に検証を終え、ホスト側の追加待機は 0.0 秒、ゲスト側でも両方の取り込みを確認しました。ゲストの npm 導入には 4.51 / 9.84 / 4.56 秒かかりました。両 CLI までのゲスト受信量の中央値は 481.60 MB から 17.35 MB に減りました。ホスト側の先読みを含む総受信量や請求額は未計測です。
+
+通常の `make target=claude` から同じ処理を呼ぶ補足試験は、新版、旧版の順に各 1 回実行しました。旧→新で、最初の Claude は 81.58 → 43.94 秒、両バイナリは 81.60 → 43.96 秒、両 CLI と全プラグインは 82.12 → 44.52 秒（45.79% 短縮）でした。この 2 回は上の 3 組に含みません。[通常起動の旧版レシート](benchmarks/apple-first-command/public-ai-handoff-old-foreground.json)・[新版レシート](benchmarks/apple-first-command/public-ai-handoff-new-foreground.json)
+
+再現するには、下の第 1 回のコマンドの `old_checkout` に `d758670`、`new_checkout` に `903b30a` を指定します。本番へマージした `48cc660` と計測ホスト `903b30a` の Git ツリーは同一の `5a254f0964cafea103afa5f0df91a5787a32020e` です。公開 AI は前回と同じ旧 `ccc7dc9e…`、新 `c811bbf3…` で、両方に `latest` と `full` を指定します。[公開イメージの出荷情報](benchmarks/apple-first-command/public-latest-default-release.json)
+
+### XZ 自動選択を出荷した第 1 回
+
 2026 年 12 月 2 日（日本時間）、Apple M1 Pro・16 GiB・macOS 26.5.2・Apple container 1.0.0 で、旧版と新版を AB・BA・AB の順に公開 Docker Hub から直接起動しました。空の HOME・Apple ストアと未登録の Apple サービスから、最新版の両 CLI と 4 プラグインの動作確認までの中央値は **89.32 秒から 49.50 秒へ、44.6% 短縮**しました。今回の既定設定は目標の 50% に届きませんでした。[全 6 回の生データ](benchmarks/apple-first-command/public-latest-default-pair.json)
 
 | `make test target=codex` の既定設定 | 最初の Codex（中央値） | 両 CLI（中央値） | 両 CLI と全プラグインの確認完了（各回） | 確認完了の中央値 |
@@ -186,6 +207,10 @@ python3 tests/benchmark-cold-first-command.py --direct-product \
 同じ 2 ファイルを Mac 上に置き、製品版 `90f9ab3` の読込処理で圧縮データの検証から新しい sparse EXT4 の復元・検査までを各 3 回測りました。中央値は BGZF が 5.16 秒、XZ が 6.43 秒で、プロセスの最大常駐メモリの中央値は 50.3 MB と 420.1 MB でした。XZ の 8 並列デコードによるローカル復元は 1.26 秒長く、最大常駐メモリの中央値が約 370 MB 増えました。全 6 回で展開後の tar は 3,774,074,880 バイト、SHA-256 も一致しました。各回は新規プロセスで実行し、OS のファイルキャッシュは制御していません。計時は出力を閉じて EXT4 を検査するまでで、ディスクへの同期書き込みは含みません。[各回の時間・RSS・ハッシュ・実行条件](benchmarks/apple-first-command/ai-disk-local-restore.json)・[実測に使用した再実行スクリプト](benchmarks/apple-first-command/df405-verified-codec-pairs.py)
 
 `--trace-stages` はホストの HTTP 要求、テンプレート公開、APFS クローン、Apple CLI 呼び出し、ゲストの初期化メッセージを時刻と操作名だけで記録します。`--prepared candidate --expect-xz candidate` は XZ の取得と正しい digest のテンプレートを要求し、同一 index の BGZF 取得を検出した場合は失敗します。このオプションを指定した回では全条件で時刻を記録します。ループバック試験では `--publisher-mbps 400`、通常の公開 Make では `--direct-product` を使います。
+
+ホストが npm 先読みの引き渡し状況を出力する版では、`--trace-stages` が `npmSeedHandoff` にパッケージごとの状態、受信済み／予定バイト数、経過時間、ホストが待った秒数を残します。ゲストが実際に取り込んだパッケージは `guestClaudeSeedImported` と `guestCodexSeedImported` で確認できます。`hostPreparedPluginSources` にはホストが用意した Git ミラーの識別子（`openai`、`official`、`ecc`）を記録します。試行が失敗した場合は、指定した出力名に `.failed.jsonl` を付けた別ファイルへ検証段階とエラー種別を追記します。HTTP エラーならステータス、ゲストコマンドの異常終了なら終了コードと各確認項目の成否も残します。失敗した試行は成功レシートと中央値へ加えません。
+
+2026 年 12 月 2 日（日本時間）に、ホスト候補 `24dfc31` と公開 AI `c811bbf3…` で通常の `make target=codex` を 1 回実行しました。開始後 4.29 秒で XZ を要求し、23.92 秒で EXT4 を検証しました。24.86 秒の引き渡し時点で両パッケージは全バイトを受信・検証済みで、追加待機は 0.0 秒でした。ゲストが両方を npm キャッシュへ取り込んだのは 26.52 / 26.53 秒、両バイナリは 47.78 秒、全プラグインは 48.30 秒で確認できました。ゲストの npm 導入に 10.39 秒、両 CLI までのゲスト受信に 44.73 MB を要した、出荷前の独立診断 1 回の記録です。[引き渡し時の実バイト数・各段階のタイムスタンプ](benchmarks/apple-first-command/public-ai-handoff-diagnostic.json)
 
 ### npm・Git の先読みを使うゲストの内訳
 
