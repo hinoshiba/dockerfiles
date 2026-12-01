@@ -105,6 +105,27 @@ python3 tests/benchmark-cold-first-command.py --direct-product \
 
 ## 公開 AI の両 CLI とプラグインの実行時間
 
+### ホストの起動順とパッケージ引き渡しを変更した第 2 回
+
+2026 年 12 月 2 日（日本時間）、同じ M1 Pro・16 GiB の Mac で、新旧の既定設定を再度 3 組測定しました。Apple container 1.0.0 の未登録サービス、空のストア・HOME・AI キャッシュから毎回始め、`make test target=codex` に配布方法を指定せず、公開イメージの digest を固定しました。両 CLI と全プラグインまでの中央値は **82.31 秒から 42.32 秒へ、48.59% 短縮**しました。今回の旧版中央値の半分は 41.15 秒で、目標まで 1.16 秒を残しました。[各回のハッシュ・時間・先読みの状態](benchmarks/apple-first-command/public-ai-handoff-matched.json)
+
+| 組（実行順） | 旧版・両 CLI | 新版・両 CLI | 旧版・全プラグイン | 新版・全プラグイン | 全プラグインまでの短縮率 |
+|---|---:|---:|---:|---:|---:|
+| 1（旧→新） | 90.43 秒 | 41.54 秒 | 91.01 秒 | 42.09 秒 | 53.75% |
+| 2（新→旧） | 81.79 秒 | 46.77 秒 | 82.31 秒 | 47.29 秒 | 42.55% |
+| 3（旧→新） | 80.80 秒 | 41.79 秒 | 81.33 秒 | 42.32 秒 | 47.97% |
+| 各条件の中央値 | 81.79 秒 | 41.79 秒 | 82.31 秒 | 42.32 秒 | 48.59% |
+
+両バイナリまでの中央値は 48.90% 短縮、各組から算出した全プラグインまでの短縮率の中央値は 47.97% です。別に記録した旧版の手動 BGZF 設定（59.07 秒）からは 28.37%、前回の XZ 既定設定（49.50 秒）からは 14.52% 短縮しました。全試行で Codex 0.172.0 と Claude 2.1.333 が公開 npm の最新版と一致し、同一の 4 プラグインを実行しました。[旧手動設定の生データ](benchmarks/apple-first-command/public-ai-full-baseline.json)・[前回の既定設定の生データ](benchmarks/apple-first-command/public-latest-default-pair.json)
+
+新版 3 回の XZ 要求は開始後 4.29 / 4.12 / 4.07 秒、検証済み EXT4 の準備は 24.02 / 23.63 / 24.02 秒でした。新たに用意したプラグインのミラーはすべての回で `openai`、`official`、`ecc` の 3 件です。Claude と Codex の npm パッケージは全回で引き渡し前に検証を終え、ホスト側の追加待機は 0.0 秒、ゲスト側でも両方の取り込みを確認しました。ゲストの npm 導入には 4.51 / 9.84 / 4.56 秒かかりました。両 CLI までのゲスト受信量の中央値は 481.60 MB から 17.35 MB に減りました。ホスト側の先読みを含む総受信量や請求額は未計測です。
+
+通常の `make target=claude` から同じ処理を呼ぶ補足試験は、新版、旧版の順に各 1 回実行しました。旧→新で、最初の Claude は 81.58 → 43.94 秒、両バイナリは 81.60 → 43.96 秒、両 CLI と全プラグインは 82.12 → 44.52 秒（45.79% 短縮）でした。この 2 回は上の 3 組に含みません。[通常起動の旧版レシート](benchmarks/apple-first-command/public-ai-handoff-old-foreground.json)・[新版レシート](benchmarks/apple-first-command/public-ai-handoff-new-foreground.json)
+
+再現するには、下の第 1 回のコマンドの `old_checkout` に `d758670`、`new_checkout` に `903b30a` を指定します。本番へマージした `48cc660` と計測ホスト `903b30a` の Git ツリーは同一の `5a254f0964cafea103afa5f0df91a5787a32020e` です。公開 AI は前回と同じ旧 `ccc7dc9e…`、新 `c811bbf3…` で、両方に `latest` と `full` を指定します。[公開イメージの出荷情報](benchmarks/apple-first-command/public-latest-default-release.json)
+
+### XZ 自動選択を出荷した第 1 回
+
 2026 年 12 月 2 日（日本時間）、Apple M1 Pro・16 GiB・macOS 26.5.2・Apple container 1.0.0 で、旧版と新版を AB・BA・AB の順に公開 Docker Hub から直接起動しました。空の HOME・Apple ストアと未登録の Apple サービスから、最新版の両 CLI と 4 プラグインの動作確認までの中央値は **89.32 秒から 49.50 秒へ、44.6% 短縮**しました。今回の既定設定は目標の 50% に届きませんでした。[全 6 回の生データ](benchmarks/apple-first-command/public-latest-default-pair.json)
 
 | `make test target=codex` の既定設定 | 最初の Codex（中央値） | 両 CLI（中央値） | 両 CLI と全プラグインの確認完了（各回） | 確認完了の中央値 |
