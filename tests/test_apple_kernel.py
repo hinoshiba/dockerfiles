@@ -251,7 +251,8 @@ class AppleKernelTests(unittest.TestCase):
     def test_new_ai_store_resolves_public_metadata_while_apple_starts(self):
         entered, finish = threading.Event(), threading.Event()
 
-        def lookup(image, *, config_pool):
+        def lookup(image, *, config_pool, cold_public_ai):
+            self.assertTrue(cold_public_ai)
             entered.set()
             self.assertTrue(finish.wait(3))
             return image

@@ -797,7 +797,8 @@ class Launcher:
                 # The config fetch may continue during the disk response setup.
                 pool = ThreadPoolExecutor(max_workers=2)
                 try:
-                    self.initial_ai_lookup = pool.submit(Delivery.resolve, self.o.image, config_pool=pool)
+                    self.initial_ai_lookup = pool.submit(Delivery.resolve, self.o.image, config_pool=pool,
+                                                         cold_public_ai=True)
                     self.runtime.ensure(compact_kernel=True)
                     wait([self.initial_ai_lookup])
                 except BaseException:
