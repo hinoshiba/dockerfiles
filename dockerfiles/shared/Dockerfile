@@ -117,12 +117,13 @@ COPY --link --from=node_builder /layer/ /
 RUN python3 -c "import bz2, ctypes, curses, dbm.gnu, lzma, readline, sqlite3, ssl, zlib"
 
 FROM common AS claude-codex
-LABEL io.hinoshiba.apple-ai-package-prefetch="1" io.hinoshiba.apple-ai-plugin-prefetch="1"
+LABEL io.hinoshiba.apple-ai-package-prefetch="1" io.hinoshiba.apple-ai-plugin-prefetch="1" io.hinoshiba.apple-ai-direct-seeds="1"
 RUN npm install -g @openai/codex --before="$(date -u -d "${COOLDOWN_DAYS} days ago" +%F)" && \
     rm -rf /root/.npm
 COPY shared/guest-init.sh /usr/local/lib/dockerfiles/guest-init.sh
 COPY claude-codex/seed-npm-package.cjs /usr/local/libexec/seed-npm-package.cjs
 COPY --chmod=755 claude-codex/install-latest-ai.sh /usr/local/libexec/install-latest-ai
+COPY claude-codex/install-current-ai.py /usr/local/libexec/install-current-ai.py
 COPY --chmod=755 claude-codex/ai-on-demand.sh /usr/local/libexec/ai-on-demand
 COPY claude-codex/exec_user.sh /usr/local/bin/exec_user.sh
 COPY claude-codex/setup_cached_claude.py /usr/local/bin/setup_cached_claude.py

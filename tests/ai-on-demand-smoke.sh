@@ -22,6 +22,7 @@ binary.parent.mkdir(parents=True, exist_ok=True)
 binary.write_text('#!/bin/bash\nexec codex "$@"\n')
 binary.chmod(0o700)
 PY
+mv /usr/local/bin/setup_skills.sh /tmp/fixture-original-setup-skills.sh
 cat > /usr/local/bin/setup_skills.sh <<'SH'
 set -eu
 test "$(id -u)" = 1777
@@ -75,9 +76,17 @@ if [[ "$tool" == codex && ! -e "$HOME/latest-retry" ]]; then
 	touch "$HOME/latest-retry"
 	exit 18
 fi
+if [[ "$tool" == codex && -f "$HOME/check-eager-overlap" ]]; then
+	timeout 15 bash -c 'until test -f "$HOME/.claude/.standard-skills.bootstrap"; do sleep .05; done'
+fi
 mkdir -p "$prefix/bin"
 cat > "$prefix/bin/$tool" <<'CMD'
 #!/bin/bash
+if [[ ${0##*/} == claude && $1 == plugin ]]; then
+	test "$(id -u)" = 1777 || exit 26
+	printf '%s\n' "$*" >> "$HOME/fixture-claude-plugin-commands"
+	exit 0
+fi
 [[ "$1" == 'a quoted argument' ]] || exit 27
 echo "${0##*/}"
 exit "$2"
@@ -104,9 +113,25 @@ AI_TOOLS=on-demand-latest /usr/local/bin/exec_user.sh bash -euc '
 	test "$(grep -cx codex "$HOME/latest-installs")" = 2
 	test "$(grep -cx claude "$HOME/latest-installs")" = 1
 '
-AI_TOOLS=latest /usr/local/bin/exec_user.sh bash -euc '
+# Run the shipped bootstrap in this offline guest. Only the upstream plugin
+# commands are fixtures. Codex installation waits for real Claude setup to finish.
+mv /tmp/fixture-original-setup-skills.sh /usr/local/bin/setup_skills.sh
+rm -f /usr/local/bin/npx
+cat > /usr/local/bin/npx <<'SH'
+#!/bin/bash
+set -eu
+test "$(id -u)" = 1777
+test "$*" = '-y cc-plugin-codex@latest install'
+SH
+chmod 755 /usr/local/bin/npx
+touch /home/ai_fixture/check-eager-overlap
+SKILLS_REFRESH=0 ECC_BOOTSTRAP=0 AI_TOOLS=latest /usr/local/bin/exec_user.sh bash -euc '
 	test "$(codex "a quoted argument" 0)" = codex
 	test "$(claude "a quoted argument" 0)" = claude
 	test "$(grep -cx codex "$HOME/latest-installs")" = 3
 	test "$(grep -cx claude "$HOME/latest-installs")" = 2
+	test -O "$HOME/.codex/.cc-plugin-codex.bootstrap"
+	test -O "$HOME/.claude/.standard-skills.bootstrap"
+	grep -qxF "plugin install security-guidance@claude-plugins-official --scope user" "$HOME/fixture-claude-plugin-commands"
+	test -r "$HOME/.agents/skills/readable-code/SKILL.md"
 '

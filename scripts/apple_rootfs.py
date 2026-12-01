@@ -214,6 +214,10 @@ class Delivery:
             delivery.legacy_layer = layer
         return delivery
 
+    @property
+    def supports_direct_ai_seeds(self):
+        return (self.config.get('config', {}).get('Labels') or {}).get('io.hinoshiba.apple-ai-direct-seeds') == '1'
+
     @classmethod
     def for_image(cls, image, cache, *, initial_lookup=None):
         # Match normal pull's offline behavior for a previously verified tag.

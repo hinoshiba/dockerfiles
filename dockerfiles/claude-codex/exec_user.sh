@@ -6,20 +6,43 @@ if [ "$#" -eq 0 ]; then
 	set -- /bin/bash
 fi
 
+function setup_guest_skills() {
+	local scope=$1
+	sudo -iu "${LOCAL_WHOAMI}" env \
+		HOME="$user_home" \
+		PATH="$guest_bins:$PATH" RUSTUP_HOME="$rustup_home" "${tool_env[@]}" \
+		SKILLS_BOOTSTRAP="${SKILLS_BOOTSTRAP:-}" \
+		SKILLS_REFRESH="${SKILLS_REFRESH:-}" \
+		DOCKERFILES_AI_PLUGIN_SEEDS="${DOCKERFILES_AI_PLUGIN_SEEDS:-}" \
+		ECC_BOOTSTRAP="${ECC_BOOTSTRAP:-}" \
+		bash /usr/local/bin/setup_skills.sh "$scope" || \
+		echo "[skills] $scope setup incomplete; retrying on next start." >&2
+}
+
+function install_latest_tool_and_plugins() {
+	local tool=$1 prefix=$2
+	sudo -H -u "${LOCAL_WHOAMI}" env \
+		DOCKERFILES_AI_PACKAGE_SEEDS="${DOCKERFILES_AI_PACKAGE_SEEDS:-}" \
+		DOCKERFILES_AI_DIRECT_SEEDS="${DOCKERFILES_AI_DIRECT_SEEDS:-}" \
+		/usr/local/libexec/install-latest-ai "$tool" "$prefix" || return $?
+	echo "[ai] $tool CLI installation finished."
+	setup_guest_skills "$tool"
+}
+
 function update_latest_tools() {
 	command -v npm > /dev/null || {
 		echo "ERROR: npm not found; cannot update codex" >&2
 		exit 1
 	}
 	local codex_prefix=/run/dockerfiles-codex
-	local packages="DOCKERFILES_AI_PACKAGE_SEEDS=${DOCKERFILES_AI_PACKAGE_SEEDS:-}"
 	install -d -m 700 -o "${LOCAL_WHOAMI}" "$codex_prefix"
 	guest_bins="$guest_bins:$codex_prefix/bin"
-	# Keep the cooled image copy and existing user commands untouched.
+	# The installers have separate prefixes. Codex writes its own plugin state;
+	# the two Claude marketplaces and ECC stay in the same sequential worker.
 	echo "Updating Claude and Codex..."
-	sudo -H -u "${LOCAL_WHOAMI}" env "$packages" /usr/local/libexec/install-latest-ai claude "$user_home/.local" &
+	install_latest_tool_and_plugins claude "$user_home/.local" &
 	local claude_install=$! status=0
-	sudo -H -u "${LOCAL_WHOAMI}" env "$packages" /usr/local/libexec/install-latest-ai codex "$codex_prefix" || status=$?
+	install_latest_tool_and_plugins codex "$codex_prefix" || status=$?
 	wait "$claude_install" || status=$?
 	[[ $status == 0 ]] || return "$status"
 	hash -r
@@ -29,7 +52,10 @@ function setup_startup_tools() {
 	local profile path_export
 	local skills_scope=all
 	case "${AI_TOOLS:-latest}" in
-		latest) update_latest_tools ;;
+		latest)
+			update_latest_tools
+			skills_scope=local
+			;;
 		cached|refresh)
 			command -v codex >/dev/null || { echo "The AI image must contain codex." >&2; exit 1; }
 			sudo -H -u "${LOCAL_WHOAMI}" python3 /usr/local/bin/setup_cached_claude.py "${AI_TOOLS}"
@@ -62,15 +88,16 @@ function setup_startup_tools() {
 			printf '%s\n' "$path_export" | sudo -u "${LOCAL_WHOAMI}" tee -a "$profile" >/dev/null
 	done
 
-	echo "Setting up standard skills (claude/codex plugins)..."
-	sudo -iu "${LOCAL_WHOAMI}" env \
-		HOME="/home/${LOCAL_WHOAMI}" \
-		PATH="$guest_path" RUSTUP_HOME="$rustup_home" "${tool_env[@]}" \
-		SKILLS_BOOTSTRAP="${SKILLS_BOOTSTRAP:-}" \
-		SKILLS_REFRESH="${SKILLS_REFRESH:-}" \
-		DOCKERFILES_AI_PLUGIN_SEEDS="${DOCKERFILES_AI_PLUGIN_SEEDS:-}" \
-		ECC_BOOTSTRAP="${ECC_BOOTSTRAP:-}" \
-		bash /usr/local/bin/setup_skills.sh "$skills_scope" || true
+	if [[ ${AI_TOOLS:-latest} != latest ]]; then
+		echo "Setting up standard skills (claude/codex plugins)..."
+	fi
+	setup_guest_skills "$skills_scope"
+	if [[ ${AI_TOOLS:-latest} == latest ]]; then
+		case "${SKILLS_BOOTSTRAP:-1}" in
+			0|no|NO|false|FALSE|off|OFF) ;;
+			*) echo '[skills] Standard skills bootstrap complete.' ;;
+		esac
+	fi
 }
 
 function exec_usershell() {
