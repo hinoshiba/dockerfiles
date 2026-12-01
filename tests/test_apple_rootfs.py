@@ -1,3 +1,5 @@
+import base64
+import copy
 import fcntl
 import io
 import json
@@ -148,6 +150,62 @@ class SparseFilesystemTests(unittest.TestCase):
         delivery.config['config']['User'] = '123'
         with self.assertRaises(ValueError):
             delivery.network_domain(runtime)
+
+
+class CompactReleaseTests(unittest.TestCase):
+    def setUp(self):
+        self.logical = 512 * 1024**3
+        self.allocated = 2 * 1024**2
+        self.canonical = rootfs.descriptor(b'arm64', rootfs.MANIFEST)
+        self.legacy = rootfs.descriptor(b'old disk', rootfs.LAYER)
+        self.layer = dict(rootfs.descriptor(b'x' * 64, rootfs.XZ_LAYER), annotations={
+            'org.opencontainers.image.title': 'snapshot.tar.xz',
+            'io.hinoshiba.apple-rootfs.logical-bytes': str(self.logical),
+            'io.hinoshiba.apple-rootfs.allocated-bytes': str(self.allocated),
+            rootfs.XZ_FRAMES: '[64]', rootfs.BGZF_DIGEST: self.legacy['digest']})
+        self.manifest = {'mediaType': rootfs.MANIFEST, 'artifactType': rootfs.XZ_TYPE, 'schemaVersion': 2,
+                         'config': rootfs.descriptor(b'{}', 'application/vnd.oci.empty.v1+json'),
+                         'subject': self.canonical, 'layers': [self.layer]}
+
+    def entry(self, value):
+        data = rootfs.encoded(value)
+        return dict(rootfs.descriptor(data, rootfs.MANIFEST), data=base64.b64encode(data).decode(),
+                    artifactType=rootfs.XZ_TYPE, annotations={rootfs.SUBJECT: self.canonical['digest']})
+
+    def select(self, entries, expected):
+        return rootfs.compact_layer({'manifests': entries}, self.canonical, self.legacy,
+                                    expected, self.logical, self.allocated)
+
+    def test_only_verified_inline_manifest_bound_to_both_release_objects_is_accepted(self):
+        entry = self.entry(self.manifest)
+        self.assertEqual(self.select([entry], entry['digest']), self.layer)
+        self.assertIsNone(self.select([], None))
+        sibling = dict(entry, annotations={rootfs.SUBJECT: self.legacy['digest']})
+        self.assertIsNone(self.select([sibling], None))
+        self.assertEqual(self.select([entry, sibling], entry['digest']), self.layer)
+        for entries, expected in (([], entry['digest']), ([entry], None), ([entry, entry], entry['digest']),
+                                  ([dict(entry, data=entry['data'].swapcase())], entry['digest'])):
+            with self.assertRaises(ValueError):
+                self.select(entries, expected)
+        for field, wrong in ((rootfs.XZ_FRAMES, '[32]'), (rootfs.BGZF_DIGEST, self.canonical['digest']),
+                             ('io.hinoshiba.apple-rootfs.allocated-bytes', '4096')):
+            manifest = copy.deepcopy(self.manifest)
+            manifest['layers'][0]['annotations'][field] = wrong
+            entry = self.entry(manifest)
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                self.select([entry], entry['digest'])
+
+    def test_a_verified_legacy_template_can_be_reused_without_an_xz_download(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cache = Path(directory)
+            saved = cache / 'images' / self.legacy['digest'][7:] / 'snapshot'
+            saved.parent.mkdir(parents=True)
+            saved.touch()
+            delivery = rootfs.Delivery(None, self.layer, self.logical, self.allocated, {})
+            delivery.legacy_layer = self.legacy
+            with patch.object(rootfs.Delivery, 'resolve', return_value=delivery):
+                selected = rootfs.Delivery.for_image('hinoshiba/claude-codex:latest', cache)
+                self.assertEqual(selected.layer, self.legacy)
 
 
 class CacheTests(unittest.TestCase):

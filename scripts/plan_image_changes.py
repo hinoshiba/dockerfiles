@@ -26,9 +26,12 @@ def plan(repo, paths):
                      if path.startswith(('dockerfiles/', 'version/', APPLE_PUBLISH_ACTION)) or path in PUBLISH_INPUTS]
     validate_all = 'scripts/plan_image_changes.py' in paths
     screen_changed = not SCREEN_FIXTURES.isdisjoint(paths)
+    compact_ai_changed = 'scripts/apple_rootfs_xz.py' in paths
     validate = [image for image in IMAGES
-                if validate_all or (image == 'workbench' and screen_changed) or affected(repo, image, paths)]
-    publish = [image for image in IMAGES if publish_paths and affected(repo, image, publish_paths)]
+                if validate_all or (image == 'workbench' and screen_changed)
+                or (image == 'claude-codex' and compact_ai_changed) or affected(repo, image, paths)]
+    publish = [image for image in IMAGES if (image == 'claude-codex' and compact_ai_changed)
+               or (publish_paths and affected(repo, image, publish_paths))]
     return validate, publish_groups(publish)
 
 
