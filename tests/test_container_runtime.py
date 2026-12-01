@@ -299,6 +299,39 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(args[-7:], ["--build-arg", "strict=24.04", "--build-arg", "https_proxy=http://proxy:80", "-t", "local/workbench:tag", "directory with spaces"])
                 self.assertEqual("--memory" in args, engine == "apple")
 
+    def test_apple_launch_refresh_uses_run_platform_but_explicit_pull_stays_native(self):
+        runtime = self.apple()
+        for env, expected in [(None, "linux/arm64"), ("", "linux/arm64"),
+                              ("linux/amd64", "linux/amd64"), ("linux/arm/v7", "linux/arm/v7"),
+                              ("linux/arm64/v8", "linux/arm64/v8")]:
+            environment = {} if env is None else {"CONTAINER_DEFAULT_PLATFORM": env}
+            with self.subTest(env=env), patch.dict(os.environ, environment, clear=True), patch.object(runtime, "call") as call:
+                runtime.pull("repo:tag", for_run=True)
+                call.assert_called_once_with(["image", "pull", "--platform", expected, "repo:tag"])
+                runtime.pull("repo:tag")
+                self.assertEqual(call.call_args.args[0], ["image", "pull", "repo:tag"])
+        docker = Runtime("docker")
+        with patch.object(docker, "call") as call, patch.dict(os.environ, CONTAINER_DEFAULT_PLATFORM="linux/amd64"):
+            docker.pull("repo:tag", for_run=True)
+            call.assert_called_once_with(["pull", "repo:tag"])
+
+    def test_cached_entrypoint_follows_the_selected_apple_variant(self):
+        runtime = self.apple()
+        def variant(arch, value, entrypoint):
+            return {"platform": {"os": "linux", "architecture": arch, "variant": value},
+                    "config": {"config": {"Entrypoint": [entrypoint]}}}
+        variants = [variant("arm", "v6", "arm6"), variant("arm", "v7", "arm7"),
+                    variant("amd64", None, "x86"), variant("arm64", None, "arm8")]
+        with patch.object(runtime, "call", return_value=completed(json.dumps([{"variants": variants}]))):
+            for requested, command in [("", "arm8"), ("linux/arm64/v8", "arm8"), ("linux/aarch64/8", "arm8"),
+                                       ("linux/arm/v6", "arm6"), ("linux/arm/v7", "arm7"),
+                                       ("linux/x86_64/v1", "x86")]:
+                with self.subTest(requested=requested), patch.dict(os.environ, CONTAINER_DEFAULT_PLATFORM=requested):
+                    self.assertEqual(runtime.inspect_image_entrypoint("image"), [command])
+            with patch.dict(os.environ, CONTAINER_DEFAULT_PLATFORM="linux/arm/v5"):
+                with self.assertRaisesRegex(RuntimeError, "No loaded image variant"):
+                    runtime.inspect_image_entrypoint("image")
+
     def test_native_pull_tag_start_remove_commands(self):
         for engine in ("apple", "docker"):
             runtime = self.apple() if engine == "apple" else Runtime(engine)

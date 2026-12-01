@@ -31,6 +31,22 @@ def apple_supported() -> bool:
         return False
 
 
+def apple_run_platform() -> str:
+    # The Apple backend is supported only on Apple silicon. Run defaults to the
+    # native Linux platform; an unrestricted image pull has a different default.
+    return os.environ.get("CONTAINER_DEFAULT_PLATFORM") or "linux/arm64"
+
+
+def apple_platform_key(os_name, arch, variant=None):
+    aliases = {"aarch64": "arm64", "x86_64": "amd64", "x86-64": "amd64", "armel": "arm", "armhf": "arm"}
+    arch = aliases.get(arch, arch)
+    if arch == "arm64" and variant in (None, "8"):
+        variant = "v8"
+    if arch == "amd64" and variant == "v1":
+        variant = None
+    return os_name, arch, variant
+
+
 def image_repository(reference: str) -> str:
     """Normalize registry defaults, without conflating similarly named images."""
     reference = reference.split("@", 1)[0]
@@ -200,8 +216,11 @@ class Runtime:
     def exec(self, args: Sequence[str]):
         return self.call(["exec", *args])
 
-    def pull(self, image: str):
-        return self.call((["image", "pull"] if self.engine == "apple" else ["pull"]) + [image])
+    def pull(self, image: str, *, for_run: bool = False):
+        if self.engine == "docker":
+            return self.call(["pull", image])
+        selection = ["--platform", apple_run_platform()] if for_run else []
+        return self.call(["image", "pull", *selection, image])
 
     def build(self, context: str, image: str, build_args: Sequence[str], no_cache: bool, *, dockerfile=None, target=""):
         args = ["build"]
@@ -233,17 +252,20 @@ class Runtime:
             if not images:
                 raise RuntimeError("Apple container returned no metadata for " + image)
             variants = images[0].get("variants", [])
-            arch = {"aarch64": "arm64", "x86_64": "amd64"}.get(platform.machine().lower(), platform.machine().lower())
-            requested = os.environ.get("CONTAINER_DEFAULT_PLATFORM", "linux/" + arch).split("/")
-            selected = [
-                variant for variant in variants
-                if variant.get("platform", {}).get("os") == requested[0]
-                and variant.get("platform", {}).get("architecture") == requested[1]
-                and (len(requested) < 3 or variant.get("platform", {}).get("variant") == requested[2])
-            ] if len(requested) >= 2 else []
-            if not selected:
-                raise RuntimeError("No loaded image variant matches " + "/".join(requested) + " for " + image)
-            entrypoint = selected[0].get("config", {}).get("config", {}).get("Entrypoint")
+            requested = apple_run_platform()
+            parts = requested.split('/')
+            if len(parts) not in (2, 3) or not all(parts):
+                raise RuntimeError("Invalid Apple execution platform: " + requested)
+            if len(parts) == 2 and parts[1] in ("arm", "armhf", "armel"):
+                parts.append("v7")
+            key = apple_platform_key(*parts)
+            for variant in variants:
+                info = variant.get("platform", {})
+                if apple_platform_key(info.get("os"), info.get("architecture"), info.get("variant")) == key:
+                    entrypoint = variant.get("config", {}).get("config", {}).get("Entrypoint")
+                    break
+            else:
+                raise RuntimeError("No loaded image variant matches " + requested + " for " + image)
         if entrypoint is None:
             return []
         if not isinstance(entrypoint, list) or not all(isinstance(value, str) for value in entrypoint):

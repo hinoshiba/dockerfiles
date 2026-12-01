@@ -23,12 +23,13 @@ class FakeRuntime:
 
     def __init__(self):
         self.runs = []
+        self.pulls = []
 
     def container_state(self, name):
         return None
 
-    def pull(self, image):
-        pass
+    def pull(self, image, *, for_run=False):
+        self.pulls.append((image, for_run))
 
     def run(self, options, image, command):
         args = [*options, image, *command]
@@ -300,6 +301,35 @@ elif argv[:1] == ["run"]:
         self.assertEqual(len(runtime.runs), 1)
         self.apple_runtime = runtime
         return runtime.runs[0]
+
+    def test_apple_refresh_scope_depends_on_the_launch_action(self):
+        env = dict(self.env, DF_ENGINE="apple", DF_REPO=str(REPO), DF_WORK_DIR=str(self.work),
+                   DF_TARGET="workbench", DF_DOCKER_SOCKET="n", DF_SSH_AGENT="n", DF_SSH_FILES="n")
+        with mock.patch.dict(os.environ, env, clear=True):
+            runtime = FakeRuntime()
+            launcher = Launcher(Options(), runtime)
+            with mock.patch.object(launcher, "ensure_runtime"), mock.patch.object(launcher, "check_reuse"):
+                launcher.dispatch("start")
+                launcher.dispatch("test")
+                with mock.patch.object(runtime, "container_state", return_value="running"):
+                    launcher.dispatch("start")
+                self.assertEqual(runtime.pulls, [(launcher.o.image, True)])
+                launcher.dispatch("pull")
+                self.assertEqual(runtime.pulls[-1], (launcher.o.image, False))
+
+    def test_failed_scoped_refresh_requires_a_usable_cached_entrypoint(self):
+        runtime = FakeRuntime()
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            launcher = Launcher(Options(), runtime)
+            with mock.patch.object(runtime, "pull", side_effect=subprocess.CalledProcessError(1, "container")) as pull, \
+                    mock.patch.object(runtime, "inspect_image_entrypoint", create=True) as inspect:
+                launcher.pull(for_run=True)
+                pull.assert_called_once_with(launcher.o.image, for_run=True)
+                inspect.assert_called_once_with(launcher.o.image)
+                inspect.side_effect = RuntimeError("No loaded image variant")
+                with self.assertRaisesRegex(RuntimeError, "No loaded image variant"):
+                    launcher.pull(for_run=True)
+                self.assertEqual(pull.call_count, 2)
 
     def agent_socket(self, name):
         path = self.base / name
