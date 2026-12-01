@@ -1,4 +1,5 @@
 import base64
+from concurrent.futures import Future, ThreadPoolExecutor
 import copy
 import fcntl
 import io
@@ -8,6 +9,7 @@ import sys
 import struct
 import tarfile
 import tempfile
+import threading
 import unittest
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError, URLError
@@ -101,6 +103,48 @@ class SparseFilesystemTests(unittest.TestCase):
             validate.assert_called_once_with(snapshot)
             start_init.assert_not_called()
             delivery.registry.stream.assert_not_called()
+
+    def test_disk_response_opens_during_guest_setup_and_closes_on_malformed_async_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            archive = cache / 'archive'
+            sparse_tar(archive)
+            data = archive.read_bytes()
+            opened, configured = threading.Event(), threading.Event()
+            for invalid in (True, False):
+                with self.subTest(invalid=invalid):
+                    opened.clear()
+                    configured.clear()
+                    registry = Registry('hinoshiba/claude-codex:latest')
+                    config = Future()
+                    delivery = rootfs.Delivery(registry, rootfs.descriptor(data, rootfs.LAYER), 65536, 4, config)
+                    response = io.BytesIO(data)
+
+                    def open_response(resource):
+                        opened.set()
+                        self.assertTrue(configured.wait(3))
+                        return response
+
+                    def configure():
+                        self.assertTrue(opened.wait(3))
+                        if invalid:
+                            config.set_exception(KeyError('config'))
+                        else:
+                            config.set_result({'os': 'linux'})
+                        configured.set()
+                        self.assertEqual(delivery.config, {'os': 'linux'})
+
+                    with patch.object(registry, 'open', side_effect=open_response) as get, patch.object(delivery, 'check_snapshot'):
+                        if invalid:
+                            with self.assertRaisesRegex(ValueError, 'Malformed canonical'):
+                                delivery.template(cache, configure, overlap_open=True)
+                            self.assertFalse(list(cache.rglob('snapshot')))
+                        else:
+                            result = delivery.template(cache, configure, overlap_open=True)
+                            self.assertEqual(result.read_bytes()[1000:1002], b'xx')
+                        get.assert_called_once()
+                        self.assertTrue(response.closed)
+                        self.assertFalse(list(cache.rglob('partial-*')))
 
     def test_invalid_or_truncated_compressed_bytes_never_publish_a_template(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -286,6 +330,41 @@ class CacheTests(unittest.TestCase):
 
 
 class RegistryTests(unittest.TestCase):
+    def test_cold_disk_metadata_is_ready_before_the_canonical_config(self):
+        image = rootfs.descriptor(b'linux manifest', rootfs.MANIFEST)
+        image['platform'] = {'architecture': 'arm64', 'os': 'linux'}
+        supplemental = dict(rootfs.descriptor(b'root manifest', rootfs.MANIFEST), artifactType=rootfs.TYPE,
+                            annotations={rootfs.SUBJECT: image['digest']})
+        index = dict(schemaVersion=2, mediaType=rootfs.INDEX, manifests=[image, supplemental])
+        layer = dict(rootfs.descriptor(b'bgzf', rootfs.LAYER), annotations={
+            'org.opencontainers.image.title': 'snapshot.tar.gz',
+            'io.hinoshiba.apple-rootfs.logical-bytes': str(4 * 1024**2),
+            'io.hinoshiba.apple-rootfs.allocated-bytes': str(2 * 1024**2)})
+        manifest = dict(schemaVersion=2, mediaType=rootfs.MANIFEST, artifactType=rootfs.TYPE, layers=[layer],
+                        subject=image, config=rootfs.descriptor(b'{}', 'application/vnd.oci.empty.v1+json'))
+        config = rootfs.descriptor(b'config', 'application/vnd.oci.image.config.v1+json')
+        reading, allow_config = threading.Event(), threading.Event()
+
+        def get(kind, desc):
+            if desc == image:
+                reading.set()
+                self.assertTrue(allow_config.wait(3))
+                return {'config': config}
+            if kind == 'blobs' and desc == config:
+                return {'os': 'linux', 'architecture': 'arm64'}
+            self.assertEqual(desc, supplemental)
+            self.assertTrue(reading.wait(3))
+            return manifest
+
+        with patch.object(Registry, 'tagged_index', return_value=index), patch.object(Registry, 'json', side_effect=get), \
+                ThreadPoolExecutor(2) as pool:
+            try:
+                disk = rootfs.Delivery.resolve('hinoshiba/claude-codex:latest', config_pool=pool)
+                self.assertEqual(disk.layer, layer)
+            finally:
+                allow_config.set()
+            self.assertEqual(disk.config['architecture'], 'arm64')
+
     def test_digest_pinned_tag_requests_and_verifies_the_immutable_index(self):
         content = b'{"schemaVersion":2}'
         pinned = rootfs.descriptor(content, rootfs.INDEX)['digest']

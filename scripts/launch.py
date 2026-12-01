@@ -542,12 +542,25 @@ class Launcher:
             return None
         from apple_rootfs import Delivery, PreparedGuest, cache_lock, cache_path, guest_volume, reclaim
         from http.client import HTTPException
-        if mode == 'auto' and self.runtime.image_exists(self.o.image):
-            return None
+        attempt = contextlib.ExitStack()
         try:
             if os.environ.get('CONTAINER_DEFAULT_PLATFORM') not in (None, '', 'linux/arm64'):
                 raise ValueError('A prepared release requires the native linux/arm64 platform')
             cache = cache_path(self.o.home)
+            early = False
+            first_boot = getattr(self.runtime, 'new_apple_init', None)
+            if self.initial_ai_lookup is not None and first_boot:
+                from apple_kernel import active_root
+                if active_root(self.runtime) != first_boot[0]:
+                    raise ValueError('The active Apple service uses a different application root')
+                # A successful empty inventory proves that no native application
+                # image is preferred. A failed inspect cannot establish this.
+                images = self.runtime.call(['image', 'list', '--quiet'], capture=True, check=False)
+                if images.returncode and mode == 'auto':
+                    return None
+                early = images.returncode == 0 and not images.stdout.strip()
+            if mode == 'auto' and not early and self.runtime.image_exists(self.o.image):
+                return None
             with cache_lock(cache):
                 delivery = Delivery.for_image(self.o.image, cache, initial_lookup=self.initial_ai_lookup)
                 if delivery is None:
@@ -559,8 +572,7 @@ class Launcher:
                     if any(path == mount or mount in path.parents for path in
                            (Path('/etc/hosts'), Path('/etc/resolv.conf'), Path('/usr/local/bin/python3'))):
                         raise ValueError('An explicit mount overlaps prepared root initialization')
-                domain = delivery.network_domain(self.runtime)
-                shim = delivery.shim(self.runtime, cache)
+                domain = shim = None
                 staging = None
 
                 def start_ai_downloads():
@@ -568,13 +580,27 @@ class Launcher:
                     packages, plugins = self.ai_prefetch_options(delivery)
                     if packages or plugins:
                         from apple_ai_packages import prefetch
-                        staging = resources.enter_context(prefetch(packages=packages, plugins=plugins,
-                                                                  cache=cache, rootfs_bytes=delivery.allocated_size))
+                        staging = attempt.enter_context(prefetch(packages=packages, plugins=plugins,
+                                                                cache=cache, rootfs_bytes=delivery.allocated_size))
 
-                volume = resources.enter_context(guest_volume(self.runtime, cache, delivery, on_download=start_ai_downloads))
+                def configure_guest(*, downloading=False):
+                    nonlocal domain, shim
+                    domain = delivery.network_domain(self.runtime)
+                    if downloading:
+                        start_ai_downloads()
+                    shim = delivery.shim(self.runtime, cache)
+
+                if early:
+                    guest = guest_volume(self.runtime, cache, delivery, on_download=lambda: configure_guest(downloading=True),
+                                         on_cached=configure_guest)
+                else:
+                    configure_guest()
+                    guest = guest_volume(self.runtime, cache, delivery, on_download=start_ai_downloads)
+                volume = attempt.enter_context(guest)
                 delivery.remember(self.o.image, cache)
             reclaim(cache)
             packages, plugins = staging.ready() if staging else (None, None)
+            resources.enter_context(attempt.pop_all())
             return PreparedGuest(shim, volume, delivery, domain, packages, plugins)
         except (OSError, ValueError, HTTPException, subprocess.CalledProcessError) as error:
             if mode != 'auto':
@@ -582,6 +608,8 @@ class Launcher:
             print(f'[runtime] Using the canonical OCI image after Apple root filesystem preparation failed ({error})',
                   file=sys.stderr)
             return None
+        finally:
+            attempt.close()
 
     def ai_prefetch_options(self, delivery):
         if (not self.o.ai or self.o.daemon or os.environ.get('AI_TOOLS') not in (None, '', 'latest')
@@ -762,14 +790,20 @@ class Launcher:
         self.initial_ai_lookup = None
         if compact_kernel and self.o.ai and action in ('all', 'start', 'test') and shutil.which('container'):
             from apple_kernel import new_store, store_path
-            if new_store(store_path(os.environ.get('CONTAINER_APP_ROOT'))):
-                from concurrent.futures import ThreadPoolExecutor
-                from apple_rootfs import Delivery
-                # The OCI lookup only reads public metadata. Validate and use its
-                # result under the normal cache lock, after Apple is available.
-                with ThreadPoolExecutor(max_workers=1) as pool:
-                    self.initial_ai_lookup = pool.submit(Delivery.resolve, self.o.image)
+            from apple_rootfs import Delivery, cache_path
+            if new_store(store_path(os.environ.get('CONTAINER_APP_ROOT'))) and not os.path.lexists(cache_path(self.o.home)):
+                from concurrent.futures import ThreadPoolExecutor, wait
+                # Only metadata is read until Apple confirms the native store.
+                # The config fetch may continue during the disk response setup.
+                pool = ThreadPoolExecutor(max_workers=2)
+                try:
+                    self.initial_ai_lookup = pool.submit(Delivery.resolve, self.o.image, config_pool=pool)
                     self.runtime.ensure(compact_kernel=True)
+                    wait([self.initial_ai_lookup])
+                except BaseException:
+                    pool.shutdown(wait=True, cancel_futures=True)
+                    raise
+                pool.shutdown(wait=False)
                 return
         self.runtime.ensure(compact_kernel=compact_kernel)
 

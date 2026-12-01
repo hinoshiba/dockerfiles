@@ -1,5 +1,6 @@
 """Use an image publisher's sparse EXT4 artifact as a private Apple guest root."""
 import base64
+from concurrent.futures import Future, ThreadPoolExecutor
 import contextlib
 import ctypes
 import fcntl
@@ -111,11 +112,20 @@ class Delivery:
         self.layer = layer
         self.logical_size = logical_size
         self.allocated_size = allocated_size
-        self.config = config
+        self._config = config
         self.legacy_layer = None
 
+    @property
+    def config(self):
+        if isinstance(self._config, Future):
+            try:
+                self._config = self._config.result()
+            except (TypeError, KeyError, AttributeError, IndexError) as error:
+                raise ValueError('Malformed canonical OCI image configuration') from error
+        return self._config
+
     @classmethod
-    def resolve(cls, image):
+    def resolve(cls, image, *, config_pool=None):
         registry = Registry(image)
         index = registry.tagged_index()
         candidates = [d for d in index.get('manifests', []) if d.get('artifactType') == TYPE]
@@ -130,6 +140,24 @@ class Delivery:
         matches = [d for d in candidates if d.get('annotations', {}).get(SUBJECT) == canonical['digest']]
         if len(matches) != 1:
             raise ValueError('Apple root filesystem is ambiguous or references a different release')
+
+        def read_config(reader):
+            manifest = reader.json('manifests', canonical)
+            config = reader.json('blobs', manifest['config'])
+            if config.get('os') != 'linux' or config.get('architecture') != 'arm64':
+                raise ValueError('Incorrect canonical image platform')
+            settings = config.get('config', {})
+            if not isinstance(settings, dict) or not isinstance(settings.get('Labels') or {}, dict):
+                raise ValueError('Malformed canonical OCI image settings')
+            return config
+
+        pending_config = None
+        if config_pool is not None:
+            # These immutable descriptors share the index's pull-only token.
+            # Give concurrent requests separate HTTP opener/redirect state.
+            reader = Registry(image)
+            reader.token = registry.token
+            pending_config = config_pool.submit(read_config, reader)
         artifact = registry.json('manifests', matches[0])
         if (matches[0].get('mediaType') != MANIFEST or canonical.get('mediaType') != MANIFEST
                 or ref(artifact.get('config', {})) != descriptor(b'{}', 'application/vnd.oci.empty.v1+json')
@@ -144,12 +172,8 @@ class Delivery:
         allocated = int(annotations['io.hinoshiba.apple-rootfs.allocated-bytes'])
         if not 1024**2 <= allocated <= 16 * 1024**3 or not allocated <= logical <= 1024**4:
             raise ValueError('Unsafe Apple root filesystem geometry')
-        manifest = registry.json('manifests', canonical)
-        config = registry.json('blobs', manifest['config'])
-        if config.get('os') != 'linux' or config.get('architecture') != 'arm64':
-            raise ValueError('Incorrect canonical image platform')
         compact = compact_layer(index, canonical, layer, artifact.get('annotations', {}).get(XZ_MANIFEST), logical, allocated)
-        delivery = cls(registry, compact or layer, logical, allocated, config)
+        delivery = cls(registry, compact or layer, logical, allocated, pending_config or read_config(registry))
         if compact is not None:
             delivery.legacy_layer = layer
         return delivery
@@ -224,7 +248,7 @@ class Delivery:
             targets = ['/etc']
         return ['-ISc', script, domain, ','.join(targets), *argv]
 
-    def template(self, cache, on_download=None):
+    def template(self, cache, on_download=None, *, overlap_open=False):
         key = digest(self.layer['digest'])[7:]
         directory = cache / 'images' / key
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -242,11 +266,21 @@ class Delivery:
                 raise OSError('Insufficient free space for the Apple root filesystem')
             with tempfile.TemporaryDirectory(dir=directory, prefix='partial-') as work:
                 disk = Path(work) / 'snapshot'
-                if on_download:
+                if on_download and not overlap_open:
                     on_download()
                 # Decode only into unshared temporary storage. A failed digest,
                 # even after valid decompression, discards the entire disk.
-                with self.registry.stream('blobs', self.layer, 4 * 1024**3) as compressed:
+                with contextlib.ExitStack() as transfer:
+                    response = self.registry.stream('blobs', self.layer, 4 * 1024**3)
+                    if overlap_open and on_download:
+                        # TLS/redirect setup and server response latency overlap
+                        # native setup. Only this thread decodes and publishes.
+                        with ThreadPoolExecutor(max_workers=1) as pool:
+                            opened = pool.submit(transfer.enter_context, response)
+                            on_download()
+                            compressed = opened.result()
+                    else:
+                        compressed = transfer.enter_context(response)
                     if self.layer['mediaType'] == XZ_LAYER:
                         from apple_rootfs_xz import open_xz
                         frames = json.loads(self.layer['annotations'][XZ_FRAMES])
@@ -526,17 +560,23 @@ def clone_disk(source, destination):
 
 
 @contextlib.contextmanager
-def guest_volume(runtime, cache, delivery, *, on_download=None):
+def guest_volume(runtime, cache, delivery, *, on_download=None, on_cached=None):
     candidate = getattr(runtime, 'new_apple_init', None)
     # Release the template lock before joining the native image pull.
     with contextlib.ExitStack() as tasks:
+        downloading = False
+
         def start_downloads():
-            if on_download:
-                on_download()
+            nonlocal downloading
+            downloading = True
             if candidate:
                 from apple_kernel import prefetch_init
                 tasks.enter_context(prefetch_init(runtime, *candidate))
-        template = delivery.template(cache, on_download=start_downloads)
+            if on_download:
+                on_download()
+        template = delivery.template(cache, on_download=start_downloads, overlap_open=on_cached is not None)
+        if not downloading and on_cached:
+            on_cached()
     leases = lease_directory(runtime, cache)
     leases.mkdir(mode=0o700, parents=True, exist_ok=True)
     reap(runtime, cache)
