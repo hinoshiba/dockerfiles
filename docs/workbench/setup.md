@@ -81,7 +81,9 @@ dockerのtokenを暗号化したもの
 
 ### Vim のツリー表示と端末設定
 
-iTerm2 から workbench を開いたとき、GNU Screen の外側では接続元が提供する `TERM` を使います。標準設定の Screen 内では `echo "$TERM"` が `screen-256color` になり、Vim が Screen の対応する描画命令を選べます。`Ctrl-E` で NERDTree を開くと、Screen のウィンドウタイトルにも選択中のバッファ名が出ます。Screen の分割領域に Vim の端末検出用文字が残るのを防ぐため、Screen 内ではカーソル位置を問い合わせる起動時テストを省きます。標準設定は曖昧幅の文字を1セルで表示します。iTerm2 と独自レイアウトの `cjkwidth on` で2セル表示を使う場合は、Vim 側でも `set ambiwidth=double` を指定してください。
+iTerm2 から workbench を開いたとき、GNU Screen の外側では接続元が提供する `TERM` を使います。標準設定の Screen 内では `echo "$TERM"` が `screen-256color` になり、Vim が Screen の対応する描画命令を選べます。`Ctrl-E` で NERDTree を開けます。Screen の分割領域に Vim の端末検出用文字が残るのを防ぐため、Screen 内ではカーソル位置を問い合わせる起動時テストを省きます。標準設定は曖昧幅の文字を1セルで表示します。iTerm2 と独自レイアウトの `cjkwidth on` で2セル表示を使う場合は、Vim 側でも `set ambiwidth=double` を指定してください。
+
+Screen のウィンドウタイトルには ASCII のファイル名を `[note.txt]` のように表示し、制御文字は `^I` などの表記にします。無名バッファと、日本語など ASCII 以外を含むファイル名のタイトルは `vim` です。GNU Screen が UTF-8 のタイトルを幅の途中で切り詰めて描画を崩すためです。Vim のステータス行と NERDTree では元のファイル名を確認できます。
 
 # 2. 作業用ディレクトリを掘る
 
