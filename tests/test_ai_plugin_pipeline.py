@@ -51,6 +51,8 @@ if args[:2] == ['bash', '/usr/local/bin/setup_skills.sh']:
     scope = args[2]
     assert os.environ['DOCKERFILES_AI_PLUGIN_SEEDS'] == '1'
     assert '/run/dockerfiles-codex/bin' in os.environ['PATH'].split(os.pathsep)
+    if os.getenv('SKILLS_BOOTSTRAP') == '0':
+        sys.exit(0)
     event('skills ' + scope)
     if scope != 'local':
         wait_for('allow-skills-' + scope)
@@ -132,6 +134,8 @@ exec_usershell /bin/bash
         self.assertNotIn('command', self.lines())
         self.allow('skills-' + first)
         self.assertEqual(self.proc.wait(timeout=5), 0)
+        output, _ = self.proc.communicate()
+        self.assertEqual(output.count('[skills] Standard skills bootstrap complete.'), 1)
         events = self.lines()
         self.assertEqual(events[-1], 'command')
         self.assertEqual(events.count('skills local'), 1)
@@ -159,3 +163,12 @@ exec_usershell /bin/bash
         self.assertNotIn('skills claude', events)
         self.assertNotIn('command', events)
         self.assertFalse((self.home / '.profile').exists())
+
+    def test_disabled_bootstrap_omits_the_completion_message(self):
+        self.allow('install-claude')
+        self.allow('install-codex')
+        self.start(SKILLS_BOOTSTRAP='0')
+        output, _ = self.proc.communicate(timeout=5)
+        self.assertEqual(self.proc.returncode, 0, output)
+        self.assertNotIn('[skills] Standard skills bootstrap complete.', output)
+        self.assertNotIn('skills local', self.lines())

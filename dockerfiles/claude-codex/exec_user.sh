@@ -92,6 +92,12 @@ function setup_startup_tools() {
 		echo "Setting up standard skills (claude/codex plugins)..."
 	fi
 	setup_guest_skills "$skills_scope"
+	if [[ ${AI_TOOLS:-latest} == latest ]]; then
+		case "${SKILLS_BOOTSTRAP:-1}" in
+			0|no|NO|false|FALSE|off|OFF) ;;
+			*) echo '[skills] Standard skills bootstrap complete.' ;;
+		esac
+	fi
 }
 
 function exec_usershell() {
