@@ -99,6 +99,23 @@ class GuestReceiptTests(unittest.TestCase):
                 self.assertNotIn(f'guest{second.title()}DirectInstall', phases)
                 self.assertIn('eccStagedDependenciesInstalled', phases)
 
+    def test_public_score_rejects_missing_pairs_and_reports_an_unmet_threshold(self):
+        script = Path(__file__).with_name('compare-cold-ai.py')
+        report = script.parents[1] / 'docs/benchmarks/apple-first-command/public-ai-handoff-matched.json'
+        def score(file, threshold):
+            return subprocess.run([sys.executable, str(script), str(file), '--minimum-percent', str(threshold)],
+                                  text=True, capture_output=True)
+        self.assertEqual(score(report, 48).returncode, 0)
+        below = score(report, 50)
+        self.assertEqual(below.returncode, 1)
+        self.assertIn('48.59%', below.stdout)
+        with tempfile.TemporaryDirectory() as tmp:
+            partial = Path(tmp, 'partial.json')
+            data = json.loads(report.read_bytes())
+            data['trials'].pop()
+            partial.write_text(json.dumps(data))
+            self.assertEqual(score(partial, 0).returncode, 2)
+
     def test_failed_attempts_keep_checks_and_http_status_without_capturing_output(self):
         from urllib.error import HTTPError
         with tempfile.TemporaryDirectory() as directory:
