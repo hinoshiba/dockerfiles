@@ -22,6 +22,7 @@ import urllib.request
 REGISTRY = 'https://registry.npmjs.org'
 TOOLS = {'claude': '@anthropic-ai/claude-code', 'codex': '@openai/codex'}
 MAX_TARBALL = 384 * 1024**2
+MAX_WRAPPER = 2 * 1024**2
 METADATA_LIMIT = 1024**2
 # The public guest reached its installer 0.86–0.96s after native run. Let
 # atomically completed files arrive during VM boot, while bounding launch delay.
@@ -77,6 +78,18 @@ def metadata(open_url, package, version, deadline, cancelled):
     return record
 
 
+def tarball(record):
+    package, version = record['name'], record['version']
+    url = f"{REGISTRY}/{package}/-/{package.split('/')[-1]}-{version}.tgz"
+    integrity = record['dist']['integrity']
+    if record['dist']['tarball'] != url or not isinstance(integrity, str) or not integrity.startswith('sha512-'):
+        raise ValueError('Unexpected npm distribution')
+    digest = base64.b64decode(integrity[7:], validate=True)
+    if len(digest) != 64:
+        raise ValueError('Unexpected npm integrity length')
+    return url, digest
+
+
 def distribution(tool, open_url, deadline, cancelled):
     package = TOOLS[tool]
     main = metadata(open_url, package, 'latest', deadline, cancelled)
@@ -95,16 +108,9 @@ def distribution(tool, open_url, deadline, cancelled):
     if pin != expected:
         raise ValueError('Unexpected npm platform dependency')
     record = metadata(open_url, native, version, deadline, cancelled)
-    url = f"{REGISTRY}/{native}/-/{native.split('/')[-1]}-{version}.tgz"
-    integrity = record['dist']['integrity']
-    if (record['os'] != ['linux'] or record['cpu'] != ['arm64'] or record.get('libc', ['glibc']) != ['glibc']
-            or record['dist']['tarball'] != url or not isinstance(integrity, str) or not integrity.startswith('sha512-')):
-        raise ValueError('Unexpected npm distribution')
-    digest = base64.b64decode(integrity[7:], validate=True)
-    if len(digest) != 64:
-        raise ValueError('Unexpected npm integrity length')
-
-    return url, digest
+    if record['os'] != ['linux'] or record['cpu'] != ['arm64'] or record.get('libc', ['glibc']) != ['glibc']:
+        raise ValueError('Unexpected npm platform')
+    return tarball(record), main
 
 
 def write_state(directory, tool, state, started, length=0, received=0, rate=0):
@@ -127,7 +133,7 @@ def download(tool, directory, open_url, cancelled=None):
     size = 0
     checksum = hashlib.sha512()
     try:
-        url, digest = distribution(tool, open_url, deadline, cancelled)
+        (url, digest), wrapper = distribution(tool, open_url, deadline, cancelled)
         if cancelled is not None and cancelled.is_set():
             raise InterruptedError('Package handoff completed')
         state = 'transfer'
@@ -155,6 +161,7 @@ def download(tool, directory, open_url, cancelled=None):
         partial.chmod(0o444)
         partial.rename(directory / (tool + '.tgz'))
         write_state(directory, tool, 'verified', started, length, size)
+        return wrapper
     except (OSError, HTTPException, ValueError, KeyError, TypeError) as exc:
         if isinstance(exc, InterruptedError):
             state = 'cancelled'
@@ -170,16 +177,35 @@ def download(tool, directory, open_url, cancelled=None):
         partial.unlink(missing_ok=True)
 
 
-def fetch_one(tool, directory, cancelled):
+def download_wrapper(tool, directory, record, open_url, cancelled):
+    if cancelled.is_set():
+        return
+    url, digest = tarball(record)
+    deadline = time.monotonic() + 5
+    with open_url(url, timeout=5) as source:
+        body = b''.join(chunks(source, MAX_WRAPPER, deadline, cancelled))
+    if not body or hashlib.sha512(body).digest() != digest:
+        raise ValueError('npm wrapper integrity mismatch')
+    # The native seed remains independently usable if this small download fails.
+    with tempfile.NamedTemporaryFile(dir=directory.parent) as staged:
+        staged.write(body)
+        staged.flush()
+        os.fchmod(staged.fileno(), 0o444)
+        os.link(staged.name, directory / (tool + '-wrapper.tgz'))
+
+
+def fetch_one(tool, directory, cancelled, direct=False):
     try:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
-        download(tool, directory, opener.open, cancelled)
+        wrapper = download(tool, directory, opener.open, cancelled)
+        if direct:
+            download_wrapper(tool, directory, wrapper, opener.open, cancelled)
     except (OSError, HTTPException, ValueError, KeyError, TypeError):
         # The guest still resolves @latest and installs normally on a miss.
         pass
 
 
-def serve(packages, plugins):
+def serve(packages, plugins, direct=False):
     # Closing the launcher's pipe also releases this staging tree after SIGKILL.
     with tempfile.TemporaryDirectory(prefix='dockerfiles-ai-seeds-') as tmp:
         os.environ['HOME'] = tmp
@@ -197,7 +223,8 @@ def serve(packages, plugins):
         try:
             if packages:
                 for tool in TOOLS:
-                    threading.Thread(target=fetch_one, args=(tool, staging / 'packages', stop_packages), daemon=True).start()
+                    threading.Thread(target=fetch_one, args=(tool, staging / 'packages', stop_packages, direct),
+                                     daemon=True).start()
             if plugins:
                 from apple_ai_plugins import prepare
                 plugin_thread = threading.Thread(target=prepare, args=(staging / 'plugins', cancelled), daemon=True)
@@ -361,12 +388,14 @@ class Pending:
         return self.seeds
 
 
-def staging_space(packages, plugins, cache, rootfs_bytes):
+def staging_space(packages, plugins, cache, rootfs_bytes, *, direct=False):
     # Keep the prepared disk's existing 512 MiB safety margin even on APFS
     # when its immutable template and private downloads share a volume.
     needed = 512 * 1024**2
     if packages:
         needed += len(TOOLS) * MAX_TARBALL
+        if direct:
+            needed += len(TOOLS) * MAX_WRAPPER
     if plugins:
         needed += 256 * 1024**2
     try:
@@ -379,16 +408,18 @@ def staging_space(packages, plugins, cache, rootfs_bytes):
 
 
 @contextlib.contextmanager
-def prefetch(packages=True, plugins=False, *, cache=None, rootfs_bytes=0):
+def prefetch(packages=True, plugins=False, *, cache=None, rootfs_bytes=0, direct=False):
     if plugins:
         from apple_ai_plugins import custom_network as custom_git_network
         plugins = not custom_git_network()
     packages = packages and not custom_network()
     process = None
-    if (packages or plugins) and not system_proxy() and staging_space(packages, plugins, cache, rootfs_bytes):
+    if (packages or plugins) and not system_proxy() and staging_space(packages, plugins, cache, rootfs_bytes, direct=direct):
         command = [sys.executable, '-I', str(Path(__file__).resolve())]
         if packages:
             command.append('packages')
+            if direct:
+                command.append('direct')
         if plugins:
             command.append('plugins')
         with contextlib.suppress(OSError):
@@ -405,4 +436,4 @@ def prefetch(packages=True, plugins=False, *, cache=None, rootfs_bytes=0):
 if __name__ == '__main__':
     # Isolated Python omits the script directory, including our sibling worker.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    serve('packages' in sys.argv[1:], 'plugins' in sys.argv[1:])
+    serve('packages' in sys.argv[1:], 'plugins' in sys.argv[1:], 'direct' in sys.argv[1:])

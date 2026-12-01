@@ -63,6 +63,51 @@ class PackageSeedTests(unittest.TestCase):
                 self.assertEqual(path.stat().st_mode & 0o777, 0o444)
                 self.assertFalse((directory.parent / (tool + '.partial')).exists())
 
+    def test_only_complete_matching_wrapper_is_added_beside_the_verified_native_seed(self):
+        for tool in packages.TOOLS:
+            for fault in ('none', 'integrity', 'origin', 'oversized', 'cancelled'):
+                with self.subTest(tool=tool, fault=fault), tempfile.TemporaryDirectory() as tmp:
+                    directory = Path(tmp, 'guest')
+                    directory.mkdir()
+                    records = self.records(tool)
+                    wrapper = packages.download(tool, directory, self.get(records))
+                    name = packages.TOOLS[tool]
+                    url = f"{packages.REGISTRY}/{name}/-/{name.split('/')[-1]}-1.2.3.tgz"
+                    data = b'wrapper'
+                    wrapper['dist'] = dict(tarball=url, integrity=sri(data))
+                    records[url] = data
+                    cancelled = threading.Event()
+                    if fault == 'integrity':
+                        records[url] = b'changed'
+                    elif fault == 'origin':
+                        wrapper['dist']['tarball'] = 'https://elsewhere.invalid/wrapper'
+                    elif fault == 'oversized':
+                        records[url] = b'w' * (packages.MAX_WRAPPER + 1)
+                    elif fault == 'cancelled':
+                        cancelled.set()
+                    request = self.get(records)
+                    if fault in ('integrity', 'origin', 'oversized'):
+                        with self.assertRaises(ValueError):
+                            packages.download_wrapper(tool, directory, wrapper, request, cancelled)
+                    else:
+                        packages.download_wrapper(tool, directory, wrapper, request, cancelled)
+                    wrapper_file = directory / (tool + '-wrapper.tgz')
+                    self.assertEqual(wrapper_file.exists(), fault == 'none')
+                    if wrapper_file.exists():
+                        self.assertEqual(wrapper_file.read_bytes(), data)
+                        self.assertEqual(wrapper_file.stat().st_mode & 0o777, 0o444)
+                    self.assertEqual((directory / (tool + '.tgz')).read_bytes(), b'fixture')
+
+    def test_older_image_requires_only_native_package_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(packages.urllib.request, 'build_opener') as opener:
+            directory = Path(tmp, 'guest')
+            directory.mkdir()
+            records = self.records('codex')
+            opener.return_value.open.side_effect = self.get(records)
+            packages.fetch_one('codex', directory, threading.Event())
+            self.assertEqual([item.args[0] for item in opener.return_value.open.call_args_list], list(records))
+            self.assertEqual([item.name for item in directory.iterdir()], ['codex.tgz'])
+
     def test_reject_untrusted_origin_wrong_platform_unexpected_dependency_size_and_digest(self):
         for fault in ('origin', 'cpu', 'libc', 'version', 'dependency', 'integrity', 'oversize', 'metadata'):
             with self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp:
@@ -302,7 +347,7 @@ class PackageSeedTests(unittest.TestCase):
 
     def test_handoff_stops_unused_network_work_without_removing_guest_mount(self):
         code = (f'import sys;sys.path.insert(0,{str(ROOT / "scripts")!r});import apple_ai_packages as p;'
-                'p.fetch_one=lambda tool,directory,stop: stop.wait(3) and (directory.parent / tool).touch();'
+                'p.fetch_one=lambda tool,directory,stop,direct: stop.wait(3) and (directory.parent / tool).touch();'
                 'p.serve(True, False)')
         process = subprocess.Popen([sys.executable, '-I', '-c', code], stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, text=True)

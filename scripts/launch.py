@@ -581,7 +581,8 @@ class Launcher:
                     if packages or plugins:
                         from apple_ai_packages import prefetch
                         staging = attempt.enter_context(prefetch(packages=packages, plugins=plugins,
-                                                                cache=cache, rootfs_bytes=delivery.allocated_size))
+                                                                cache=cache, rootfs_bytes=delivery.allocated_size,
+                                                                direct=packages and delivery.supports_direct_ai_seeds))
 
                 def configure_guest(*, downloading=False):
                     nonlocal domain, shim
@@ -690,6 +691,8 @@ class Launcher:
                 if prepared and prepared.ai_packages:
                     self.mount(args, prepared.ai_packages, AI_PACKAGE_MOUNT, readonly=True)
                     self.env(args, 'DOCKERFILES_AI_PACKAGE_SEEDS', '1')
+                    if prepared.delivery.supports_direct_ai_seeds:
+                        self.env(args, 'DOCKERFILES_AI_DIRECT_SEEDS', '1')
                 if prepared and prepared.ai_plugins:
                     self.mount(args, prepared.ai_plugins, AI_PLUGIN_MOUNT, readonly=True)
                     self.env(args, 'DOCKERFILES_AI_PLUGIN_SEEDS', '1')
