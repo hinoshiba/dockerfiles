@@ -228,6 +228,25 @@ class CacheTests(unittest.TestCase):
 
 
 class RegistryTests(unittest.TestCase):
+    def test_digest_pinned_tag_requests_and_verifies_the_immutable_index(self):
+        content = b'{"schemaVersion":2}'
+        pinned = rootfs.descriptor(content, rootfs.INDEX)['digest']
+        for suffix in ('@' + pinned, ':weekly@' + pinned):
+            registry = Registry('127.0.0.1:1234/project/ai' + suffix)
+            response = io.BytesIO(content)
+            response.headers = {}
+            with patch.object(registry, 'open', return_value=response) as request:
+                self.assertEqual(registry.tagged_index(), {'schemaVersion': 2})
+            request.assert_called_once_with('manifests/' + pinned)
+            self.assertEqual(registry.repository, 'project/ai')
+            moved = io.BytesIO(b'{}')
+            moved.headers = {}
+            with patch.object(registry, 'open', return_value=moved), self.assertRaises(ValueError):
+                registry.tagged_index()
+        for reference in ('project/ai:weekly@sha256:123', 'project/ai:bad:tag@' + pinned):
+            with self.assertRaises(ValueError):
+                Registry(reference)
+
     def test_descriptor_size_and_sha_are_checked(self):
         registry = Registry('127.0.0.1:1234/project/workbench:verified')
         self.assertEqual(registry.prefix, 'http://127.0.0.1:1234/v2/project/workbench/')

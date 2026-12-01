@@ -18,7 +18,11 @@ class PublicImage:
             raise ValueError('--public needs a checkout with the anonymous OCI reader in scripts/oci_registry.py') from exc
         finally:
             sys.path.pop(0)
-        self.client = transport.Registry(reference)
+        tagged, separator, digest = reference.partition('@')
+        if separator and not re.fullmatch(r'sha256:[0-9a-f]{64}', digest):
+            raise ValueError('Expected a complete public SHA-256 reference digest')
+        self.pin = digest or None
+        self.client = transport.Registry(tagged)
         if self.client.origin != 'https://registry-1.docker.io':
             raise ValueError('The public comparison accepts only Docker Hub repositories')
         self.client.opener = build_opener(ProxyHandler({}), transport.SecureRedirect())
@@ -27,6 +31,9 @@ class PublicImage:
     def current_index(self, expected=None):
         # The direct path only needs this one digest to detect a tag change. The
         # referenced manifest, artifact and config are immutable across samples.
+        if self.pin and expected and self.pin != expected:
+            raise ValueError('Public index override conflicts with the image reference')
+        expected = self.pin or expected
         if expected is not None and not re.fullmatch(r'sha256:[0-9a-f]{64}', expected):
             raise ValueError('Expected a complete public SHA-256 index digest')
         with self.client.open('manifests/' + (expected or self.client.tag)) as response:

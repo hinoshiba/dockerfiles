@@ -87,6 +87,31 @@ class GuestReceiptTests(unittest.TestCase):
         self.assertEqual(result['bothGuestReceivedBytes'], 170)
         self.assertGreaterEqual(result['bothCommandsSeconds'], result['commandSeconds'])
 
+    def test_latest_matches_both_public_npm_versions(self):
+        expected = {'codex': '0.172.0', 'claude': '2.1.333'}
+        result = {'aiVersions': {'codex': 'codex-cli 0.172.0', 'claude': '2.1.333 (Claude Code)'}}
+        benchmark.verify_latest(result, expected)
+        for tool in expected:
+            with self.subTest(tool=tool), self.assertRaisesRegex(RuntimeError, 'public npm latest'):
+                benchmark.verify_latest(result, {**expected, tool: '0.0.1'})
+
+    def test_full_plugin_receipt_follows_both_real_binaries_and_requires_the_probe(self):
+        markers = ('DF_TOOL_VERSION codex codex-cli 1.0', 'DF_GUEST_RX 13', 'DF_FIRST_OK',
+                   'DF_TOOL_VERSION claude 2.0 (Claude Code)', 'DF_BOTH_RX 170', 'DF_BOTH_OK')
+        def measure(lines):
+            output = '\n'.join(lines)
+            return benchmark.first_command([sys.executable, '-c', f'print({output!r})'], None, None, True, True)
+        with self.assertRaisesRegex(RuntimeError, 'First guest command failed'):
+            measure(markers)
+        with self.assertRaisesRegex(RuntimeError, 'First guest command failed'):
+            measure([*markers, 'DF_PLUGINS_READY {"cc@sendbird": {"version": "1.5.0"}}'])
+        plugins = {plugin: {'version': '1.0'} for plugin in benchmark.FULL_PLUGINS}
+        first, result = measure([*markers, 'DF_PLUGINS_READY ' + json.dumps(plugins)])
+        benchmark.record_elapsed(result, first, first - 20)
+        self.assertIn('cc@sendbird', result['offlinePlugins'])
+        self.assertGreaterEqual(result['bothBinariesFromEmptySeconds'], 20)
+        self.assertGreaterEqual(result['pluginsReadyFromEmptySeconds'], result['bothBinariesFromEmptySeconds'])
+
 
 class PreparedDeliveryTests(unittest.TestCase):
     def test_official_bootstrap_exposes_no_kernel_or_init_relay(self):
@@ -144,6 +169,7 @@ class PublicSourceTests(unittest.TestCase):
         from cold_public_registry import PublicImage
 
         source = PublicImage.__new__(PublicImage)
+        source.pin = None
         source.client = Mock(tag='weekly')
         body = b'{}'
         sha = 'sha256:' + hashlib.sha256(body).hexdigest()
@@ -165,6 +191,14 @@ class PublicSourceTests(unittest.TestCase):
         source.client.open.assert_called_with('manifests/' + sha)
         with self.assertRaisesRegex(ValueError, 'complete public'):
             source.current_index('../manifests/latest')
+        source.pin = sha
+        with self.assertRaisesRegex(ValueError, 'conflicts'):
+            source.current_index('sha256:' + '9' * 64)
+        response = io.BytesIO(body)
+        response.headers = {'Docker-Content-Digest': sha}
+        source.client.open.return_value = response
+        self.assertEqual(source.current_index(), (sha, body))
+        source.client.open.assert_called_with('manifests/' + sha)
 
     def test_relay_streams_digest_from_the_source_on_each_get(self):
         import io
@@ -184,6 +218,20 @@ class PublicSourceTests(unittest.TestCase):
 
 
 class DirectProductTests(unittest.TestCase):
+    def test_default_delivery_omits_the_make_variable(self):
+        args = ('codex', 'hinoshiba', 'latest', Path('/work'))
+        self.assertFalse(any(arg.startswith('apple_rootfs=') for arg in benchmark.command(*args)))
+        for value in ('n', 'y'):
+            self.assertIn('apple_rootfs=' + value, benchmark.command(*args, apple_rootfs=value))
+
+    def test_product_receives_complete_tag_and_immutable_index(self):
+        digest = 'sha256:' + 'a' * 64
+        image = 'hinoshiba/claude-codex:202648@' + digest
+        self.assertEqual(benchmark.public_product_reference(image), ('hinoshiba/claude-codex', '202648@' + digest))
+        for malformed in ('other/claude-codex:202648@' + digest, image[:-1], 'hinoshiba/claude-codex@' + digest):
+            with self.subTest(malformed=malformed), self.assertRaises(ValueError):
+                benchmark.public_product_reference(malformed)
+
     def test_wrapper_requires_the_private_root_and_preserves_other_arguments(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
