@@ -17,7 +17,7 @@ jobs:
             images: [research]
           - lock: cvemaker
             images: [cvemaker]
-    uses: ./.github/workflows/publish_group.yml
+    uses: ./.github/workflows/publish_selected_group.yml
     with:
       lock: ${{ matrix.lock }}
       images: ${{ toJSON(matrix.images) }}

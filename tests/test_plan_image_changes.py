@@ -22,6 +22,7 @@ class ImageChangePlanTests(unittest.TestCase):
             '.github/workflows/image_plan.yml': IMAGES,
             '.github/workflows/build_pr.yml': IMAGES,
             '.github/workflows/build_cron.yml': IMAGES,
+            '.github/workflows/publish_selected_group.yml': IMAGES,
             'scripts/plan_image_changes.py': IMAGES,
             'tests/screen-vim-grid.sh': ['workbench'],
             'tests/screen-vim-grid.vim': ['workbench'],
@@ -39,6 +40,12 @@ class ImageChangePlanTests(unittest.TestCase):
                           'docs/workbench/setup.md', 'tests/screen-vim-grid.sh', 'tests/screen-vim-grid.vim'],
                          IMAGES, ['workbench'])
 
+    def test_native_release_rollout_only_republishes_the_two_composites(self):
+        self.assert_plan(['.github/workflows/build_pr.yml', '.github/workflows/build_cron.yml',
+                          '.github/workflows/publish_selected_group.yml', '.github/workflows/publish_native_composites.yml',
+                          'scripts/plan_image_changes.py', 'scripts/native_composite_release.py'],
+                         IMAGES, ['workbench', 'claude-codex'])
+
     def test_build_and_publisher_inputs_select_all_their_dependents(self):
         composites = ['workbench', 'claude-codex']
         cases = {
@@ -50,6 +57,8 @@ class ImageChangePlanTests(unittest.TestCase):
             'scripts/build_apple_rootfs.py': composites,
             'scripts/apple_rootfs_xz.py': ['claude-codex'],
             'scripts/publish_apple_rootfs.py': composites,
+            'scripts/native_composite_release.py': composites,
+            '.github/workflows/publish_native_composites.yml': composites,
             '.github/actions/publish-apple-rootfs/action.yml': composites,
             '.github/actions/publish-apple-rootfs/metadata.py': composites,
             '.github/workflows/repair_apple_rootfs.yml': [],
