@@ -55,7 +55,7 @@ workbench の直接取得の 6 回目は、作業中の launcher ソースのハ
 
 後続ビルドで `latest` と `202648` が示すインデックスは workbench `b44cafb96240…`、AI `ccc7dc9ef083…` になりました。通常の公開ワークフローが両アーキテクチャ・provenance を保持して補助アーカイブを公開し、arm64 manifest と subject の対応、BGZF ヘッダーと Content-Length を照合しました。公開したアーカイブのサイズは workbench 892,452,542 B、AI 984,176,368 B です。[公開ワークフロー](https://github.com/hinoshiba/dockerfiles/actions/runs/46536482062)・[中間リリースの公開記録](benchmarks/apple-first-command/screen-intermediate-release-index.json)
 
-このイメージの標準 3 ウィンドウを Docker Desktop 上で起動すると、ファイルを開いていない Vim のウィンドウタイトルが初期化後に `vim` から `[]` に変わりました。このインデックスでの速度比較は実施していません。[未命名 Vim バッファの回帰記録](https://github.com/hinoshiba/dockerfiles/issues/397)
+Docker Desktop の arm64 イメージで全 29 個の diffID が一致しました。標準設定で Screen 1 セッションに Vim 1 個と Bash 2 個が生存していましたが、ファイルを開いていない Vim のタイトルは初期化後も `[]` で、`vim` を待つ実機テストは 90 秒後に失敗しました。利用者の独自 2 ペイン構成は初回・既存ホーム・再 attach と終了を確認し、一般ユーザーの Vim 描画は 30 状態・698 行で差分がありませんでした。このインデックスでの速度比較は実施していません。[未命名 Vim バッファの回帰記録](https://github.com/hinoshiba/dockerfiles/issues/397)
 
 ### Apple CLI が上流から基盤を用意する場合
 
