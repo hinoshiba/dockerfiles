@@ -66,3 +66,30 @@ Issue #362 では通常の Make で作成した arm64 イメージの各 gzip �
 Apple ライブラリの新規ストアで、1 回目は gzip → zstd、2 回目は無圧縮 → zstd → gzip の順で計測しました。zstd は転送バイト数を 13.2% 削減しました。Apple container 1.0.0 の展開処理は zstd レイヤーを一時ファイルに展開し、進捗計算と EXT4 作成がそのファイルをそれぞれ読みます。展開完了までの短縮がこの比較で再現しなかったため、通常の OCI リリースは gzip を使用します。[Apple の EXT4 展開実装](https://github.com/apple/containerization/blob/0.33.3/Sources/Containerization/Image/Unpacker/EXT4Unpacker.swift)
 
 リリース側で展開済み EXT4 を生成する手順と追加容量は、[Apple 向けルートファイルシステムの配布](apple-rootfs-publication.md) を参照してください。
+
+## 準備済み workbench ディスクの圧縮サイズと復元時間
+
+M1 Pro・macOS 26.5.2 で、workbench の準備済み EXT4 を格納する同じ GNU sparse tar（3,557,447,680 B）を比較しました。元の gzip は 878,342,974 B、下表の基準は同じ tar を配布形式の BGZF にしたものです。圧縮は各 1 回で、CPU 秒は user と sys の合計です。復元は毎回新しいプロセスで全バイトの SHA-256 を照合し、2 回の中央値を示します。[計測値・ハッシュ・並列復元の再現手順](https://github.com/hinoshiba/dockerfiles/issues/395)
+
+| 形式と Mac 上の復元方法 | 配布サイズ | BGZF 比 | 圧縮の実時間 / CPU 秒 | 復元＋照合 |
+|---|---:|---:|---:|---:|
+| BGZF（配布形式） | 892,603,868 B | 基準 | 未計測 | 未計測 |
+| Zstandard 1.5.7、追加の `zstd` コマンド | 636,932,028 B | 28.6% 減 | 19.70 秒 / 37.52 | 3.33 秒 |
+| XZ 5.8.3、macOS 標準の `compression_tool` | 514,396,760 B | 42.4% 減 | 379.40 秒 / 756.44 | 28.18 秒 |
+| 同じ XZ、システムの liblzma を使う試作（最大 4 スレッド・384 MiB） | 514,396,760 B | 42.4% 減 | 同上 | 8.03 秒 |
+
+配布サイズの差（bit）を公開試験で測った 323.93 Mbps で割ると、転送だけの短縮は Zstandard 6.31 秒、XZ 9.34 秒です（200 Mbps なら 10.23 秒、15.13 秒）。この試算には展開と VM 起動を含めていません。公開回線で実際に計測した現行 BGZF とカーネル取得改善による初回起動は 73.81 秒から 32.03 秒でした。Mac への追加依存と圧縮・復元の時間を考慮して BGZF を継続します。[公開回線の起動試験](apple-cold-first-command.md)
+
+手元の準備済みディスクの gzip パスを `ROOTFS_GZ` に設定し、空のディレクトリで実行します。gzip を一段展開すると sparse tar が得られます。
+
+```sh
+gzip -dc < "$ROOTFS_GZ" > rootfs.tar
+bgzip -l 4 -@ 4 -c < rootfs.tar > rootfs.tar.bgz
+zstd -q -9 --long=26 -T2 -c < rootfs.tar > rootfs.tar.zst
+xz -T2 --block-size=64MiB --memlimit-compress=800MiB --lzma2=preset=6,dict=16MiB -c < rootfs.tar > rootfs.tar.xz
+wc -c rootfs.tar*
+shasum -a 256 rootfs.tar
+gzip -dc < rootfs.tar.bgz | shasum -a 256
+zstd -q --long=26 -dc < rootfs.tar.zst | shasum -a 256
+/usr/bin/compression_tool -decode -a lzma < rootfs.tar.xz | shasum -a 256
+```
