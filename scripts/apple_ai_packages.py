@@ -91,15 +91,18 @@ def download(tool, directory, open_url):
     partial = directory.parent / (tool + '.partial')
     size = 0
     checksum = hashlib.sha512()
-    with open_url(url, timeout=10) as source, partial.open('xb') as target:
-        for chunk in chunks(source, MAX_TARBALL, deadline):
-            size += len(chunk)
-            checksum.update(chunk)
-            target.write(chunk)
-    if size == 0 or checksum.digest() != digest:
-        raise ValueError('npm tarball integrity mismatch')
-    partial.chmod(0o444)
-    partial.rename(directory / (tool + '.tgz'))
+    try:
+        with open_url(url, timeout=10) as source, partial.open('xb') as target:
+            for chunk in chunks(source, MAX_TARBALL, deadline):
+                size += len(chunk)
+                checksum.update(chunk)
+                target.write(chunk)
+        if size == 0 or checksum.digest() != digest:
+            raise ValueError('npm tarball integrity mismatch')
+        partial.chmod(0o444)
+        partial.rename(directory / (tool + '.tgz'))
+    finally:
+        partial.unlink(missing_ok=True)
 
 
 def fetch_one(tool, directory):

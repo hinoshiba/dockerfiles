@@ -85,6 +85,7 @@ class PackageSeedTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         packages.download('codex', directory, self.get(records))
                 self.assertEqual(list(directory.iterdir()), [])
+                self.assertFalse((directory.parent / 'codex.partial').exists())
 
     def test_bounded_read_rejects_oversized_declared_chunked_incomplete_and_slow_bodies(self):
         for length, limit, future in (('300', 3, True), (None, 3, True), ('3', 10, True),
