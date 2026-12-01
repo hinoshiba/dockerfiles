@@ -21,6 +21,7 @@ import sys
 import tempfile
 import threading
 import time
+from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, build_opener, urlopen
 
 
@@ -280,6 +281,70 @@ GUEST_PHASES = {
 }
 
 
+SEED_PROGRESS = (r'(pending|metadata|transfer|verified|timeout|network-or-io|cancelled|'
+                 r'invalid-metadata|invalid-transfer|invalid-integrity)'
+                 r'\(([0-9]{1,12})/([0-9]{1,12})B,([0-9]{1,4}\.[0-9])s\)')
+SEED_HANDOFF = re.compile(r'\[runtime\] npm seed handoff \(([0-9]{1,4}\.[0-9])s\): claude='
+                          + SEED_PROGRESS + ', codex=' + SEED_PROGRESS)
+
+
+def seed_handoff(line):
+    match = SEED_HANDOFF.fullmatch(line)
+    if match is None:
+        return None
+    grace, *observations = match.groups()
+    result = {'graceSeconds': float(grace)}
+    for tool, start in (('claude', 0), ('codex', 4)):
+        state, received, expected, elapsed = observations[start:start + 4]
+        result[tool] = dict(state=state, receivedBytes=int(received), expectedBytes=int(expected),
+                            elapsedSeconds=float(elapsed))
+    return result
+
+
+class GuestCommandError(RuntimeError):
+    def __init__(self, returncode, checks, timed_out, tail):
+        super().__init__('First guest command failed:\n' + '\n'.join(tail))
+        self.returncode = returncode
+        self.checks = checks
+        self.timed_out = timed_out
+
+
+@contextlib.contextmanager
+def failure_receipt(output):
+    # Process output and exception messages can contain private paths or URLs.
+    progress = {'phase': 'preflight'}
+    started = time.monotonic()
+    try:
+        yield progress
+    except Exception as exc:
+        details = {}
+        if isinstance(exc, GuestCommandError):
+            details.update(error='guest-timeout' if exc.timed_out else 'guest-command',
+                           exitCode=exc.returncode, checks=exc.checks)
+        elif isinstance(exc, HTTPError):
+            details.update(error='http', httpStatus=exc.code)
+        elif isinstance(exc, URLError):
+            details.update(error='transport')
+        elif isinstance(exc, subprocess.CalledProcessError):
+            details.update(error='subprocess', exitCode=exc.returncode)
+        elif isinstance(exc, (TimeoutError, subprocess.TimeoutExpired)):
+            details.update(error='timeout')
+        elif isinstance(exc, OSError):
+            details.update(error='system', errno=exc.errno)
+        else:
+            details.update(error='verification' if isinstance(exc, (ValueError, KeyError, RuntimeError)) else 'unexpected')
+        record = dict(recordedAtUTC=datetime.now(timezone.utc).isoformat(),
+                      benchmarkElapsedSeconds=round(time.monotonic() - started, 6), **progress, **details)
+        try:
+            path = output.with_name(output.name + '.failed.jsonl')
+            flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW
+            with os.fdopen(os.open(path, flags, 0o600), 'a') as ledger:
+                ledger.write(json.dumps(record) + '\n')
+        except OSError:
+            print('The failed-attempt receipt could not be saved.', file=sys.stderr)
+        raise
+
+
 def phase_trace(directory, env, image):
     recorder = directory / 'phase-recorder'
     recorder.mkdir(mode=0o700)
@@ -324,7 +389,11 @@ def first_command(argv, env, checkout, verify_second, exercise_plugins=False, mi
         def stop():
             with contextlib.suppress(ProcessLookupError):
                 os.killpg(proc.pid, signal.SIGKILL)
-        timer = threading.Timer(300, stop)
+        timed_out = threading.Event()
+        def expire():
+            timed_out.set()
+            stop()
+        timer = threading.Timer(300, expire)
         timer.start()
         marker = None
         guest_rx = None
@@ -339,6 +408,11 @@ def first_command(argv, env, checkout, verify_second, exercise_plugins=False, mi
                 tail.append(line)
                 if milestones is not None:
                     phase = GUEST_PHASES.get(line)
+                    if line.startswith('[runtime] npm seed handoff ') and 'npmSeedHandoff' not in host:
+                        handoff = seed_handoff(line)
+                        if handoff:
+                            host['npmSeedHandoff'] = handoff
+                            phase = 'hostNpmSeedHandoff'
                     if line.startswith('[skills] Codex plugin installed;'):
                         phase = 'codexPluginReady'
                     elif line.startswith('[skills:ecc] ECC ') and ' installed;' in line:
@@ -379,9 +453,11 @@ def first_command(argv, env, checkout, verify_second, exercise_plugins=False, mi
                     versions.append(line)
             complete_second = not verify_second or (
                 {'bothGuestReceivedBytes', 'bothCommandsSeconds'} <= second.keys() and set(ai_versions) == {'codex', 'claude'})
-            if (proc.wait() or marker is None or guest_rx is None or not complete_second
-                    or (exercise_plugins and set(second.get('offlinePlugins', {})) != FULL_PLUGINS)):
-                raise RuntimeError('First guest command failed:\n' + '\n'.join(tail))
+            checks = dict(firstCommand=marker is not None, guestNetworkCounter=guest_rx is not None,
+                          secondCommand=bool(complete_second),
+                          plugins=not exercise_plugins or set(second.get('offlinePlugins', {})) == FULL_PLUGINS)
+            if proc.wait() or not all(checks.values()):
+                raise GuestCommandError(proc.returncode, checks, timed_out.is_set(), tail)
         finally:
             timer.cancel()
             timer.join()
@@ -682,7 +758,7 @@ def public_product_reference(reference):
     return repo, tag + separator + digest
 
 
-def direct_trial(case, image, opts):
+def direct_trial(case, image, opts, progress):
     name, target, ref = case
     mode = opts.case_modes.get(name, opts.mode)
     milestones = {} if opts.trace_stages else None
@@ -696,10 +772,12 @@ def direct_trial(case, image, opts):
         override = None if name in opts.default_delivery else ('y' if prepared else 'n')
         argv = command(target, namespace, mode, project, tag=tag, apple_rootfs=override, foreground=name in opts.foreground)
         sampled_at = datetime.now(timezone.utc).isoformat()
+        progress['phase'] = 'guest-command'
         started = time.monotonic()
         first, tool = first_command(argv, env, checkout, opts.verify_both and target != 'workbench',
                                     opts.exercise_plugins and target != 'workbench', milestones)
         ended = time.monotonic()
+        progress['phase'] = 'verify-native-service'
         if not owns(app) or 'vminitPresentAfterSystemStart' not in tool:
             raise RuntimeError('Make did not start the private Apple root')
         compact = tool.pop('verifiedCompactKernel', False)
@@ -713,10 +791,12 @@ def direct_trial(case, image, opts):
         init_snapshot = app / 'snapshots' / init['manifest']['digest'][7:] / 'snapshot'
         if init_snapshot.stat().st_size <= 0:
             raise RuntimeError('Official vminit snapshot is missing')
+        progress['phase'] = 'verify-disk'
         layout = direct_snapshot(app, home, image, init, prepared, ref, name in opts.expect_xz)
         if prepared:
             tool.update(disk_receipt(image, name in opts.expect_xz))
         if phase_file:
+            progress['phase'] = 'verify-trace'
             tool['stagesFromEmptySeconds'] = stage_receipt(phase_file, milestones, started, tool.get('diskTransport'))
         if not prepared and '@' in ref:
             tool['nativeStoredReferences'] = native_pinned_reference(app, ref, image)
@@ -797,6 +877,11 @@ def main():
     p.add_argument('--skills', choices=('full', 'minimal'), default='full')
     p.add_argument('--output', type=Path, required=True)
     opts = p.parse_args()
+    with failure_receipt(opts.output) as progress:
+        measure(opts, p, progress)
+
+
+def measure(opts, p, progress):
     if platform.system() != 'Darwin' or platform.machine() != 'arm64':
         p.error('this benchmark requires a native Apple silicon login')
     if not math.isfinite(opts.publisher_mbps) or opts.publisher_mbps < 0:
@@ -919,6 +1004,8 @@ def main():
             report['metricsOrigin'] = 'immediately before the public image make command recorded by makeTarget'
         for i in range(opts.samples):
             for case in (opts.case if i % 2 == 0 else reversed(opts.case)):
+                progress.update(sample=i + 1, caseOrdinal=opts.case.index(case) + 1, target=case[1],
+                                makeTarget='all' if case[0] in opts.foreground else 'test', phase='before-trial')
                 if case[2] in public:
                     # Charge each run for obtaining its own anonymous bearer.
                     public[case[2]].client.token = None
@@ -931,11 +1018,15 @@ def main():
                     expected = images[case[2]]
                     if source.current_index()[0] != expected['index']['digest']:
                         raise RuntimeError('Public tag moved before the direct product trial')
-                    result = direct_trial(case, expected, opts)
+                    progress['phase'] = 'direct-launch'
+                    result = direct_trial(case, expected, opts, progress)
+                    progress['phase'] = 'post-launch-index'
                     if source.current_index()[0] != expected['index']['digest']:
                         raise RuntimeError('Public tag moved during the direct product trial')
                 else:
+                    progress['phase'] = 'registry-launch'
                     result = trial(case, images, kernel, server, kernel_desc, opts)
+                progress['phase'] = 'post-launch-verification'
                 if launcher_sources(checkout) != fingerprint:
                     raise RuntimeError('Launcher sources changed during a sample')
                 if opts.exercise_plugins:
@@ -954,6 +1045,7 @@ def main():
                         raise RuntimeError('Official kernel or vminit changed between trials')
                     report.update(kernel=result['kernel'], kernelFilename=result['kernelFilename'])
                 report['trials'].append(dict(sample=i + 1, privateServiceStopped=True, privateStoreRemoved=True, **result))
+                progress['phase'] = 'write-success'
                 with tempfile.NamedTemporaryFile(dir=opts.output.parent, mode='w', delete=False) as output:
                     json.dump(report, output, indent=2)
                     output.write('\n')

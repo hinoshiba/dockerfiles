@@ -187,6 +187,8 @@ python3 tests/benchmark-cold-first-command.py --direct-product \
 
 `--trace-stages` はホストの HTTP 要求、テンプレート公開、APFS クローン、Apple CLI 呼び出し、ゲストの初期化メッセージを時刻と操作名だけで記録します。`--prepared candidate --expect-xz candidate` は XZ の取得と正しい digest のテンプレートを要求し、同一 index の BGZF 取得を検出した場合は失敗します。このオプションを指定した回では全条件で時刻を記録します。ループバック試験では `--publisher-mbps 400`、通常の公開 Make では `--direct-product` を使います。
 
+ホストが npm 先読みの引き渡し状況を出力する版では、`--trace-stages` が `npmSeedHandoff` にパッケージごとの状態、受信済み／予定バイト数、経過時間、ホストが待った秒数を残します。ゲストが実際に取り込んだパッケージは `guestClaudeSeedImported` と `guestCodexSeedImported` で確認できます。試行が失敗した場合は、指定した出力名に `.failed.jsonl` を付けた別ファイルへ検証段階とエラー種別を追記します。HTTP エラーならステータス、ゲストコマンドの異常終了なら終了コードと各確認項目の成否も残します。失敗した試行は成功レシートと中央値へ加えません。
+
 ### npm・Git の先読みを使うゲストの内訳
 
 開発中の `bc8d33c` と旧公開ディスク `ccc7dc9e…` を使い、候補の 6 ファイルを読み取り専用でゲストにマウントしました。この試行だけで旧ディスクの対応ラベルを補い、ECC と Git の実行箇所に時刻用のメッセージを加えました。`apple_rootfs` は無指定です。新規の実ゲストで得た 1 回の診断値で、本番公開前後の比較は別に行います。[先読みを使ったゲストの各時刻・バージョン](benchmarks/apple-first-command/ai-seeded-entrypoint-diagnostic.json)

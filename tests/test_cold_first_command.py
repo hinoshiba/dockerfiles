@@ -61,6 +61,42 @@ class PrivateAppleEndpointTests(unittest.TestCase):
 
 
 class GuestReceiptTests(unittest.TestCase):
+    def test_handoff_reports_only_known_tool_states_and_numeric_progress(self):
+        line = ('[runtime] npm seed handoff (0.2s): claude=verified(188/188B,12.0s), '
+                'codex=transfer(170/178B,13.4s)')
+        text = line + '\nDF_TOOL_VERSION codex codex-cli 1.0\nDF_GUEST_RX 0\nDF_FIRST_OK'
+        phases = {}
+        _, receipt = benchmark.first_command([sys.executable, '-c', f'print({text!r})'],
+                                             None, None, False, milestones=phases)
+        self.assertIn('hostNpmSeedHandoff', phases)
+        self.assertEqual(receipt['npmSeedHandoff'], {
+            'graceSeconds': 0.2,
+            'claude': dict(state='verified', receivedBytes=188, expectedBytes=188, elapsedSeconds=12.0),
+            'codex': dict(state='transfer', receivedBytes=170, expectedBytes=178, elapsedSeconds=13.4)})
+        for invalid in (line + ' /private/example', line.replace('transfer', 'custom-url'),
+                        line.replace('188/188', '-1/188'), line.replace('claude=', 'other=')):
+            self.assertIsNone(benchmark.seed_handoff(invalid))
+
+    def test_failed_attempts_keep_checks_and_http_status_without_capturing_output(self):
+        from urllib.error import HTTPError
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'scored.json'
+            with self.assertRaises(benchmark.GuestCommandError), benchmark.failure_receipt(path) as progress:
+                progress.update(sample=2, caseOrdinal=1, target='claude', makeTarget='all', phase='guest-command')
+                benchmark.first_command([sys.executable, '-c', 'print("private-fixture-name"); raise SystemExit(3)'],
+                                        None, None, True, True)
+            with self.assertRaises(HTTPError), benchmark.failure_receipt(path):
+                raise HTTPError('https://example.invalid/private-fixture-name', 429, '', {}, None)
+            with benchmark.failure_receipt(path):
+                pass
+            ledger = Path(str(path) + '.failed.jsonl')
+            self.assertFalse(path.exists())
+            self.assertNotIn('private-fixture-name', ledger.read_text())
+            guest, http = map(json.loads, ledger.read_text().splitlines())
+            self.assertEqual((guest['error'], guest['exitCode'], guest['phase']), ('guest-command', 3, 'guest-command'))
+            self.assertFalse(any(guest['checks'].values()))
+            self.assertEqual((http['error'], http['httpStatus'], http['phase']), ('http', 429, 'preflight'))
+
     def test_workbench_fixture_is_reachable_from_login_home(self):
         project = Path('/private/tmp/sample with spaces/work')
         argv = benchmark.command('workbench', 'localhost', 'latest', project)
