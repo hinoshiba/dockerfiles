@@ -916,7 +916,7 @@ def main():
             report['bootstrapSource'] = 'upstream-apple-cli-defaults'
         if opts.direct_product:
             report['bootstrapSource'] = 'direct-product-selected-kernel'
-            report['metricsOrigin'] = 'immediately before the normal public image make test command'
+            report['metricsOrigin'] = 'immediately before the public image make command recorded by makeTarget'
         for i in range(opts.samples):
             for case in (opts.case if i % 2 == 0 else reversed(opts.case)):
                 if case[2] in public:
