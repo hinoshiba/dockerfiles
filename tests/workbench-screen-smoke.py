@@ -99,19 +99,29 @@ def exercise(home, args, custom):
         listing = screen("-ls").stdout
         return len(re.findall(r"\d+\.profile-check\s", listing)) == 1 and "(Attached)" in listing
 
-    def ready():
-        if not marker.exists() or not attached():
-            return False
+    def window_titles():
         windows = screen("-S", "profile-check", "-Q", "windows")
-        titles = re.findall(r"(?:^|  +)\d+\S*\s+(\S+)", windows.stdout)
-        return windows.returncode == 0 and titles == names
+        if windows.returncode:
+            return []
+        return re.findall(r"(?:^|  +)\d+\S*\s+(\S+)", windows.stdout)
+
+    def vim_has_started():
+        if window_titles()[:1] == ["[ready]"]:
+            return True
+        # Vim may discard terminal input while starting. A title it set proves it is ready.
+        screen("-S", "profile-check", "-p", "0", "-X", "stuff", ":file ready\r").check_returncode()
+        return False
 
     try:
         for boot in range(2):
             if boot:
                 subprocess.run([runtime, "stop", name], env=env, check=True, capture_output=True, timeout=45)
             with terminal(make + ['cmd=cd /tmp && echo run >> "$HOME/work/invocations" && exec screen -S profile-check'], env) as (process, master):
-                wait_for(ready, process)
+                wait_for(lambda: marker.exists() and attached() and len(window_titles()) == len(names), process)
+                if not custom:
+                    wait_for(vim_has_started, process)
+                    screen("-S", "profile-check", "-p", "0", "-X", "stuff", ":enew!\r").check_returncode()
+                wait_for(lambda: window_titles() == names, process)
                 if marker.read_text().splitlines() != ["run"] * (boot + 1):
                     raise AssertionError("The interactive command ran more than once per launch")
                 os.write(master, b"\x14d")  # Shipped Screen escape key is Ctrl-T.

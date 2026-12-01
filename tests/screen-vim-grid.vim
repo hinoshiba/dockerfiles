@@ -87,6 +87,50 @@ function! CheckGrid(buffer, label, term, columns, expanded, initial, split)
   call writefile([printf('%s: %d rows, %d differing', a:label, len(expected.rows), mismatches)], s:report, 'a')
 endfunction
 
+function! WaitTitle(buffer, title, ready)
+  for unused in range(100)
+    call term_wait(a:buffer, 30)
+    let observed = trim(term_getline(a:buffer, term_getsize(a:buffer)[0]))
+    if filereadable($HOME . a:ready) && observed ==# a:title | return | endif
+  endfor
+  throw printf('Screen title: expected %s, got %s', string(a:title), string(observed))
+endfunction
+
+function! ExerciseTitles()
+  let vimrc = empty($VIM_GRID_VIMRC) ? '/etc/dotfiles/vimrc' : $VIM_GRID_VIMRC
+  let screenrc = $HOME . '/title-screenrc'
+  call writefile(['startup_message off', 'term screen-256color', 'defutf8 on', 'defencoding utf8',
+        \ 'encoding utf8 utf8', 'hardstatus alwayslastline "%t"', 'deflog on',
+        \ 'logfile "' . $HOME . '/title-output"', 'logfile flush 1'], screenrc)
+  " Distinguish Vim's first title from Screen's initial window name.
+  let command = ['env', 'TERM=xterm-256color', 'screen', '-U', '-S', 'vim-title', '-c', screenrc,
+        \ '-t', 'starting', $VIM_GRID_REAL_VIM, '-Nu', vimrc, '-n', '-i', 'NONE',
+        \ '-c', 'autocmd VimEnter * call writefile(["ready"], $HOME . "/title-ready")']
+  let buffer = term_start(command, {'hidden': 1, 'term_rows': 12, 'term_cols': 70})
+  try
+    call WaitTitle(buffer, 'vim', '/title-ready')
+    call term_sendkeys(buffer, ":execute 'file ' . fnameescape(\"note\\t.txt\")\<CR>")
+    call WaitTitle(buffer, '[note^I.txt]', '/title-ready')
+    call term_sendkeys(buffer, ":redraw! | call writefile(['ready'], $HOME . '/title-redrawn')\<CR>")
+    call WaitTitle(buffer, '[note^I.txt]', '/title-redrawn')
+    call term_sendkeys(buffer, ":enew!\<CR>")
+    call WaitTitle(buffer, 'vim', '/title-ready')
+    call term_sendkeys(buffer, ":execute 'file ' . fnameescape(\"資料\\t.txt\")\<CR>")
+    " Screen's UTF-8 caption support varies; verify the actual protected title bytes Vim emitted.
+    let title = "\<Esc>k[資料^I.txt]\<Esc>\\"
+    for unused in range(100)
+      call term_wait(buffer, 30)
+      let output = join(readfile($HOME . '/title-output', 'b'), "\n")
+      if stridx(output, title) >= 0 | break | endif
+    endfor
+    call assert_true(stridx(output, title) >= 0, 'UTF-8 Screen title with a printable tab')
+    call writefile(['Screen window titles checked after VimEnter and redraw'], s:report, 'a')
+  finally
+    call system('screen -S vim-title -X quit')
+    call term_wait(buffer, 100)
+  endtry
+endfunction
+
 function! Exercise(mode, outer)
   let vimrc = empty($VIM_GRID_VIMRC) ? '/etc/dotfiles/vimrc' : $VIM_GRID_VIMRC
   let split = a:mode ==# 'layout'
@@ -127,6 +171,7 @@ function! Exercise(mode, outer)
 endfunction
 
 try
+  call ExerciseTitles()
   for outer in ['xterm-256color', 'xterm']
     for mode in ['ordinary', 'Screen', 'layout']
       call Exercise(mode, outer)
