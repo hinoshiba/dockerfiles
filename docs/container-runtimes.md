@@ -23,6 +23,32 @@ macOS の `pkgutil --check-signature` が成功した package だけを `install
 この変更の entrypoint を含むイメージを使用してください。公開イメージの更新前や
 ソース変更の検証時は `make target=workbench localimg=y nocache=n` で手元からビルドできます。
 
+## Apple で起動時に取得するプラットフォーム
+
+`make start target=workbench engine=apple` と通常の `make target=workbench` は、新しいコンテナを作成する前に、実行用の Linux arm64 イメージを取得します。名前付きコンテナを再利用するときは再取得しません。`CONTAINER_DEFAULT_PLATFORM` を指定すると、起動前の取得と実行の両方に同じ指定が適用されます。amd64 専用イメージは Mac の Rosetta を利用できる環境で `CONTAINER_DEFAULT_PLATFORM=linux/amd64 make start target=<image> engine=apple` として起動してください。レジストリの取得に失敗した場合は、指定プラットフォームのキャッシュがある場合に限り続行します。[Apple 1.0.0 の pull・run の選択順](https://github.com/apple/container/blob/1.0.0/Sources/Services/ContainerAPIService/Client/DefaultPlatform.swift)・[実行時のイメージ取得](https://github.com/apple/container/blob/1.0.0/Sources/Services/ContainerAPIService/Client/Utility.swift)
+
+全プラットフォームを保存するには、`CONTAINER_DEFAULT_PLATFORM` を設定せずに `make pull target=workbench engine=apple` を実行してください。Docker は従来の `docker pull` を呼び出します。
+
+Apple M1 Pro、macOS 26.5.2、Apple container 1.0.0 で、公開 `hinoshiba/workbench:202648` を旧→新→新→旧の順で 2 組計測しました。各回ともサービス未登録、空の HOME・ストアから通常の `make start` で名前付きゲストを起動し、`make attach` で非 root の `cargo --version` と `rustfmt --version` を確認しました。各回の前後で同じ公開 index `sha256:b44cafb962403e9b455254d8d16e1ca4a28159090774f0c98c4d18501ad87dc6` を照合し、実行した arm64 マニフェストは `sha256:dde72b4c0119a9019aa8a6a4a0a4238b8a194a8cb9744379d731eac88945c069` でした。計測用ホームでは SSH・Docker ソケット・ホスト SSH ファイルを明示的に無効にしました。
+
+| 実測項目 | 従来の通常起動 | 実行プラットフォームを指定した通常起動 |
+| --- | ---: | ---: |
+| 公開イメージの SHA-256 と一致した圧縮オブジェクト | 69 個、2,682,070,321 B | 32 個、866,880,163 B |
+| Apple コンテンツストアの合計（vminit を含む） | 2,748,910,677 B | 933,720,519 B |
+| 名前付きコンテナの起動時間、2 回の中央値 | 138.610 秒 | 65.011 秒 |
+| 開始から初回コマンドの出力まで、2 回の中央値 | 139.064 秒 | 65.512 秒 |
+| 初回コマンドまでの個別値 | 137.135 秒、140.993 秒 | 61.843 秒、69.182 秒 |
+
+新方式でストアに入った 32 個は元の index と arm64 マニフェストに必要な 31 個でした。公開イメージ由来の保存量は 67.7% 減少し、今回の回線での初回コマンドまでの中央値は 52.9% 短縮しました。バイト数は実ストアで照合した値で、カーネル取得や HTTP/TLS の通信量は含みません。所要時間にはカーネルの導入とゲストの起動も含みます。
+
+再計測にはサービス未登録の Mac で、新しい結果ファイルと、公開タグが現在指している index digest を指定します。旧版は同じスクリプトの `--checkout` を対象の checkout に、`--expect` を `all` に設定します。各回で一時ストアを作成・削除し、指定範囲外の公開オブジェクトを取得した場合は失敗します。
+
+```sh
+python3 tests/benchmark-apple-start.py --checkout "$PWD" \
+  --image "hinoshiba/workbench:$tag" --index "$index_digest" \
+  --expect arm64 --output result.json
+```
+
 ## 共有ファイル・認証
 
 | ホスト側 | コンテナでの用途 | アクセス |

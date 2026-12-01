@@ -407,10 +407,10 @@ class Launcher:
     def terminal_options(interactive=True):
         return (['--interactive'] if interactive else []) + (['--tty'] if interactive and sys.stdin.isatty() else [])
 
-    def pull(self):
+    def pull(self, *, for_run=False):
         if not self.o.localimg:
             try:
-                self.runtime.pull(self.o.image)
+                self.runtime.pull(self.o.image, for_run=for_run)
             except subprocess.CalledProcessError:
                 self.runtime.inspect_image_entrypoint(self.o.image)
                 print('[warn] Pull failed; using cached image ' + self.o.image, file=sys.stderr)
@@ -570,7 +570,7 @@ class Launcher:
             if self.o.localimg:
                 self.build()
             elif not native_socket or not self.runtime.image_exists(self.o.image):
-                self.pull()
+                self.pull(for_run=True)
         image = prepared.image if prepared else self.o.image
         args = ['--volume', prepared.volume + ':/'] if prepared else []
         self.mount_sources.clear()

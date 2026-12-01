@@ -99,17 +99,33 @@ def exercise(home, args, custom):
         listing = screen("-ls").stdout
         return len(re.findall(r"\d+\.profile-check\s", listing)) == 1 and "(Attached)" in listing
 
-    def ready():
-        if not marker.exists() or not attached():
-            return False
+    def window_titles():
         windows = screen("-S", "profile-check", "-Q", "windows")
-        titles = re.findall(r"(?:^|  +)\d+\S*\s+(\S+)", windows.stdout)
-        return windows.returncode == 0 and titles == names
+        if windows.returncode:
+            return []
+        return re.findall(r"(?:^|  +)\d+\S*\s+(\S+)", windows.stdout)
+
+    screen_logs = home / ".shared_cache" / "screen-log"
 
     try:
         for boot in range(2):
             if boot:
                 subprocess.run([runtime, "stop", name], env=env, check=True, capture_output=True, timeout=45)
+            previous_sizes = {path: path.stat().st_size for path in screen_logs.glob("*.log")}
+
+            def ready():
+                if not marker.exists() or not attached() or window_titles() != names:
+                    return False
+                if custom:
+                    return True
+                # The initial layout also says vim. Require Vim's own title from this boot.
+                for path in screen_logs.glob("*.log"):
+                    with path.open("rb") as log:
+                        log.seek(previous_sizes.get(path, 0))
+                        if b"\x1bkvim\x1b\\" in log.read():
+                            return True
+                return False
+
             with terminal(make + ['cmd=cd /tmp && echo run >> "$HOME/work/invocations" && exec screen -S profile-check'], env) as (process, master):
                 wait_for(ready, process)
                 if marker.read_text().splitlines() != ["run"] * (boot + 1):
