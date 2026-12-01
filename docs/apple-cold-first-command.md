@@ -51,6 +51,12 @@ AI のアプリ中継でも同じ両 CLI とフルプラグインを検証しま
 
 workbench の直接取得の 6 回目は、作業中の launcher ソースのハッシュが途中で変わり、時間を採用しませんでした。先の 5 回に記録された全ハッシュに一致する `ee9cabf` を独立した checkout に用意し、最後の条件だけを再実行しました。先の 5 回と再実行の記録は元のファイルのまま掲載しています。この workbench の 6 回および公開前の直接取得で記録された `vminitPresentAfterSystemStart` は、当時の計測器が Swift の JSON でエスケープされた文字を正しく読み取れず、取得時点の判定には使用できません。コマンド完了後の vminit の OCI digest と展開済みスナップショットは全回で検証済みです。後続の AI 直接計測では JSON を解析し、全試行でサービス起動直後の状態に vminit がないことを確認しました。
 
+### Screen の公開後検証
+
+後続ビルドで `latest` と `202648` が示すインデックスは workbench `b44cafb96240…`、AI `ccc7dc9ef083…` になりました。通常の公開ワークフローが両アーキテクチャ・provenance を保持して補助アーカイブを公開し、arm64 manifest と subject の対応、BGZF ヘッダーと Content-Length を照合しました。公開したアーカイブのサイズは workbench 892,452,542 B、AI 984,176,368 B です。[公開ワークフロー](https://github.com/hinoshiba/dockerfiles/actions/runs/46536482062)・[中間リリースの公開記録](benchmarks/apple-first-command/screen-intermediate-release-index.json)
+
+このイメージの標準 3 ウィンドウを Docker Desktop 上で起動すると、ファイルを開いていない Vim のウィンドウタイトルが初期化後に `vim` から `[]` に変わりました。このインデックスでの速度比較は実施していません。[未命名 Vim バッファの回帰記録](https://github.com/hinoshiba/dockerfiles/issues/397)
+
 ### Apple CLI が上流から基盤を用意する場合
 
 `--official-bootstrap` は新しい HOME・設定・ストアから公式の `container system start --enable-kernel-install` を実行します。初期化用イメージやカーネルをローカルに用意する必要はありません。Apple が推奨する Kata リリースを CLI が取得して標準カーネルを配置します。サービス起動後に vminit がない場合は、通常の VM 作成処理が GHCR から取得・展開します。公式経路で配置されたカーネル・vminit の SHA-256、OCI の各オブジェクトと EXT4 の存在を検証します。独自リレーを通らない上流基盤の実通信バイト数は `null` と記録します。Docker Hub のアプリは匿名リレーを通し、実ゲストのコマンドは前節と同じ方法で測ります。GHCR に対して Apple CLI のログイン登録がないことをホスト名の一覧で確認しています。[Apple の初期化](https://github.com/apple/container/blob/1.0.0/Sources/ContainerCommands/System/SystemStart.swift)・[VM 作成時の vminit 取得](https://github.com/apple/container/blob/1.0.0/Sources/Services/ContainerAPIService/Client/Utility.swift#L121-L146)
