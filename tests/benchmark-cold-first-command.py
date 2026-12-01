@@ -270,6 +270,11 @@ GUEST_PHASES = {
     'Updating Claude and Codex...': 'guestCliInstallationStarted',
     '[ai] Imported the claude package seed into the guest npm cache.': 'guestClaudeSeedImported',
     '[ai] Imported the codex package seed into the guest npm cache.': 'guestCodexSeedImported',
+    '[ai] Installed verified current claude package closure.': 'guestClaudeDirectInstall',
+    '[ai] Installed verified current codex package closure.': 'guestCodexDirectInstall',
+    '[ai] claude CLI installation finished.': 'guestClaudeInstallationFinished',
+    '[ai] codex CLI installation finished.': 'guestCodexInstallationFinished',
+    '[skills:ecc] Installed verified staged dependencies.': 'eccStagedDependenciesInstalled',
     'Setting up standard skills (claude/codex plugins)...': 'guestCliInstallationFinished',
     '[skills] Registering Claude Code plugin marketplaces...': 'claudeMarketplacesStarted',
     '[skills] Installing standard Claude Code plugins...': 'claudePluginsStarted',
@@ -470,6 +475,9 @@ def first_command(argv, env, checkout, verify_second, exercise_plugins=False, mi
                 stop()
     if 'npmSeedHandoff' in host:
         host.setdefault('hostPreparedPluginSources', [])
+    if milestones is not None and {'guestClaudeInstallationFinished', 'guestCodexInstallationFinished'} <= milestones.keys():
+        milestones['guestCliInstallationFinished'] = max(milestones['guestClaudeInstallationFinished'],
+                                                        milestones['guestCodexInstallationFinished'])
     return marker, dict(guestReceivedBytes=guest_rx, commandSeconds=round(marker - start, 6),
                         vmExitSeconds=round(time.monotonic() - start, 6), versions=versions, aiVersions=ai_versions, **second, **host)
 

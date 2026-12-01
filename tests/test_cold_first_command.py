@@ -81,6 +81,24 @@ class GuestReceiptTests(unittest.TestCase):
                         line.replace('188/188', '-1/188'), line.replace('claude=', 'other=')):
             self.assertIsNone(benchmark.seed_handoff(invalid))
 
+    def test_parallel_guest_installation_finishes_only_after_both_tools_report(self):
+        for first, second in (('claude', 'codex'), ('codex', 'claude')):
+            with self.subTest(first=first):
+                lines = [f'[ai] Installed verified current {first} package closure.',
+                         f'[ai] {first} CLI installation finished.',
+                         '[skills] Installing standard Claude Code plugins...',
+                         f'[ai] {second} CLI installation finished.',
+                         '[skills:ecc] Installed verified staged dependencies.',
+                         'DF_GUEST_RX 0', 'DF_FIRST_OK']
+                phases = {}
+                command = [sys.executable, '-c', f'print({chr(10).join(lines)!r})']
+                benchmark.first_command(command, None, None, False, milestones=phases)
+                self.assertEqual(phases['guestCliInstallationFinished'], phases[f'guest{second.title()}InstallationFinished'])
+                self.assertLessEqual(phases[f'guest{first.title()}InstallationFinished'], phases['claudePluginsStarted'])
+                self.assertIn(f'guest{first.title()}DirectInstall', phases)
+                self.assertNotIn(f'guest{second.title()}DirectInstall', phases)
+                self.assertIn('eccStagedDependenciesInstalled', phases)
+
     def test_failed_attempts_keep_checks_and_http_status_without_capturing_output(self):
         from urllib.error import HTTPError
         with tempfile.TemporaryDirectory() as directory:
