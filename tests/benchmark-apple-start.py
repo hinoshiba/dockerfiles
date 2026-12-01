@@ -73,8 +73,10 @@ def measure(opts):
             path = fixture.oci.digest_path(store, digest)
             if sizes[digest] != stored[digest] or fixture.hash_file(path) != digest:
                 raise RuntimeError('Downloaded OCI content differs from public descriptor: ' + digest)
-        if not by_manifest[arm].issubset(present):
-            raise RuntimeError('Canonical arm64 Workbench is incomplete')
+        expected = set(sizes) if opts.expect == 'all' else by_manifest[arm] | {opts.index}
+        if present != expected:
+            raise RuntimeError(f'{opts.expect} pull stored {len(present)} publisher objects, expected {len(expected)}; '
+                               f'missing {sorted(expected - present)}, extra {sorted(present - expected)}')
         init = fixture.stored_image(fixture.INIT, app)
         fixture.oci.verify_blobs(store, [init])
         report.update(detachedSeconds=round(detached-started, 6), firstExecSeconds=round(first-started, 6),
@@ -95,6 +97,8 @@ if __name__ == '__main__':
     parser.add_argument('--image', required=True, help='Published Docker Hub Workbench with explicit tag')
     parser.add_argument('--index', required=True, help='Immutable full public index digest for both trials')
     parser.add_argument('--checkout', type=Path, required=True)
+    parser.add_argument('--expect', choices=['arm64', 'all'], default='arm64',
+                        help='Require precisely the arm64 closure or the entire published index in the fresh store')
     parser.add_argument('--scratch', type=Path, default=Path('/private/tmp'))
     parser.add_argument('--output', type=Path, required=True)
     options = parser.parse_args()

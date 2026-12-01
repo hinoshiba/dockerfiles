@@ -319,7 +319,7 @@ elif argv[:1] == ["run"]:
 
     def test_failed_scoped_refresh_requires_a_usable_cached_entrypoint(self):
         runtime = FakeRuntime()
-        with mock.patch.dict(os.environ, self.env, clear=True):
+        with mock.patch.dict(os.environ, dict(self.env, DF_TARGET="workbench"), clear=True):
             launcher = Launcher(Options(), runtime)
             with mock.patch.object(runtime, "pull", side_effect=subprocess.CalledProcessError(1, "container")) as pull, \
                     mock.patch.object(runtime, "inspect_image_entrypoint", create=True) as inspect:

@@ -37,9 +37,23 @@ def apple_run_platform() -> str:
     return os.environ.get("CONTAINER_DEFAULT_PLATFORM") or "linux/arm64"
 
 
-def apple_platform_key(os_name, arch, variant=None):
+def apple_requested_platform_key(requested):
+    # Only a request the native CLI accepts can justify an offline cache hit.
+    parts = requested.split("/")
+    if len(parts) not in (2, 3) or parts[0] not in ("linux", "windows", "darwin") or not all(parts):
+        raise RuntimeError("Invalid Apple execution platform: " + requested)
+    os_name, arch = parts[:2]
+    variant = parts[2] if len(parts) == 3 else None
     aliases = {"aarch64": "arm64", "x86_64": "amd64", "x86-64": "amd64", "armel": "arm", "armhf": "arm"}
-    arch = aliases.get(arch, arch)
+    canonical = aliases.get(arch, arch)
+    if variant is not None:
+        variants = {"arm": ("v5", "v6", "v7", "v8"), "armhf": ("v7",), "armel": ("v6",),
+                    "arm64": ("v8", "8"), "amd64": ("v1",)}
+        if variant not in variants.get(arch, variants.get(canonical, ())):
+            raise RuntimeError("Invalid Apple execution platform: " + requested)
+    arch = canonical
+    if arch == "arm" and variant is None:
+        variant = "v7"
     if arch == "arm64" and variant in (None, "8"):
         variant = "v8"
     if arch == "amd64" and variant == "v1":
@@ -253,15 +267,16 @@ class Runtime:
                 raise RuntimeError("Apple container returned no metadata for " + image)
             variants = images[0].get("variants", [])
             requested = apple_run_platform()
-            parts = requested.split('/')
-            if len(parts) not in (2, 3) or not all(parts):
-                raise RuntimeError("Invalid Apple execution platform: " + requested)
-            if len(parts) == 2 and parts[1] in ("arm", "armhf", "armel"):
-                parts.append("v7")
-            key = apple_platform_key(*parts)
+            key = apple_requested_platform_key(requested)
             for variant in variants:
                 info = variant.get("platform", {})
-                if apple_platform_key(info.get("os"), info.get("architecture"), info.get("variant")) == key:
+                arch = info.get("architecture")
+                # Apple image inspect emits canonical architectures; an omitted
+                # arm64 variant is equivalent to v8 in its platform matcher.
+                version = info.get("variant")
+                if arch == "arm64" and version is None:
+                    version = "v8"
+                if (info.get("os"), arch, version) == key:
                     entrypoint = variant.get("config", {}).get("config", {}).get("Entrypoint")
                     break
             else:
