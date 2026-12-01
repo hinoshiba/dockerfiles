@@ -67,7 +67,15 @@ if !empty($STY) && &term =~# '^screen\%($\|[-.]\)'
 	" Screen accepts window titles between ESC k and ESC backslash.
 	let &t_ts = "\<Esc>k"
 	let &t_fs = "\<Esc>\\"
-	let &titlestring = '%{empty(bufname()) ? "vim" : printf("[%s]", strtrans(expand("%:t")))}'
+	function! s:ScreenTitle() abort
+		let filename = expand('%:t')
+		" GNU Screen can split UTF-8 characters while storing or clipping a window title.
+		if empty(filename) || filename =~# '[^\x01-\x7f]'
+			return 'vim'
+		endif
+		return '[' . strtrans(filename) . ']'
+	endfunction
+	let &titlestring = '%{' . expand('<SID>') . 'ScreenTitle()}'
 	set title
 endif
 :let g:vimwiki_list = [{'path':'~/git/', 'index':'links.wiki'}]
