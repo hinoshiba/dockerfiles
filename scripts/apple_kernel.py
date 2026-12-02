@@ -90,10 +90,11 @@ def finish(runtime, root, pending, archive):
         # selecting it. Use a new name so Apple's no-force setter never overwrites it.
         if pending.read_text() == 'component' and remaining == [expected] and not expected.is_symlink() and expected.is_file():
             verify_kernel(expected)
-            with tempfile.NamedTemporaryFile(dir=pending.parent, prefix='recovered-vmlinux-') as recovered:
+            with tempfile.NamedTemporaryFile(dir='/tmp', prefix='recovered-vmlinux-') as recovered:
                 shutil.copyfile(expected, recovered.name)
                 if not os.path.lexists(default):
                     runtime.call(['system', 'kernel', 'set', '--binary', recovered.name])
+                    verify_kernel(default)
             return
         raise RuntimeError('The new Apple store contains an unselected kernel. Select it with container system kernel set.')
     result = runtime.call(['system', 'property', 'list', '--format', 'json'], capture=True, check=False)
@@ -120,7 +121,12 @@ def finish(runtime, root, pending, archive):
         runtime.call(['system', 'kernel', 'set', '--recommended'])
         return
     pending.write_text('component')
-    runtime.call(['system', 'kernel', 'set', '--tar', str(archive), '--binary', MEMBER])
+    # Apple 1.0 tests the URL-encoded archive path for existence. Give it a
+    # private ASCII path even when the cache or the caller's TMPDIR has spaces.
+    with tempfile.TemporaryDirectory(dir='/tmp', prefix='dockerfiles-kernel-') as directory:
+        local_archive = Path(directory) / 'component.tar.zst'
+        local_archive.symlink_to(archive)
+        runtime.call(['system', 'kernel', 'set', '--tar', str(local_archive), '--binary', MEMBER])
     verify_kernel(default)
     print(f'[runtime] Verified the official Kata kernel component ({LAYER_SIZE} bytes).', file=sys.stderr)
     vminit = settings.get('vminit')

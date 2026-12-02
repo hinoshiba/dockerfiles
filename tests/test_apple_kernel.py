@@ -76,6 +76,59 @@ class AppleKernelTests(unittest.TestCase):
         self.assertFalse(list(self.home.rglob('pending')))
         self.assertFalse(list(self.home.rglob('component.tar.zst')))
 
+    def test_spaced_home_and_tmpdir_pass_a_private_readable_archive_to_apple(self):
+        home = self.home / '作業 home 50% #1'
+        tmpdir = home / 'temporary files'
+        tmpdir.mkdir(parents=True)
+        self.download.side_effect = lambda path: path.write_bytes(b'verified archive')
+        call = self.service.call
+        archive_paths = []
+
+        def apple_command(argv, **kwargs):
+            if '--tar' in argv:
+                archive = Path(argv[argv.index('--tar') + 1])
+                self.assertRegex(str(archive), r'^/[A-Za-z0-9_./-]+$')
+                self.assertEqual(archive.parent.stat().st_mode & 0o777, 0o700)
+                self.assertEqual(archive.read_bytes(), b'verified archive')
+                archive_paths.append(archive)
+                if len(archive_paths) == 1:
+                    raise subprocess.CalledProcessError(1, argv)
+            return call(argv, **kwargs)
+
+        with patch('pathlib.Path.home', return_value=home), patch.dict(os.environ, TMPDIR=str(tmpdir)), \
+                patch.object(self.service, 'call', side_effect=apple_command):
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.prepare()
+            self.assertTrue(self.prepare())
+        self.assertEqual(len(archive_paths), 2)
+        self.assertFalse(any(path.parent.exists() for path in archive_paths))
+        self.assertFalse(list(home.rglob('component.tar.zst')))
+
+    def test_interrupted_install_recovers_from_a_verified_binary_with_a_private_temporary_name(self):
+        directory = self.home / 'interrupted install'
+        directory.mkdir()
+        pending = directory / 'pending'
+        pending.write_text('component')
+        kernels = self.root / 'kernels'
+        kernels.mkdir(parents=True)
+        (kernels / Path(kernel.MEMBER).name).write_bytes(b'kernel')
+        call = self.service.call
+        temporary = []
+
+        def select_kernel(argv):
+            self.assertEqual(argv[:-1], ['system', 'kernel', 'set', '--binary'])
+            binary = Path(argv[-1])
+            self.assertRegex(str(binary), r'^/[A-Za-z0-9_./-]+$')
+            self.assertEqual(binary.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(binary.read_bytes(), b'kernel')
+            temporary.append(binary)
+            return call(argv)
+
+        with patch.object(self.service, 'call', side_effect=select_kernel):
+            kernel.finish(self.service, self.root, pending, directory / 'unused.tar')
+        self.assertEqual((kernels / 'default.kernel-arm64').read_bytes(), b'kernel')
+        self.assertFalse(temporary[0].exists())
+
     def test_only_first_launcher_can_prefetch_the_configured_official_init(self):
         self.assertTrue(self.prepare())
         self.assertEqual(self.service.new_apple_init, (self.root.resolve(), self.service.init_image))
