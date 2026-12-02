@@ -15,7 +15,21 @@ PLUGINS = {'codex@openai-codex': 'openai/codex-plugin-cc',
 
 
 def check(home, script):
-    env = {'PATH': os.environ['PATH'], 'HOME': str(home), 'DOCKERFILES_AI_PLUGIN_SEEDS': '1',
+    tools = home / 'bin'
+    tools.mkdir()
+    # Observe the actual Claude CLI. A direct SSH probe bypasses Git's protocol allowlist.
+    ssh = tools / 'ssh'
+    ssh.write_text('#!/bin/sh\ntouch "$HOME/ssh-called"\nexit 1\n')
+    ssh.chmod(0o755)
+    git = tools / 'git'
+    git.write_text('#!/bin/sh\nfor arg do\n'
+                   '    if [ "$arg" = clone ]; then\n'
+                   '        /usr/bin/git config --get protocol.allow >> "$HOME/clone-protocols"\n'
+                   '        /usr/bin/git config --get protocol.file.allow >> "$HOME/clone-protocols"\n'
+                   '        break\n'
+                   '    fi\ndone\nexec /usr/bin/git "$@"\n')
+    git.chmod(0o755)
+    env = {'PATH': str(tools) + ':' + os.environ['PATH'], 'HOME': str(home), 'DOCKERFILES_AI_PLUGIN_SEEDS': '1',
            'ECC_BOOTSTRAP': '0', 'LANG': 'C.UTF-8'}
 
     def run(*command):
@@ -27,6 +41,9 @@ def check(home, script):
 
     first = run('bash', script, 'claude')
     assert first.count('--install-standard') == 2 and 'plugin marketplace add' not in first, first
+    assert not (home / 'ssh-called').exists(), 'Claude attempted SSH during verified local installation'
+    protocols = (home / 'clone-protocols').read_text().splitlines()
+    assert protocols == ['never', 'always'] * 2, protocols
     marketplaces = {item['name']: item for item in json.loads(run('claude', 'plugin', 'marketplace', 'list', '--json'))}
     installed = plugins()
     settings = json.loads((home / '.claude/settings.json').read_bytes())

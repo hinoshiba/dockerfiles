@@ -8,8 +8,12 @@ fi
 
 function setup_guest_skills() {
 	local scope=$1
+	local -a skill_env=("HOME=$user_home" "WORK_DIR=${WORK_DIR:-}")
+	if [[ ( $scope == claude || $scope == all ) && ${CLAUDE_CODE_PLUGIN_PREFER_HTTPS+x} ]]; then
+		skill_env+=("CLAUDE_CODE_PLUGIN_PREFER_HTTPS=$CLAUDE_CODE_PLUGIN_PREFER_HTTPS")
+	fi
 	sudo -iu "${LOCAL_WHOAMI}" env \
-		HOME="$user_home" WORK_DIR="${WORK_DIR:-}" \
+		"${skill_env[@]}" \
 		PATH="$guest_bins:$PATH" RUSTUP_HOME="$rustup_home" "${tool_env[@]}" \
 		SKILLS_BOOTSTRAP="${SKILLS_BOOTSTRAP:-}" \
 		SKILLS_REFRESH="${SKILLS_REFRESH:-}" \
