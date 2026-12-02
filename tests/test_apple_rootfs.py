@@ -379,6 +379,31 @@ class CacheTests(unittest.TestCase):
             self.assertFalse(snapshots[1].exists())
             self.assertTrue(lease.exists())
 
+    def test_launch_collection_skips_active_acquisition_and_explicit_cleanup_waits(self):
+        with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(max_workers=1) as pool:
+            cache = Path(tmp)
+            orphan = cache / 'images' / ('a' * 64) / 'snapshot'
+            orphan.parent.mkdir(parents=True)
+            orphan.touch()
+            cleaning = threading.Event()
+
+            def explicit_cleanup():
+                cleaning.set()
+                rootfs.reclaim(cache, all_images=True)
+
+            with rootfs.cache_lock(cache):
+                pool.submit(rootfs.reclaim, cache, wait=False).result(timeout=2)
+                self.assertTrue(orphan.exists())
+                requested = pool.submit(explicit_cleanup)
+                self.assertTrue(cleaning.wait(timeout=2))
+                self.assertFalse(requested.done())
+            requested.result(timeout=2)
+            self.assertFalse(orphan.exists())
+            orphan.parent.mkdir()
+            orphan.touch()
+            rootfs.reclaim(cache, wait=False)
+            self.assertFalse(orphan.exists())
+
     def test_damaged_reference_keeps_other_launches_and_explicit_cleanup_usable(self):
         with tempfile.TemporaryDirectory() as tmp:
             cache = Path(tmp)

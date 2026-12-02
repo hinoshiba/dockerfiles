@@ -612,7 +612,8 @@ class Launcher:
                 if staging is None:
                     start_ai_downloads(warm=True)
                 delivery.remember(self.o.image, cache)
-            reclaim(cache)
+            # A different download can collect orphans when its own clone is ready.
+            reclaim(cache, wait=False)
             packages, plugins = staging.ready() if staging else (None, None)
             resources.enter_context(attempt.pop_all())
             return PreparedGuest(shim, volume, delivery, domain, packages, plugins)
