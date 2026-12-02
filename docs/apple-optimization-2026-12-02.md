@@ -29,6 +29,51 @@ AI の全機能までの 3 対は 43.064 → 48.935、40.929 → 40.534、40.763
 
 Claude 比較の最初の試行は、時間計測前の公開メタデータ取得で Docker Hub が HTTP 429 を返して終了しました。匿名枠が回復してから同じハーネスと配布経路で全 6 回を実行しました。後続のハーネスでは、明示的な digest の検証用メタデータを計測外で再利用するオプションを追加しています。ローカル HTTP で 2 回の事前検査・同一 pin 確認の GET が 18 → 3 件になり、改ざんしたバイトは拒否しました。[計測開始前の記録](benchmarks/apple-optimization-2026-12-02/registry-preflight.json)・[取得と検証の回帰試験](https://github.com/hinoshiba/dockerfiles/pull/486)・[Docker Hub の制限](https://docs.docker.com/docker-hub/usage/pulls/)
 
+### 同じ条件で再計測する
+
+リポジトリのルートから、Apple container サービスを使用中でない Apple Silicon のテスト用ログインで実行します。各試行の HOME とストアはランナーが個別に作成・回収します。新たな計測では、その時点の CLI の最新版を照会します。
+
+```sh
+(
+  set -eu
+  measure_dir=$(mktemp -d)
+  echo "$measure_dir"
+  cleanup() {
+    for side in old new; do
+      if [ -f "$measure_dir/$side/.git" ]; then
+        git worktree remove "$measure_dir/$side"
+      fi
+    done
+  }
+  trap cleanup EXIT
+  git worktree add --detach "$measure_dir/old" d758670
+  git worktree add --detach "$measure_dir/new" 7f96549
+  old_ai=hinoshiba/claude-codex:202648@sha256:ccc7dc9ef0830f9f7f44ff6ba6c35329ff98cf7e48d3cdc021edf6951bfc30ba
+  new_ai=hinoshiba/claude-codex:202648@sha256:0420c25c7471f098a58ad5e33065c1de48f68f5dabab6d605c24afa6740d5263
+  for target in codex claude; do
+    python3 -B "$measure_dir/new/tests/benchmark-cold-first-command.py" \
+      --direct-product --trace-stages --samples 3 --mode latest --skills full \
+      --verify-both --exercise-plugins --checkout "$measure_dir/new" \
+      --case-checkout old-default "$measure_dir/old" \
+      --case old-default "$target" "$old_ai" --public old-default \
+      --default-delivery old-default --foreground old-default \
+      --case new-default "$target" "$new_ai" --public new-default \
+      --prepared new-default --expect-xz new-default --default-delivery new-default \
+      --foreground new-default --output "$measure_dir/$target.json"
+    python3 -B tests/compare-cold-ai.py --minimum-percent 50 "$measure_dir/$target.json"
+  done
+)
+```
+
+保存済みの結果は VM を起動せずに検算できます。
+
+```sh
+for target in codex claude; do
+  python3 -B tests/compare-cold-ai.py --minimum-percent 50 \
+    "docs/benchmarks/apple-optimization-2026-12-02/historical-$target.json"
+done
+```
+
 ## イメージとホームを再利用した場合
 
 公開 AI の同じ digest と初期化済みのテスト用 HOME を共有し、毎回別の VM を作って旧・新ランチャーを交互に起動しました。両 CLI の完了は **21.470 → 15.540 秒（27.62%）**、全 4 プラグインの操作完了は **22.107 → 16.181 秒（26.81%）**、両 CLI までのゲスト受信量は **374,231,021 → 724,926 B（99.81%）** でした。新ランチャーの直前が旧版だった 2 回は公開イメージのメタデータ照会が 6 件、新版が続いた 1 回は 0 件でした。いずれも最新版の npm アーカイブ 4 個を再利用しています。[初期化と全 6 回の記録](benchmarks/apple-optimization-2026-12-02/warm-ai.json)
