@@ -820,5 +820,20 @@
       },
       "hostPreparedPluginSources": []
     }
-  ]
+  ],
+  "supplementalHostPackageHandoff": {
+    "checkout": "606d22f89c8da907ecce892251cef35611ef468d",
+    "component": "Public latest metadata lookups and verified native/wrapper cache handoff",
+    "disk": "sha256:df3057277ab03f086c92ce857358dff136a7584dec4e6520dfd82b566de0e7c2",
+    "tarballRequests": 0,
+    "metadataRequests": 4,
+    "httpBodyBytes": 12949,
+    "tarballBodyBytes": 0,
+    "publishedFileSizes": {
+      "claude-wrapper.tgz": 32707,
+      "claude.tgz": 189789904,
+      "codex-wrapper.tgz": 4805,
+      "codex.tgz": 159893168
+    }
+  }
 }
