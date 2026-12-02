@@ -96,6 +96,11 @@ def runtime_phases(pid):
     return sorted(phases)
 
 
+def vim_pane_visible(display):
+    return bool(display and display['nonemptyLines'] > 2 and not display['containsScreenStart']
+                and (display['containsVim'] or display['containsEmptyBuffer']))
+
+
 def initial_display(guest, screen):
     probe = '/tmp/screen-probe-' + uuid.uuid4().hex
     try:

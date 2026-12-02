@@ -17,7 +17,7 @@ import time
 import uuid
 
 from apple_runtime_smoke import split_image
-from screen_readiness import GUEST_STATE, TITLE, initial_display, observations
+from screen_readiness import GUEST_STATE, TITLE, initial_display, observations, vim_pane_visible
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -127,17 +127,21 @@ def exercise(home, args, custom, pair, records):
                         return False
                     if 'markerObservedSeconds' not in record:
                         record['markerObservedSeconds'] = round(time.monotonic() - started, 3)
-                    if not attached() or window_titles() != names:
-                        return False
-                    if custom:
-                        return True
-                    # The initial layout also says vim. Require Vim's own title from this boot.
-                    for path in screen_logs.glob("*.log"):
-                        with path.open("rb") as log:
-                            log.seek(previous_sizes.get(path, 0))
-                            if TITLE in log.read():
-                                return True
-                    return False
+                    if not custom:
+                        # Repeated -Q windows displays a status message; during it
+                        # Screen 4.9 can stop reading the selected window's PTY.
+                        for path in screen_logs.glob("*.log"):
+                            with path.open("rb") as log:
+                                log.seek(previous_sizes.get(path, 0))
+                                if TITLE in log.read():
+                                    break
+                        else:
+                            return False
+                        display = initial_display(guest, lambda *a: screen('-S', 'profile-check', *a))
+                        if not vim_pane_visible(display):
+                            return False
+                        record['initialDisplay'] = display
+                    return attached() and window_titles() == names
 
                 command = ['cmd=cd /tmp && echo run >> "$HOME/work/invocations" && exec screen -S profile-check']
                 transcript = bytearray()
@@ -158,7 +162,6 @@ def exercise(home, args, custom, pair, records):
                 with terminal(make + command, env, transcript=transcript) as (process, master):
                     observe(ready, process, 'initial')
                     if args.observe_display and not custom:
-                        record['initialDisplay'] = initial_display(guest, lambda *a: screen('-S', 'profile-check', *a))
                         state = guest('python3', '-I', '-c', GUEST_STATE)
                         if state.returncode == 0:
                             record['vimState'] = [p for p in json.loads(state.stdout) if p['name'] in ('vim','vi')]
