@@ -10,6 +10,8 @@ import tempfile
 import time
 import uuid
 
+from apple_runtime_smoke import split_image
+
 ROOT = Path(__file__).resolve().parents[1]
 CHILD = 'alpine:3.22'
 
@@ -27,8 +29,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--image', required=True, help='source-matched local namespace/workbench:tag')
     options = parser.parse_args()
-    repository, tag = options.image.rsplit(':', 1)
-    creator, name = repository.rsplit('/', 1)
+    creator, name, tag = split_image(options.image)
     if name != 'workbench':
         parser.error('expect a workbench image')
     endpoint = subprocess.check_output(['docker', 'context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'],

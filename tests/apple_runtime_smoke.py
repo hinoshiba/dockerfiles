@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shlex
 import shutil
 import subprocess
@@ -99,11 +100,14 @@ CHECK_FILES
 
 
 def split_image(image):
-    repository, separator, tag = image.rpartition(':')
-    if not separator or '/' in tag or '@' in image:
+    named, pinned, digest = image.partition('@')
+    repository, separator, tag = named.rpartition(':')
+    if not separator or not repository or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}', tag):
         raise ValueError('Supply an image with an explicit tag')
+    if pinned and not re.fullmatch(r'sha256:[0-9a-f]{64}', digest):
+        raise ValueError('Supply a complete SHA-256 index digest')
     creator, _, target = repository.rpartition('/')
-    return creator or 'library', target, tag
+    return creator or 'library', target, tag + pinned + digest
 
 
 def check_output(*command):
