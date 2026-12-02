@@ -286,6 +286,7 @@ def smoke(image, child_image, docker_socket, docker_image, ai_image=None):
         (ai_state / 'parent-only').write_text('cache')
         (home / '.gitconfig').write_text('[smoke]\n    origin = host\n')
         shutil.copy2(REPO / 'Makefile', checkout)
+        shutil.copytree(REPO / 'version', checkout / 'version')
         shutil.copytree(REPO / 'scripts', checkout / 'scripts', ignore=shutil.ignore_patterns('__pycache__'))
         # The AI image uses the same Ubuntu user/system tools. Run its real
         # entrypoint with offline tool-update fixtures in a fresh workbench VM.
