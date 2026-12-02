@@ -36,6 +36,7 @@ gcc embed.c $(python3-config --embed --cflags --ldflags) -o embedded-python
 python3 - <<'PYTHON'
 import bz2
 import ctypes
+import importlib.util
 import lzma
 import sqlite3
 import ssl
@@ -47,6 +48,12 @@ from pathlib import Path
 
 assert '--enable-optimizations' in sysconfig.get_config_var('CONFIG_ARGS')
 assert (Path(sysconfig.get_config_var('LIBDIR')) / sysconfig.get_config_var('LIBRARY')).is_file()
+aliases = str(Path(sysconfig.get_path('stdlib')) / 'encodings' / 'aliases.py')
+default, optimized, no_docstrings = [
+    Path(importlib.util.cache_from_source(aliases, optimization=level)) for level in ('', '1', '2')
+]
+assert default.samefile(optimized)
+assert optimized.samefile(no_docstrings) == (optimized.read_bytes() == no_docstrings.read_bytes())
 for package in (
     "pip", "flake8", "pylint", "mypy", "black", "isort",
     "xyzservices", "ruff", "numpydoc", "pytest", "pytest-benchmark",
