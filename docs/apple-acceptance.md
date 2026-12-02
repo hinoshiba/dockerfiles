@@ -192,3 +192,20 @@ python3 tests/apple-iterm-redraw-smoke.py --image "$WORKBENCH_IMAGE" \
 ```
 
 日本語ファイルと NERDTree を並べ、ファイル側にフォーカスした実際の Screen/Vim の端末出力を、ネットワークを切った使い捨てのゲストから採取します。91×28 と 40×24 のそれぞれで、強制再描画の前後を iTerm2 の Metal と従来レンダラーで比較します。成功時は 4 通りすべてで異なるピクセル数が 0 です。iTerm2 のバンドル ID、Developer ID Application 署名、配布元チームを検証してから、一時ホームとテスト専用の設定ドメインで起動します。JSON にはイメージの digest、iTerm2 のバージョン、端末出力の SHA-256 と比較結果が残ります。 [公開 Workbench の実行記録](benchmarks/public-workbench-iterm-cjk-redraw.json)・[iTerm2 の公開ビルド設定](https://github.com/gnachman/iTerm2/blob/c9b64756bb9968d2e6404961153e9f26634c8c70/iTerm2.xcodeproj/project.pbxproj)
+
+## Screen の再起動と長時間の再接続
+
+最終公開 Workbench の同一 OCI バイトを専用サービス内のローカルタグで起動した最初の 16 対では、旧来の監視方法で 64 起動中 63 件が成功しました。標準レイアウトの保持済みゲスト 1 件は、Vim 本体が応答していても準備確認が 90 秒以内に完了しませんでした。別途、同じ公開 digest への直接指定でも計測前に同種の失敗を 1 回記録しています。[64 起動の個別成績と失敗時の状態](benchmarks/retained-screen-diagnostics.json)
+
+専用の Apple サービスに対象イメージを取得し、明示的なタグを含む参照を `WORKBENCH_IMAGE` に設定します。各ペアは標準と独自レイアウトをそれぞれ新規・保持済みで起動し、通常の Make コマンドで切断・再接続・終了を検証します。16 ペアで 64 起動です。
+
+```sh
+python3 tests/workbench-screen-smoke.py --image "$WORKBENCH_IMAGE" --pairs 16 \
+  --keep-going --diagnostics-dir ./screen-failure --receipt screen-boots.json
+python3 tests/workbench-screen-soak.py --image "$WORKBENCH_IMAGE" \
+  --seconds 1800 --interval 300 --output screen-reconnects.json
+```
+
+タイムアウト時は選択した非公開ディレクトリに、該当ペア・起動番号、Make とゲストの有無、ウィンドウのタイトル、ゲストとホストのログ位置を保存します。取得した PTY 末尾は別ファイルに保存します。実際の Vim が生存する場合は、画面の状態を採取したあとにテスト用ファイルへの書き込みを確認します。90 秒以内の起動準備と初期のタイトル出力は従来どおり必須で、診断後もプロセスは失敗を返します。
+
+長時間試験は同じ一般ユーザーのシェルを動かし続け、再接続するたびにプロセス ID とシェル変数を照合します。端末を 116×38、91×28、40×24 に変更し、ゲスト内でも `stty size` を確認します。最後にシェルの終了とテスト用ゲストの削除を確認します。
