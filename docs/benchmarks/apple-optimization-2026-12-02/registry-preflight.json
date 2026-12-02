@@ -1,0 +1,44 @@
+{
+  "failedAttempt": {
+    "recordedAtUTC": "2026-12-02T11:37:38.761886+00:00",
+    "benchmarkElapsedSeconds": 9.777282,
+    "phase": "preflight",
+    "error": "http",
+    "httpStatus": 429
+  },
+  "quotaChecks": [
+    {
+      "utc": "2026-12-02T11:39:21.803070+00:00",
+      "status": 429,
+      "headers": {
+        "ratelimit-limit": "100;w=3600",
+        "ratelimit-remaining": "0;w=3600"
+      }
+    },
+    {
+      "utc": "2026-12-02T11:43:06.562259+00:00",
+      "status": 429,
+      "headers": {
+        "ratelimit-limit": "100;w=3600",
+        "ratelimit-remaining": "0;w=3600"
+      }
+    },
+    {
+      "utc": "2026-12-02T11:47:00.651383+00:00",
+      "status": 429,
+      "headers": {
+        "ratelimit-limit": "100;w=3600",
+        "ratelimit-remaining": "0;w=3600"
+      }
+    },
+    {
+      "utc": "2026-12-02T11:52:29.943673+00:00",
+      "status": 429,
+      "headers": {
+        "ratelimit-limit": "100;w=3600",
+        "ratelimit-remaining": "0;w=3600"
+      }
+    }
+  ],
+  "completedRetryStartedAtUTC": "2026-12-02T12:02:40.684134+00:00"
+}

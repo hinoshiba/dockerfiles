@@ -1,0 +1,17 @@
+{
+  "index": "sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+  "arm64": "sha256:817b80e1149dc5ce1d6eb9c41f98fd5182928b37b2941214f83c1ace8976a9ce",
+  "launcher": "7f9654989af61f1bd113e1924abaf82bb66e6646",
+  "source": "verified local Apple OCI blobs",
+  "engine": "Docker Desktop",
+  "pairs": 1,
+  "compressedConfigAndLayers": 857067151,
+  "dockerIdentity": [
+    "sha256:817b80e1149dc5ce1d6eb9c41f98fd5182928b37b2941214f83c1ace8976a9ce",
+    "sha256:817b80e1149dc5ce1d6eb9c41f98fd5182928b37b2941214f83c1ace8976a9ce"
+  ],
+  "status": 0,
+  "elapsedSeconds": 129.539,
+  "passedProfiles": 2,
+  "privateTagRemoved": true
+}

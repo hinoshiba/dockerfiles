@@ -1,0 +1,237 @@
+{
+  "image": "hinoshiba/workbench:202648",
+  "publicIndex": "sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+  "arm64": "sha256:817b80e1149dc5ce1d6eb9c41f98fd5182928b37b2941214f83c1ace8976a9ce",
+  "sources": {
+    "old": "ba9fc316cf81260b2f340c8190872afcacad688d",
+    "new": "7f9654989af61f1bd113e1924abaf82bb66e6646"
+  },
+  "target": "workbench",
+  "samples": [
+    {
+      "pair": 1,
+      "source": "old",
+      "reference": "pin",
+      "guestReceivedBytes": 302,
+      "commandSeconds": 1.265788,
+      "vmExitSeconds": 1.3901,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "stages": {
+        "launcherInterpreterStarted": 0.052851,
+        "nativeRunCalled": 0.302566,
+        "firstCommandVerified": 1.265782
+      },
+      "launcherHTTPRequestAttempts": {},
+      "delivery": "stock-oci",
+      "image": "hinoshiba/workbench:202648@sha256:fd95d00aa6aad3de5dd4ebcee067e70a7d94a137e65a5cbb43e7601fd400b7c3",
+      "publicIndex": "sha256:fd95d00aa6aad3de5dd4ebcee067e70a7d94a137e65a5cbb43e7601fd400b7c3",
+      "manifest": "sha256:544a78164cbf2b4e34da4433987147eff4c8b709ad351b425d4098f2b9beb51f",
+      "makeTarget": "test",
+      "appleRootfsArgument": null
+    },
+    {
+      "pair": 1,
+      "source": "new",
+      "reference": "pin",
+      "guestReceivedBytes": 242,
+      "commandSeconds": 2.329358,
+      "vmExitSeconds": 2.604544,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "stages": {
+        "launcherInterpreterStarted": 0.05201,
+        "privateVolumeCreateCalled": 0.478995,
+        "privateCloneInstalled": 1.276809,
+        "nativeRunCalled": 1.334292,
+        "firstCommandVerified": 2.329346
+      },
+      "launcherHTTPRequestAttempts": {},
+      "delivery": "prepared-ext4",
+      "image": "hinoshiba/workbench:202648@sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+      "publicIndex": "sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+      "manifest": "sha256:817b80e1149dc5ce1d6eb9c41f98fd5182928b37b2941214f83c1ace8976a9ce",
+      "makeTarget": "test",
+      "appleRootfsArgument": null
+    },
+    {
+      "pair": 2,
+      "source": "new",
+      "reference": "pin",
+      "guestReceivedBytes": 242,
+      "commandSeconds": 2.364365,
+      "vmExitSeconds": 2.646526,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "stages": {
+        "launcherInterpreterStarted": 0.051751,
+        "privateVolumeCreateCalled": 0.476424,
+        "privateCloneInstalled": 1.267828,
+        "nativeRunCalled": 1.32388,
+        "firstCommandVerified": 2.364362
+      },
+      "launcherHTTPRequestAttempts": {},
+      "delivery": "prepared-ext4",
+      "image": "hinoshiba/workbench:202648@sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+      "publicIndex": "sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+      "manifest": "sha256:817b80e1149dc5ce1d6eb9c41f98fd5182928b37b2941214f83c1ace8976a9ce",
+      "makeTarget": "test",
+      "appleRootfsArgument": null
+    },
+    {
+      "pair": 2,
+      "source": "old",
+      "reference": "pin",
+      "guestReceivedBytes": 348,
+      "commandSeconds": 1.295331,
+      "vmExitSeconds": 1.408925,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "stages": {
+        "launcherInterpreterStarted": 0.049549,
+        "nativeRunCalled": 0.292605,
+        "firstCommandVerified": 1.295329
+      },
+      "launcherHTTPRequestAttempts": {},
+      "delivery": "stock-oci",
+      "image": "hinoshiba/workbench:202648@sha256:fd95d00aa6aad3de5dd4ebcee067e70a7d94a137e65a5cbb43e7601fd400b7c3",
+      "publicIndex": "sha256:fd95d00aa6aad3de5dd4ebcee067e70a7d94a137e65a5cbb43e7601fd400b7c3",
+      "manifest": "sha256:544a78164cbf2b4e34da4433987147eff4c8b709ad351b425d4098f2b9beb51f",
+      "makeTarget": "test",
+      "appleRootfsArgument": null
+    },
+    {
+      "pair": 3,
+      "source": "old",
+      "reference": "pin",
+      "guestReceivedBytes": 242,
+      "commandSeconds": 1.289116,
+      "vmExitSeconds": 1.420122,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "stages": {
+        "launcherInterpreterStarted": 0.050257,
+        "nativeRunCalled": 0.307578,
+        "firstCommandVerified": 1.289114
+      },
+      "launcherHTTPRequestAttempts": {},
+      "delivery": "stock-oci",
+      "image": "hinoshiba/workbench:202648@sha256:fd95d00aa6aad3de5dd4ebcee067e70a7d94a137e65a5cbb43e7601fd400b7c3",
+      "publicIndex": "sha256:fd95d00aa6aad3de5dd4ebcee067e70a7d94a137e65a5cbb43e7601fd400b7c3",
+      "manifest": "sha256:544a78164cbf2b4e34da4433987147eff4c8b709ad351b425d4098f2b9beb51f",
+      "makeTarget": "test",
+      "appleRootfsArgument": null
+    },
+    {
+      "pair": 3,
+      "source": "new",
+      "reference": "pin",
+      "guestReceivedBytes": 242,
+      "commandSeconds": 2.503759,
+      "vmExitSeconds": 2.781912,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "stages": {
+        "launcherInterpreterStarted": 0.050237,
+        "privateVolumeCreateCalled": 0.46713,
+        "privateCloneInstalled": 1.28346,
+        "nativeRunCalled": 1.341121,
+        "firstCommandVerified": 2.503759
+      },
+      "launcherHTTPRequestAttempts": {},
+      "delivery": "prepared-ext4",
+      "image": "hinoshiba/workbench:202648@sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+      "publicIndex": "sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+      "manifest": "sha256:817b80e1149dc5ce1d6eb9c41f98fd5182928b37b2941214f83c1ace8976a9ce",
+      "makeTarget": "test",
+      "appleRootfsArgument": null
+    }
+  ],
+  "candidatePriming": [
+    {
+      "guestReceivedBytes": 1320,
+      "commandSeconds": 21.33861,
+      "vmExitSeconds": 21.627837,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "vminitPresentAfterSystemStart": false,
+      "systemBootstrapSeconds": 3.426342,
+      "verifiedCompactKernel": true,
+      "stages": {
+        "launcherInterpreterStarted": 0.24801,
+        "systemStartCalled": 1.008286,
+        "diskStagingCreated": 4.689785,
+        "xzArchiveRequested": 4.690107,
+        "nativeImagePullCalled": 4.745535,
+        "shimImageLoadCalled": 5.813449,
+        "sparseDiskOpened": 7.112313,
+        "verifiedTemplatePublished": 17.109976,
+        "nativeInitReady": 19.290724,
+        "privateVolumeCreateCalled": 19.368944,
+        "privateCloneInstalled": 20.255244,
+        "nativeRunCalled": 20.323394,
+        "firstCommandVerified": 21.338608
+      },
+      "launcherHTTPRequestAttempts": {
+        "manifests": 4,
+        "token": 1,
+        "blobs": 2
+      },
+      "delivery": "prepared-ext4",
+      "image": "hinoshiba/workbench:202648@sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+      "publicIndex": "sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+      "manifest": "sha256:817b80e1149dc5ce1d6eb9c41f98fd5182928b37b2941214f83c1ace8976a9ce",
+      "makeTarget": "test",
+      "appleRootfsArgument": null
+    }
+  ],
+  "sharedHome": false,
+  "foreground": false,
+  "privateServiceStopped": true,
+  "privateStoreRemoved": true,
+  "baselinePriming": [
+    {
+      "guestReceivedBytes": 282,
+      "commandSeconds": 40.385575,
+      "vmExitSeconds": 40.494249,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "stages": {
+        "launcherInterpreterStarted": 0.151764,
+        "nativeRunCalled": 0.403588,
+        "firstCommandVerified": 40.385568
+      },
+      "launcherHTTPRequestAttempts": {},
+      "delivery": "stock-oci",
+      "image": "hinoshiba/workbench:202648@sha256:fd95d00aa6aad3de5dd4ebcee067e70a7d94a137e65a5cbb43e7601fd400b7c3",
+      "publicIndex": "sha256:fd95d00aa6aad3de5dd4ebcee067e70a7d94a137e65a5cbb43e7601fd400b7c3",
+      "manifest": "sha256:544a78164cbf2b4e34da4433987147eff4c8b709ad351b425d4098f2b9beb51f",
+      "makeTarget": "test",
+      "appleRootfsArgument": null
+    }
+  ]
+}

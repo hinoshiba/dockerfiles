@@ -1,0 +1,364 @@
+{
+  "session": {
+    "imageIndex": "sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+    "guestVersions": {
+      "screen": "Screen version 4.09.01 (GNU) 20-Aug-23",
+      "vim": "VIM - Vi IMproved 9.1 (2024 Jan 02, compiled Aug 24 2026 22:13:04)",
+      "bash": "GNU bash, version 5.2.21(1)-release (aarch64-unknown-linux-gnu)"
+    },
+    "requestedSeconds": 3350,
+    "intervalSeconds": 240,
+    "observedSeconds": 3350.691,
+    "terminal": "xterm-256color",
+    "sizesAreRowsByColumns": true,
+    "checkpoints": [
+      {
+        "elapsedSeconds": 0.461,
+        "attached": [
+          38,
+          116
+        ],
+        "initialGuestSize": [
+          36,
+          116
+        ],
+        "resized": [
+          28,
+          91
+        ],
+        "resizedGuestSize": [
+          26,
+          91
+        ],
+        "sameShell": true,
+        "statePreserved": true
+      },
+      {
+        "elapsedSeconds": 241.299,
+        "attached": [
+          28,
+          91
+        ],
+        "initialGuestSize": [
+          26,
+          91
+        ],
+        "resized": [
+          24,
+          40
+        ],
+        "resizedGuestSize": [
+          22,
+          40
+        ],
+        "sameShell": true,
+        "statePreserved": true
+      },
+      {
+        "elapsedSeconds": 482.154,
+        "attached": [
+          24,
+          40
+        ],
+        "initialGuestSize": [
+          22,
+          40
+        ],
+        "resized": [
+          38,
+          116
+        ],
+        "resizedGuestSize": [
+          36,
+          116
+        ],
+        "sameShell": true,
+        "statePreserved": true
+      },
+      {
+        "elapsedSeconds": 722.977,
+        "attached": [
+          38,
+          116
+        ],
+        "initialGuestSize": [
+          36,
+          116
+        ],
+        "resized": [
+          28,
+          91
+        ],
+        "resizedGuestSize": [
+          26,
+          91
+        ],
+        "sameShell": true,
+        "statePreserved": true
+      },
+      {
+        "elapsedSeconds": 963.829,
+        "attached": [
+          28,
+          91
+        ],
+        "initialGuestSize": [
+          26,
+          91
+        ],
+        "resized": [
+          24,
+          40
+        ],
+        "resizedGuestSize": [
+          22,
+          40
+        ],
+        "sameShell": true,
+        "statePreserved": true
+      },
+      {
+        "elapsedSeconds": 1204.661,
+        "attached": [
+          24,
+          40
+        ],
+        "initialGuestSize": [
+          22,
+          40
+        ],
+        "resized": [
+          38,
+          116
+        ],
+        "resizedGuestSize": [
+          36,
+          116
+        ],
+        "sameShell": true,
+        "statePreserved": true
+      },
+      {
+        "elapsedSeconds": 1445.492,
+        "attached": [
+          38,
+          116
+        ],
+        "initialGuestSize": [
+          36,
+          116
+        ],
+        "resized": [
+          28,
+          91
+        ],
+        "resizedGuestSize": [
+          26,
+          91
+        ],
+        "sameShell": true,
+        "statePreserved": true
+      },
+      {
+        "elapsedSeconds": 1686.315,
+        "attached": [
+          28,
+          91
+        ],
+        "initialGuestSize": [
+          26,
+          91
+        ],
+        "resized": [
+          24,
+          40
+        ],
+        "resizedGuestSize": [
+          22,
+          40
+        ],
+        "sameShell": true,
+        "statePreserved": true
+      },
+      {
+        "elapsedSeconds": 1927.248,
+        "attached": [
+          24,
+          40
+        ],
+        "initialGuestSize": [
+          22,
+          40
+        ],
+        "resized": [
+          38,
+          116
+        ],
+        "resizedGuestSize": [
+          36,
+          116
+        ],
+        "sameShell": true,
+        "statePreserved": true
+      },
+      {
+        "elapsedSeconds": 2168.084,
+        "attached": [
+          38,
+          116
+        ],
+        "initialGuestSize": [
+          36,
+          116
+        ],
+        "resized": [
+          28,
+          91
+        ],
+        "resizedGuestSize": [
+          26,
+          91
+        ],
+        "sameShell": true,
+        "statePreserved": true
+      },
+      {
+        "elapsedSeconds": 2408.912,
+        "attached": [
+          28,
+          91
+        ],
+        "initialGuestSize": [
+          26,
+          91
+        ],
+        "resized": [
+          24,
+          40
+        ],
+        "resizedGuestSize": [
+          22,
+          40
+        ],
+        "sameShell": true,
+        "statePreserved": true
+      },
+      {
+        "elapsedSeconds": 2649.72,
+        "attached": [
+          24,
+          40
+        ],
+        "initialGuestSize": [
+          22,
+          40
+        ],
+        "resized": [
+          38,
+          116
+        ],
+        "resizedGuestSize": [
+          36,
+          116
+        ],
+        "sameShell": true,
+        "statePreserved": true
+      },
+      {
+        "elapsedSeconds": 2890.566,
+        "attached": [
+          38,
+          116
+        ],
+        "initialGuestSize": [
+          36,
+          116
+        ],
+        "resized": [
+          28,
+          91
+        ],
+        "resizedGuestSize": [
+          26,
+          91
+        ],
+        "sameShell": true,
+        "statePreserved": true
+      },
+      {
+        "elapsedSeconds": 3131.4,
+        "attached": [
+          28,
+          91
+        ],
+        "initialGuestSize": [
+          26,
+          91
+        ],
+        "resized": [
+          24,
+          40
+        ],
+        "resizedGuestSize": [
+          22,
+          40
+        ],
+        "sameShell": true,
+        "statePreserved": true
+      },
+      {
+        "elapsedSeconds": 3350.691,
+        "attached": [
+          24,
+          40
+        ],
+        "initialGuestSize": [
+          22,
+          40
+        ],
+        "resized": [
+          38,
+          116
+        ],
+        "resizedGuestSize": [
+          36,
+          116
+        ],
+        "sameShell": true,
+        "statePreserved": true
+      }
+    ],
+    "reconnects": 14,
+    "cleanShellExit": true,
+    "namedGuestRemoved": true
+  },
+  "fixture": {
+    "imageReference": "hinoshiba/workbench:202648@sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+    "source": "c3995ae30899b613a040f684aa72001b1b228020",
+    "product": "7f9654989af61f1bd113e1924abaf82bb66e6646",
+    "arm64": "sha256:817b80e1149dc5ce1d6eb9c41f98fd5182928b37b2941214f83c1ace8976a9ce",
+    "index": "sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+    "runner": "3.9.6",
+    "productFilesMatch": true,
+    "stageResults": {
+      "pair-5": 0,
+      "pair-6": 0,
+      "pair-7": 0,
+      "pair-8": 0,
+      "pair-9": 0,
+      "pair-10": 0,
+      "pair-11": 0,
+      "pair-12": 0,
+      "pair-13": 0,
+      "pair-14": 0,
+      "pair-15": 0,
+      "pair-16": 0,
+      "soak": 0
+    },
+    "localAlias": "loopback-only tag, exact public index",
+    "appleCLI": "container CLI version 1.0.0 (build: release, commit: ee848e3)",
+    "remainingGuests": 0,
+    "remainingVolumes": 0,
+    "unregistered": true
+  }
+}

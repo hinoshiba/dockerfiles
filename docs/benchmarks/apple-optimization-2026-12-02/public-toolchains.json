@@ -1,0 +1,39 @@
+{
+  "imageSource": "123d2d81c047eecce2aee2ff9fc6dea5f8897993",
+  "testCheckout": "7f9654989af61f1bd113e1924abaf82bb66e6646",
+  "engine": "Apple container 1.0.0",
+  "platform": "linux/arm64",
+  "network": "none",
+  "startedAtUTC": "2026-12-02T12:44:04.018607+00:00",
+  "guests": [
+    {
+      "name": "workbench",
+      "index": "sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+      "arm64": "sha256:817b80e1149dc5ce1d6eb9c41f98fd5182928b37b2941214f83c1ace8976a9ce",
+      "elapsedSeconds": 6.223,
+      "status": 0,
+      "scriptsSHA256": {
+        "composite-image-smoke.sh": "4a390d62ffc19c9028f12ca52da55669491bcbae49ae4ebf0ec8772e47557242",
+        "workbench-image-smoke.sh": "96ffabfe8498c0c563896da773fd62355f4e96ac7bedd91f2352f58283cc8df5"
+      },
+      "guestRemoved": true
+    },
+    {
+      "name": "claude-codex",
+      "index": "sha256:0420c25c7471f098a58ad5e33065c1de48f68f5dabab6d605c24afa6740d5263",
+      "arm64": "sha256:8b28b8f672cc5a67fe823cbbfbf5c998c9407c9a1cd9366ff9160f4eb99fdea6",
+      "elapsedSeconds": 6.468,
+      "status": 0,
+      "scriptsSHA256": {
+        "composite-image-smoke.sh": "4a390d62ffc19c9028f12ca52da55669491bcbae49ae4ebf0ec8772e47557242"
+      },
+      "guestRemoved": true
+    }
+  ],
+  "expectedVersions": {
+    "RUST": "1.100.0",
+    "GO": "1.27.4",
+    "PYTHON": "3.12.16",
+    "NODE": "26.13.1"
+  }
+}
