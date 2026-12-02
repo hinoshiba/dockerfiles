@@ -126,6 +126,7 @@ class PublicMetadataTests(unittest.TestCase):
         self.source().inventory()
         self.gets.clear()
         mutable = self.source(pin=False)
+        self.assertIsNone(mutable.metadata)
         self.assertEqual(mutable.current_index(), (self.pin, self.index))
         newer = self.index + b'\n'
         self.bodies['weekly'] = newer

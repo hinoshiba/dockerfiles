@@ -1020,7 +1020,7 @@ def measure(opts, p, progress):
             report['requestedPublicIndexes'] = pinned
         if opts.official_bootstrap:
             report['bootstrapSource'] = 'upstream-apple-cli-defaults'
-        if opts.public_metadata_cache:
+        if any(source.metadata is not None for source in public.values()):
             report['publicPreflightMetadata'] = 'rehash-pinned-bytes'
         if opts.direct_product:
             report['bootstrapSource'] = 'direct-product-selected-kernel'
