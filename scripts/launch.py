@@ -19,7 +19,7 @@ import sys
 import tempfile
 import time
 
-from container_runtime import DOCKER_SERVER_VERSION, Runtime, image_repository
+from container_runtime import DOCKER_SERVER_VERSION, Runtime, apple_run_platform, image_repository
 from image_build import build_args as image_build_args, build_layout
 
 
@@ -52,9 +52,12 @@ class Options:
         self.user = pwd.getpwuid(os.geteuid()).pw_name
         self.group = grp.getgrgid(os.getegid()).gr_name
         self.ai = self.target in ('codex', 'claude')
-        public_ai = self.ai and image_repository(self.image) == 'docker.io/hinoshiba/claude-codex'
-        latest = os.environ.get('AI_TOOLS') in (None, '', 'latest')
-        self.apple_rootfs = os.environ.get('DF_APPLE_ROOTFS') or ('auto' if public_ai and latest else 'n')
+        repository = image_repository(self.image)
+        public_ai = (self.ai and repository == 'docker.io/hinoshiba/claude-codex'
+                     and os.environ.get('AI_TOOLS') in (None, '', 'latest'))
+        public_workbench = (self.target == 'workbench' and repository == 'docker.io/hinoshiba/workbench'
+                            and self.engine != 'docker' and apple_run_platform() == 'linux/arm64')
+        self.apple_rootfs = os.environ.get('DF_APPLE_ROOTFS') or ('auto' if public_ai or public_workbench else 'n')
 
 
 def is_socket(path):
@@ -544,7 +547,7 @@ class Launcher:
         from http.client import HTTPException
         attempt = contextlib.ExitStack()
         try:
-            if os.environ.get('CONTAINER_DEFAULT_PLATFORM') not in (None, '', 'linux/arm64'):
+            if apple_run_platform() != 'linux/arm64':
                 raise ValueError('A prepared release requires the native linux/arm64 platform')
             cache = cache_path(self.o.home)
             early = False
@@ -750,6 +753,9 @@ class Launcher:
         previous = signal.signal(signal.SIGTERM, terminate)
         if getattr(self.o, 'apple_rootfs', 'n') != 'n':
             import apple_rootfs  # Load trusted repository code before constraining the import path.
+            import apple_kernel
+            with contextlib.suppress(ImportError):  # lzma is optional; BGZF works without it.
+                import apple_rootfs_xz
 
         # All repository modules are loaded. Late stdlib imports while the guest
         # is running must only consult the host's Python installation.
@@ -789,7 +795,7 @@ class Launcher:
                           and self.o.apple_rootfs in ('y', 'auto') and not self.o.localimg
                           and self.o.image_target in ('workbench', 'claude-codex')
                           and image_repository(self.o.image) == 'docker.io/hinoshiba/' + self.o.image_target
-                          and os.environ.get('CONTAINER_DEFAULT_PLATFORM') in (None, '', 'linux/arm64'))
+                          and apple_run_platform() == 'linux/arm64')
         self.initial_ai_lookup = None
         if compact_kernel and self.o.ai and action in ('all', 'start', 'test') and shutil.which('container'):
             from apple_kernel import new_store, store_path

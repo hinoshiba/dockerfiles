@@ -48,7 +48,7 @@ $ make target=python mount=/home/john/src/pythoncodes/
 | --- | --- |
 | `engine=auto` | 既定値。Apple silicon / macOS 26 以降は Apple container、それ以外は Docker |
 | `engine=apple` / `engine=docker` | 使用する実行環境を明示。イメージとコンテナの保管先は別々 |
-| `apple_rootfs=n` / `auto` / `y` | Apple の `workbench`・`claude`・`codex` で配布済み EXT4 を使う。公式イメージの `target=claude` または `target=codex` で最新版を使う場合は `auto` が既定。その他は `n`（通常の OCI 起動）。`auto` はローカルに通常イメージがあればそれを使い、未取得なら EXT4 を優先する。`y` は配布物を検証できた場合のみ起動する。`localimg` はソースビルドを使う |
+| `apple_rootfs=n` / `auto` / `y` | Apple の `workbench`・`claude`・`codex` で配布済み EXT4 を使う。Apple の標準 `linux/arm64` 上の公式 Workbench、または公式 Claude / Codex の最新版では `auto` が既定。その他は `n`（通常の OCI 起動）。`auto` はローカルに通常イメージがあればそれを使い、未取得なら EXT4 を優先する。`y` は配布物を検証できた場合のみ起動する。`localimg` はソースビルドを使う |
 | `auto_install=n` | 未導入の Apple container の自動インストールを無効化。指定しなければ Homebrew 経由、Homebrew がない場合は Apple 公式の署名済み package で導入 |
 | `ssh_agent=<socket>` | 転送元の SSH Agent を明示。1Password の Agent にも使用可能 |
 | `ssh_agent=n` | SSH Agent の自動転送と子コンテナ向けの Agent ブリッジを無効化。Docker ソケットは独立して指定できます |
