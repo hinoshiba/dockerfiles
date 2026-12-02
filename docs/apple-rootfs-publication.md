@@ -84,6 +84,35 @@ sudo python3 tests/apple-rootfs-metadata-smoke.py
 
 ## 公開済みイメージのディスク配布を再開する
 
+通常の multi-arch OCI index が先に `latest` と週タグに反映され、`volumes` が各イメージの検証済みディスクを順に追加します。この間、空のストアで `apple_rootfs=auto` を使う利用者は通常の OCI を取得できます。`apple_rootfs=y` は補助ディスクがないタグで終了します。以前の完成済みリリースを使う必要がある場合は、記録済みの補助付き index digest を指定できます。
+
+| 本番リリース（2026-12-02、UTC） | canonical promotion ステップ完了 | Workbench 両タグ完了 | AI 両タグ完了 |
+| --- | ---: | ---: | ---: |
+| #450 | [09:55:18](https://github.com/hinoshiba/dockerfiles/actions/runs/46854715061/job/143371967163) | [10:02:18（7分00秒後）](https://github.com/hinoshiba/dockerfiles/actions/runs/46854715061/job/143372173039) | [10:09:24（14分06秒後）](https://github.com/hinoshiba/dockerfiles/actions/runs/46854715061/job/143372173039) |
+| #466 | [10:48:19](https://github.com/hinoshiba/dockerfiles/actions/runs/46863542041/job/143403190923) | [10:55:01（6分42秒後）](https://github.com/hinoshiba/dockerfiles/actions/runs/46863542041/job/143403441065) | [11:01:24（13分05秒後）](https://github.com/hinoshiba/dockerfiles/actions/runs/46863542041/job/143403441065) |
+
+終了は各ターゲットの `Published Apple root volumes for ...` 行で確認しました。これは配布先で両タグを読み戻した後の時刻です。開始は2イメージをまとめて promote したステップの完了時刻で、各タグの最初の書き換えはそれより前です。配布途中の index を直接観測していない利用者の待ち時間は、取得時点によって異なります。
+
+障害時は、まず該当する run のジョブ結果と、配布先の2タグを読み取ります。以下の変数にはその run の ID とサマリーに記載された UTC の週を入れます。ORAS 1.4 と jq を使います。
+
+```sh
+gh run view "$RUN_ID" --json jobs --jq '.jobs[] | [.name, .status, .conclusion] | @tsv'
+for image in hinoshiba/workbench hinoshiba/claude-codex; do
+  for tag in latest "$BAKE_WEEK"; do
+    ref="$image:$tag"
+    index=$(oras manifest fetch --descriptor "$ref" | jq -er '.digest') || exit 1
+    printf '%s %s\n' "$ref" "$index"
+    oras manifest fetch "$image@$index" | jq -ce '{
+      canonical: .annotations["io.hinoshiba.apple-rootfs.source-index"],
+      arm64: [.manifests[] | select(.platform.os == "linux" and .platform.architecture == "arm64") | .digest],
+      disks: [.manifests[] | select(.artifactType != null) | {artifactType, digest}]
+    }' || exit 1
+  done
+done
+```
+
+通常の index だけのタグでは `canonical` が null、`disks` が空になります。現在の完成済みリリースでは2タグの digest が一致し、`canonical` は promote のサマリーにある元の index digest、`disks` には BGZF と XZ が並びます。旧リリースには BGZF のみのものがあります。
+
 両アーキテクチャの公開後に Apple ディスクの配布が止まった場合は、該当する GitHub Actions 実行で `gh run rerun <run-id> --failed` を使います。`volumes` ジョブは公開済みの index digest と同じソースからディスク配布を再開します。
 
 workbench を含む公開を手動で修復するときは、`promote` ジョブのサマリーにある週タグと各ターゲットの統合済み OCI index digest を使います。以前の単一ビルダーのリリースでは、成功した Bake の build record の週タグと `Result` を参照してください。
@@ -95,6 +124,16 @@ gh workflow run repair_apple_rootfs.yml --ref master \
 ```
 
 Workbench だけを配布した回は `-f ai_digest=...` を省きます。通常配布と同じキューに入り、選んだ全イメージの `latest` と元の週タグを検証してからディスクの配布を開始します。同じ index・ディスクで一部のタグまで更新できていれば続きから処理します。新しい公開によってタグが別の index に進んでいれば停止します。その場合は現在の配布に対応する Bake の記録を確認してください。
+
+手動 repair は既定ブランチのレシピを使います。一部更新済みタグのレシピまたは元の index が一致しないときは preflight が停止します。元の run で `volumes` のみ失敗している場合は、先にその run の再実行を選びます。AI 単独リリースも元の run の再実行で修復できます。完了後、上の読取りを繰り返して両タグと canonical を照合します。
+
+ORAS 1.4 が入った環境では、次のコマンドで手順を試せます。試験は専用の小さいアーカイブを用意し、実際の ORAS、preflight、publisher を使って Workbench の2つのタグ更新の間で中断します。別リリースに移った AI の週タグでの拒否、正しい入力での再開、完了後の再実行、子 manifest と補助形式の保持を検査します。通常は一時 OCI layout を利用します。CI は同じ試験を一時レジストリに対して実行します。
+
+```sh
+python3 tests/apple-rootfs-repair-smoke.py
+# 使い捨てのローカルレジストリを用意した場合
+python3 tests/apple-rootfs-repair-smoke.py --registry-port "$PORT"
+```
 
 ## 新しい Mac ストアで VM 初期化イメージの取得を重ねる
 
