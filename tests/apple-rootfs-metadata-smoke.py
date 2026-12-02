@@ -14,6 +14,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -85,6 +86,18 @@ def verify_disk(directory, disk):
     def debug(command):
         return subprocess.check_output(['debugfs', '-R', command, str(disk)], cwd=directory,
                                        env=dict(os.environ, LC_ALL='C'), text=True)
+
+    report = subprocess.check_output(['dumpe2fs', str(disk)], text=True, env=dict(os.environ, LC_ALL='C'))
+    group_headers = re.findall(r'^Group \d+:.*$', report, re.MULTILINE)
+    assert len(group_headers) == 4096
+    # A backing filesystem without hole punching retains the normal lazy-init path.
+    if shutil.which('fallocate'):
+        with tempfile.NamedTemporaryFile(dir=directory) as probe:
+            probe.truncate(4096)
+            punched = subprocess.run(['fallocate', '--punch-hole', '--length', '4096', probe.name], capture_output=True)
+        if punched.returncode == 0:
+            assert all('ITABLE_ZEROED' in group for group in group_headers), 'Uninitialized inode tables'
+    assert re.search(r'^Inode count:\s+33554432$', report, re.MULTILINE)
 
     program = debug('stat /fixture/program')
     hard = debug('stat /fixture/hard')
