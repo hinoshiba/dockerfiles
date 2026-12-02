@@ -35,6 +35,8 @@ Claude 比較の最初の試行は、時間計測前の公開メタデータ取�
 
 Workbench は新旧それぞれの専用 HOME に各公開版を準備し、同じ digest を繰り返し指定して毎回別の VM を作りました。Cargo と rustfmt の中央値は旧 OCI **1.289 秒**、新しい準備済みディスク **2.364 秒**で、1.075 秒（83.41%）長くなりました。3 対とも旧 OCI が速く、ホストのランチャーによるレジストリ HTTP 要求は両方 0 件でした。新しい VM ごとに専用書き込みボリュームを作る時間を含みます。Apple container 1.0.0 のボリューム作成は初期化を伴います。ボリューム作成呼び出しからクローン配置までの時間は 0.791〜0.816 秒で、初期化だけに費やした時間は分かりません。512 GiB の容量とゲストごとの書き込み分離を維持しました。[Apple 実装と検討結果](https://github.com/hinoshiba/dockerfiles/issues/445#issuecomment-7343910473) 既存の名前付き Workbench への再接続は別に計測しています。[各起動と初期準備の時刻](benchmarks/apple-optimization-2026-12-02/warm-workbench.json)・[比較コマンド](apple-warm-delivery.md)
 
+現行のランチャーだけを使う補足試験では、同じ初期化済み HOME で可変タグ `202648` を 3 回指定しました。各回でトークン取得 1 件と manifest 照会 1 件があり、同じ公開 digest と両 CLI の最新版を確認しました。両コマンドの中央値は 10.923 秒、全 4 プラグインの操作完了は 11.515 秒、ゲスト受信量は 727,845 B でした。[試験と再現コマンド](https://github.com/hinoshiba/dockerfiles/pull/483)
+
 ## 個別に測った効果と負担
 
 | 変更 | 実測と条件 |
@@ -54,6 +56,8 @@ Workbench は新旧それぞれの専用 HOME に各公開版を準備し、同�
 最終版の通常 OCI タグの昇格完了から Apple ディスク付きの両タグがそろうまで、Workbench は 6 分 42 秒、AI は 13 分 05 秒かかりました。先行公開時はそれぞれ 7 分 00 秒、14 分 06 秒です。空の Mac でこの間に起動すると、`apple_rootfs=auto` は通常 OCI を使い、`apple_rootfs=y` は準備済みディスクが必要なため失敗します。直前の完成済み index を digest で固定すると、そのディスクが利用できます。BGZF と XZ を併存させるため、レジストリでは XZ の分だけ Workbench 541,637,452 B、AI 588,859,944 B の追加オブジェクトを保持します。[公開スケジュールと修復手順](apple-rootfs-publication.md#公開済みイメージのディスク配布を再開する)
 
 Apple ディスクのジョブだけが失敗した場合は、元の Actions 実行で `gh run rerun <run-id> --failed` を実行できます。手動の修復では元の週と通常 OCI の digest を使用します。使い捨ての OCI レジストリで、一方のタグのみ更新された状態からの修復、繰り返し実行、選択した週タグが別のリリースに移った場合の拒否、および両 CPU 向け manifest・来歴・両形式のディスクの保持を確認しました。[復旧テストの実行](https://github.com/hinoshiba/dockerfiles/actions/runs/46868707989/job/143416844389)
+
+旧ランチャー `4171164` も空のストアと HOME から最終 Workbench を起動できました。公開 index から BGZF（884,721,795 B）を選び、実際の取得・展開から Cargo と rustfmt まで 51.346 秒、専用サービスの終了とストア削除も確認しました（1 回）。[旧読み取り側の実機結果](benchmarks/apple-optimization-2026-12-02/legacy-bgzf.json)
 
 ## 操作・セキュリティの回帰
 
