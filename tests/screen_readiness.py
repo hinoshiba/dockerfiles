@@ -48,7 +48,10 @@ for proc in Path('/proc').glob('[0-9]*'):
                 with (proc/'fd/0').open('rb', buffering=0) as terminal:
                     item['ttyDimensions']=list(struct.unpack('HHHH', fcntl.ioctl(terminal,termios.TIOCGWINSZ,bytes(8)))[:2])
                 item['waitChannel']=(proc/'wchan').read_text().strip()
-                children=(proc/'task'/proc.name/'children').read_text().split()
+                try:
+                    children=(proc/'task'/proc.name/'children').read_text().split()
+                except OSError:
+                    children=[]
                 commands=[]
                 for pid in children[:16]:
                     try:
