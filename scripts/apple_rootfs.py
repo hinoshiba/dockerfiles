@@ -15,6 +15,7 @@ import re
 import shutil
 import stat
 import struct
+import sys
 import tarfile
 import tempfile
 import time
@@ -622,21 +623,40 @@ def reclaim(cache, repository=None, *, all_images=False):
     # At this point every in-flight consumer holds an independent volume clone.
     # During acquisition/clone consumers instead take a shared cache lock.
     with cache_lock(cache, exclusive=True):
+        references, images = cache / 'references', cache / 'images'
+        for parent in (references, images):
+            if parent.is_symlink() or (parent.exists() and not parent.is_dir()):
+                print('[runtime] Skipping cleanup of an invalid Apple cache directory.', file=sys.stderr)
+                return
         referenced = set()
-        for item in (cache / 'references').glob('*'):
+        unknown_owner = False
+        for item in references.iterdir() if references.exists() else ():
             if not re.fullmatch(r'[0-9a-f]{64}', item.name):
                 continue
-            record = json.loads(item.read_bytes())
-            if all_images or (repository and image_repository(record['image']) == image_repository(repository)):
+            if all_images:
+                if item.is_symlink() or not item.is_dir():
+                    item.unlink()
+                continue
+            record = saved_reference(item, limit=4 * JSON_LIMIT)
+            try:
+                image = record['image']
+                if not isinstance(image, str) or reference_path(cache, image) != item:
+                    raise ValueError('Mismatched reference')
+                key = digest(record['layer']['digest'])[7:]
+            except (KeyError, TypeError, ValueError):
+                unknown_owner = True
+                continue
+            if repository and image_repository(image) == image_repository(repository):
                 item.unlink()
             else:
-                referenced.add(digest(record['layer']['digest'])[7:])
-        for directory in (cache / 'images').glob('*'):
-            if not re.fullmatch(r'[0-9a-f]{64}', directory.name) or directory.name in referenced:
-                continue
-            # The directory name is a validated content digest under a private
-            # cache and may include staging files left by an interrupted run.
-            if not directory.is_symlink():
+                referenced.add(key)
+        # A damaged tag could still own any template, including one used offline.
+        if unknown_owner:
+            print('[runtime] Retaining Apple templates until damaged cache references are refreshed.', file=sys.stderr)
+            return
+        for directory in images.iterdir() if images.exists() else ():
+            if (re.fullmatch(r'[0-9a-f]{64}', directory.name) and directory.name not in referenced
+                    and not directory.is_symlink() and directory.is_dir()):
                 shutil.rmtree(directory)
 
 
