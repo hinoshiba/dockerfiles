@@ -14,34 +14,30 @@ jobs:
     with:
       base: ${{ github.event.pull_request.base.sha }}
   builder:
+    name: builder (${{ join(matrix.images, ' + ') }})
     needs: plan
     if: needs.plan.outputs.images != '[]'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        IMGNAME: ${{ fromJSON(needs.plan.outputs.images) }}
+        include: ${{ fromJSON(needs.plan.outputs.validation_groups) }}
     steps:
       - name: Checkout from repository.
         uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Read build arguments for this checkout
+        if: ${{ !matrix.images[1] }}
         id: image
-        run: python3 scripts/image_build.py "${{ matrix.IMGNAME }}" >> "$GITHUB_OUTPUT"
+        run: python3 scripts/image_build.py "${{ matrix.images[0] }}" >> "$GITHUB_OUTPUT"
       - name: Set up Docker Buildx.
         uses: docker/setup-buildx-action@v3
-      - name: Verify ownership, capabilities and whiteouts in a prepared Apple disk
-        if: matrix.IMGNAME == 'workbench'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends e2fsprogs tabix umoci
-          sudo python3 tests/apple-rootfs-metadata-smoke.py
       - name: Prepare the composite release plan
-        if: matrix.IMGNAME == 'workbench'
+        if: matrix.images[0] == 'workbench'
         run: python3 scripts/release_images.py --images '["workbench","claude-codex"]' > "$RUNNER_TEMP/image-release.json"
       - name: Resolve both release targets without publishing
-        if: matrix.IMGNAME == 'workbench'
+        if: matrix.images[0] == 'workbench'
         uses: docker/bake-action@v6
         with:
           source: .
@@ -51,7 +47,26 @@ jobs:
         id: docker_gid
         run: |
           echo "GID=$(getent group docker | awk -F: '{print $3}')" >> "$GITHUB_OUTPUT"
+      - name: Build both composite images with shared toolchains
+        if: matrix.images[1]
+        id: pair_build
+        uses: docker/bake-action@v6
+        with:
+          source: .
+          files: ${{ runner.temp }}/image-release.json
+          targets: |
+            workbench
+            claude-codex
+          set: |
+            *.platform=linux/amd64
+            *.args.local_docker_gid=${{ steps.docker_gid.outputs.GID }}
+            workbench.tags=${{ env.MYNAME }}/workbench:latest
+            claude-codex.tags=${{ env.MYNAME }}/claude-codex:latest
+          push: false
+          load: true
       - name: Build test (all).
+        if: ${{ !matrix.images[1] }}
+        id: single_build
         uses: docker/build-push-action@v6
         with:
           context: ${{ steps.image.outputs.context }}
@@ -64,65 +79,42 @@ jobs:
             ${{ steps.image.outputs.build_args }}
             local_docker_gid=${{ steps.docker_gid.outputs.GID }}
           tags: |
-            ${{ env.MYNAME }}/${{ matrix.IMGNAME }}:latest
+            ${{ env.MYNAME }}/${{ matrix.images[0] }}:latest
       - name: Verify Node compatibility commands
         run: |
           docker run --rm -i --entrypoint /bin/bash \
             -e EXPECTED_NODE="$(cat version/node/strict)" \
             ${{ env.MYNAME }}/node:latest -s < tests/node-image-smoke.sh
-        if: matrix.IMGNAME == 'node'
+        if: matrix.images[0] == 'node'
       - name: Verify Go and Rust image versions, locale and compilers
         env:
-          LANG_IMAGE: ${{ matrix.IMGNAME }}
+          LANG_IMAGE: ${{ matrix.images[0] }}
         run: |
           docker run --rm -i --entrypoint /bin/bash \
             -e LANG_IMAGE="$LANG_IMAGE" \
             -e EXPECTED_VERSION="$(cat "version/$LANG_IMAGE/strict")" \
             "${{ env.MYNAME }}/$LANG_IMAGE:latest" -s < tests/language-image-smoke.sh
-        if: (matrix.IMGNAME == 'golang' || matrix.IMGNAME == 'rust')
-      - name: Verify bundled runtime versions and compiler behavior
-        run: |
-          docker run --rm -i --entrypoint /bin/bash \
-            -e EXPECTED_RUST="$(cat version/rust/strict)" \
-            -e EXPECTED_GO="$(cat version/golang/strict)" \
-            -e EXPECTED_PYTHON="$(cat version/python/strict)" \
-            -e EXPECTED_NODE="$(cat version/node/strict)" \
-            ${{ env.MYNAME }}/${{ matrix.IMGNAME }}:latest -s < tests/composite-image-smoke.sh
-        if: (matrix.IMGNAME == 'workbench' || matrix.IMGNAME == 'claude-codex')
-      - name: Verify workbench commands and language libraries.
-        run: |
-          docker run --rm -i --entrypoint /bin/bash \
-            ${{ env.MYNAME }}/workbench:latest -s < tests/workbench-image-smoke.sh
-        if: matrix.IMGNAME == 'workbench'
-      - name: Compare Vim file-tree cells inside and outside GNU Screen
-        if: matrix.IMGNAME == 'workbench'
-        run: |
-          docker run --rm --network none --entrypoint /bin/sh \
-            --mount "type=bind,source=$PWD/tests,target=/tests,readonly" \
-            "$MYNAME/workbench:latest" -c 'useradd -M screen_test &&
-              exec setpriv --reuid=screen_test --regid=screen_test --init-groups /bin/sh /tests/screen-vim-grid.sh'
-      - name: Verify AI user setup and bind-mount ownership
-        if: matrix.IMGNAME == 'claude-codex'
-        run: |
-          fixture=$(mktemp -d)
-          trap 'rm -rf "$fixture"' EXIT
-          echo shared > "$fixture/setting"
-          chmod 755 "$fixture"
-          docker run --rm -i --entrypoint /bin/bash \
-            --tmpfs /home/ai_fixture/.codex:mode=1777 \
-            --mount "type=bind,src=$PWD/tests/ai-toolchains-smoke.sh,dst=/fixture/compilers.sh,readonly" \
-            --mount "type=bind,src=$fixture,dst=/home/ai_fixture/.codex-cstm,readonly" \
-            "$MYNAME/claude-codex:latest" -c \
-            'mkdir -p /fixture && ln -s /usr/local/bin/exec_user.sh /fixture/exec_user.sh &&
-             touch /home/ai_fixture/.codex/sentinel && exec bash -s' < tests/ai-user-smoke.sh
-      - name: Verify deferred AI setup and retries
-        if: matrix.IMGNAME == 'claude-codex'
-        run: |
-          docker run --rm -i --network none --entrypoint /bin/bash \
-            "$MYNAME/claude-codex:latest" -s < tests/ai-on-demand-smoke.sh
+        if: (matrix.images[0] == 'golang' || matrix.images[0] == 'rust')
+      - name: Verify Workbench
+        if: contains(matrix.images, 'workbench')
+        uses: ./.github/actions/verify-composite-image
+        with:
+          image: workbench
+      - name: Verify Claude and Codex
+        # The two smoke suites used to be separate jobs with fail-fast disabled.
+        if: >-
+          !cancelled() && contains(matrix.images, 'claude-codex') &&
+          (steps.single_build.outcome == 'success' || steps.pair_build.outcome == 'success')
+        uses: ./.github/actions/verify-composite-image
+        with:
+          image: claude-codex
       - name: Run test x64.
-        # The AI entrypoint needs the mounted user fixtures from the preceding check.
         run: |
           make install
-          make target=${{ matrix.IMGNAME }} builder=${{ env.MYNAME }} cmd="echo ok" test
-        if: matrix.IMGNAME != 'claude-codex'
+          make target=${{ matrix.images[0] }} builder=${{ env.MYNAME }} cmd="echo ok" test
+        if: matrix.lock != 'composites'
+      - name: Record both loaded image identities
+        if: steps.pair_build.outcome == 'success'
+        run: |
+          docker image inspect --format '{{json .RepoTags}} {{.Os}}/{{.Architecture}} {{.Id}}' \
+            "$MYNAME/workbench:latest" "$MYNAME/claude-codex:latest" >> "$GITHUB_STEP_SUMMARY"

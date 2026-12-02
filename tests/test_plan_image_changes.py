@@ -46,6 +46,9 @@ class ImageChangePlanTests(unittest.TestCase):
                           'scripts/plan_image_changes.py', 'scripts/native_composite_release.py'],
                          IMAGES, ['workbench', 'claude-codex'])
 
+    def test_composite_smoke_edits_only_validate_the_two_composites(self):
+        self.assert_plan(['.github/actions/verify-composite-image/action.yml'], ['workbench', 'claude-codex'], [])
+
     def test_build_and_publisher_inputs_select_all_their_dependents(self):
         composites = ['workbench', 'claude-codex']
         cases = {
@@ -80,4 +83,5 @@ class ImageChangePlanTests(unittest.TestCase):
                                                   '--base', base], cwd=REPO, text=True)
                 values = dict(line.split('=', 1) for line in output.splitlines())
                 self.assertEqual(json.loads(values['images']), expected)
+                self.assertEqual(json.loads(values['validation_groups']), publish_groups(expected))
                 self.assertEqual(json.loads(values['publish_groups']), publish_groups(expected))

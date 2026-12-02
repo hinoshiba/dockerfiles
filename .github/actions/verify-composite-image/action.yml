@@ -1,0 +1,68 @@
+name: Verify a local composite image
+description: Exercise the selected image in the workflow's local MYNAME namespace.
+inputs:
+  image:
+    description: workbench or claude-codex
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Verify ownership, capabilities and whiteouts in a prepared Apple disk
+      if: inputs.image == 'workbench'
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y --no-install-recommends e2fsprogs tabix umoci
+        sudo python3 tests/apple-rootfs-metadata-smoke.py
+    - name: Verify bundled runtime versions and compiler behavior
+      env:
+        IMAGE: ${{ inputs.image }}
+      shell: bash
+      run: |
+        docker run --rm -i --entrypoint /bin/bash \
+          -e EXPECTED_RUST="$(cat version/rust/strict)" \
+          -e EXPECTED_GO="$(cat version/golang/strict)" \
+          -e EXPECTED_PYTHON="$(cat version/python/strict)" \
+          -e EXPECTED_NODE="$(cat version/node/strict)" \
+          "$MYNAME/$IMAGE:latest" -s < tests/composite-image-smoke.sh
+    - name: Verify workbench commands and language libraries.
+      shell: bash
+      run: |
+        docker run --rm -i --entrypoint /bin/bash \
+          "$MYNAME/workbench:latest" -s < tests/workbench-image-smoke.sh
+      if: inputs.image == 'workbench'
+    - name: Compare Vim file-tree cells inside and outside GNU Screen
+      if: inputs.image == 'workbench'
+      shell: bash
+      run: |
+        docker run --rm --network none --entrypoint /bin/sh \
+          --mount "type=bind,source=$PWD/tests,target=/tests,readonly" \
+          "$MYNAME/workbench:latest" -c 'useradd -M screen_test &&
+            exec setpriv --reuid=screen_test --regid=screen_test --init-groups /bin/sh /tests/screen-vim-grid.sh'
+    - name: Verify AI user setup and bind-mount ownership
+      if: inputs.image == 'claude-codex'
+      shell: bash
+      run: |
+        fixture=$(mktemp -d)
+        trap 'rm -rf "$fixture"' EXIT
+        echo shared > "$fixture/setting"
+        chmod 755 "$fixture"
+        docker run --rm -i --entrypoint /bin/bash \
+          --tmpfs /home/ai_fixture/.codex:mode=1777 \
+          --mount "type=bind,src=$PWD/tests/ai-toolchains-smoke.sh,dst=/fixture/compilers.sh,readonly" \
+          --mount "type=bind,src=$fixture,dst=/home/ai_fixture/.codex-cstm,readonly" \
+          "$MYNAME/claude-codex:latest" -c \
+          'mkdir -p /fixture && ln -s /usr/local/bin/exec_user.sh /fixture/exec_user.sh &&
+           touch /home/ai_fixture/.codex/sentinel && exec bash -s' < tests/ai-user-smoke.sh
+    - name: Verify deferred AI setup and retries
+      if: inputs.image == 'claude-codex'
+      shell: bash
+      run: |
+        docker run --rm -i --network none --entrypoint /bin/bash \
+          "$MYNAME/claude-codex:latest" -s < tests/ai-on-demand-smoke.sh
+    - name: Run normal Workbench Make entrypoint
+      if: inputs.image == 'workbench'
+      shell: bash
+      run: |
+        make install
+        make target=workbench builder="$MYNAME" cmd="echo ok" test

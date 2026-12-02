@@ -8,6 +8,8 @@ on:
     outputs:
       publish_groups:
         value: ${{ jobs.plan.outputs.publish_groups }}
+      validation_groups:
+        value: ${{ jobs.plan.outputs.validation_groups }}
       images:
         value: ${{ jobs.plan.outputs.images }}
 jobs:
@@ -15,6 +17,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       images: ${{ steps.select.outputs.images }}
+      validation_groups: ${{ steps.select.outputs.validation_groups }}
       publish_groups: ${{ steps.select.outputs.publish_groups }}
     steps:
       - uses: actions/checkout@v4
