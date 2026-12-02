@@ -6,9 +6,12 @@ import json
 import os
 from pathlib import Path
 import pty
+import select
+import signal
 import struct
 import subprocess
 import sys
+import tempfile
 import termios
 import unittest
 from unittest.mock import patch
@@ -530,6 +533,115 @@ class RuntimeTests(unittest.TestCase):
             runtime.prune_system()
         containers.assert_called_once_with()
         self.assertEqual([c.args[0] for c in call.call_args_list], [["image", "prune"], ["network", "prune"], ["volume", "prune"]])
+
+
+class InteractiveTerminalTests(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.directory = Path(scratch.name)
+        # Apple container's raw-mode setup explicitly reenables OPOST. A real
+        # slave turns the resulting ONLCR setting into observable wire bytes.
+        cli = """import os, signal, sys, termios
+attributes = termios.tcgetattr(0)
+attributes[1] |= termios.OPOST
+termios.tcsetattr(0, termios.TCSANOW, attributes)
+flag = int(bool(attributes[1] & termios.ONLCR))
+if sys.argv[-1] == 'wait':
+    os.set_blocking(0, False)
+os.write(1, f'{flag}A\\nB'.encode())
+if sys.argv[-1] == 'wait':
+    signal.pause()
+if sys.argv[-1] == 'fail':
+    sys.exit(23)
+"""
+        for operation in ('run', 'exec'):
+            (self.directory / operation).write_text(cli)
+
+    def terminal(self, onlcr=True):
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        settings = termios.tcgetattr(slave)
+        settings[1] |= termios.OPOST | termios.ONLCR
+        if not onlcr:
+            settings[1] &= ~termios.ONLCR
+        termios.tcsetattr(slave, termios.TCSANOW, settings)
+        return master, slave
+
+    def exercise(self, operation, options, *, engine='apple', output='same', onlcr=True, guest='ok'):
+        master, slave = self.terminal(onlcr)
+        output_master, output_slave = self.terminal() if output == 'other' else (master, slave)
+        initial_input = termios.tcgetattr(slave)
+        initial_output = termios.tcgetattr(output_slave)
+        initial_blocking = os.get_blocking(slave)
+        driver = """import json, subprocess, sys
+sys.path.insert(0, sys.argv[1])
+from container_runtime import Runtime
+runtime = Runtime('docker')
+runtime.engine, operation, options, guest = sys.argv[2:]
+runtime.binary = sys.executable
+try:
+    if operation == 'run':
+        runtime.run(json.loads(options), 'image', [guest])
+    else:
+        runtime.exec(json.loads(options), ['workbench', guest])
+except subprocess.CalledProcessError as error:
+    sys.exit(error.returncode)
+"""
+        scripts = Path(__file__).resolve().parents[1] / 'scripts'
+        command = [sys.executable, '-c', driver, str(scripts), engine, operation, json.dumps(options), guest]
+        with subprocess.Popen(command, cwd=self.directory, stdin=slave, stderr=subprocess.PIPE, start_new_session=True,
+                              stdout=subprocess.PIPE if output == 'pipe' else output_slave) as wrapper:
+            try:
+                if guest == 'wait':
+                    self.assertTrue(select.select([output_master], [], [], 10)[0], 'CLI never wrote its ready marker')
+                    self.assertFalse(os.get_blocking(slave))
+                    wrapper.terminate()
+                data, errors = wrapper.communicate(timeout=10)
+            except BaseException:
+                # A stuck CLI may still hold stderr open after its driver exits.
+                try:
+                    os.killpg(wrapper.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                raise
+        if output != 'pipe':
+            self.assertTrue(select.select([output_master], [], [], 0)[0], errors)
+            data = os.read(output_master, 128)
+        self.assertEqual(termios.tcgetattr(slave), initial_input)
+        self.assertEqual(termios.tcgetattr(output_slave), initial_output)
+        if guest == 'wait':
+            self.assertIn(wrapper.returncode, (-signal.SIGTERM, 128 + signal.SIGTERM), errors)
+            self.assertEqual(os.get_blocking(slave), initial_blocking)
+        else:
+            self.assertEqual(wrapper.returncode, 23 if guest == 'fail' else 0, errors)
+        return data
+
+    def test_apple_foreground_run_and_exec_pass_bare_line_feeds(self):
+        options = ['--interactive', '--tty']
+        for operation in ('run', 'exec'):
+            for onlcr in (True, False):
+                with self.subTest(operation=operation, onlcr=onlcr):
+                    self.assertEqual(self.exercise(operation, options, onlcr=onlcr), b'0A\nB')
+
+    def test_apple_restores_terminal_after_cli_failure_or_signal_to_launcher(self):
+        for guest in ('fail', 'wait'):
+            with self.subTest(guest=guest):
+                self.assertEqual(self.exercise('exec', ['--interactive', '--tty'], guest=guest), b'0A\nB')
+
+    def test_terminal_guard_is_limited_to_visible_apple_foreground_sessions(self):
+        options = ['--interactive', '--tty']
+        for operation, flags, parameters, expected in [
+            ('run', options, {'engine': 'docker'}, b'1A\r\nB'),
+            ('run', [*options, '--detach'], {}, b'1A\r\nB'),
+            ('exec', ['--tty'], {}, b'1A\r\nB'),
+            ('exec', ['--interactive'], {'guest': '--tty'}, b'1A\r\nB'),
+            ('exec', options, {'output': 'other'}, b'1A\r\nB'),
+            ('exec', options, {'output': 'pipe'}, b'1A\nB'),
+        ]:
+            with self.subTest(operation=operation, flags=flags, parameters=parameters):
+                self.assertEqual(self.exercise(operation, flags, **parameters), expected)
 
 
 class SignedInstallerTests(unittest.TestCase):

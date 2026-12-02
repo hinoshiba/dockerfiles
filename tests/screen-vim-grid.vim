@@ -1,5 +1,28 @@
 " Run by tests/screen-vim-grid.sh. The nested Vim records the cells it intends
 " to display. The outer Vim uses libvterm to render the actual PTY output.
+if $VIM_GRID_CHILD ==# 'cursor'
+  function! s:PublishCursor(timer)
+    if !filereadable($HOME . '/cursor-request') | return | endif
+    let request = get(readfile($HOME . '/cursor-request'), 0, '')
+    let id = win_getid()
+    let state = {'request': request, 'mode': mode(), 'line': getline('.'), 'byte': col('.'),
+          \ 'position': screenpos(id, line('.'), col('.')), 'anchor': screenpos(id, 1, 1)}
+    if state !=# get(s:, 'previous', {})
+      call writefile([json_encode(state)], $HOME . '/cursor.tmp')
+      call rename($HOME . '/cursor.tmp', $HOME . '/cursor')
+      let s:previous = state
+    endif
+  endfunction
+  let g:NERDTreeWinSize = 12
+  execute 'NERDTree' fnameescape($HOME . '/tree')
+  wincmd p
+  call setline(1, ['GRIDORIGIN', 'ASCII before 日本語 right|tail'])
+  call cursor(2, stridx(getline(2), '|') + 1)
+  " A timer can inspect Insert mode without sending a mapping or forcing redraw.
+  autocmd VimEnter * call timer_start(30, function('s:PublishCursor'), {'repeat': -1})
+  finish
+endif
+
 if !empty($VIM_GRID_CHILD)
   if $VIM_GRID_CHILD !=# 'titles'
     execute 'NERDTree' fnameescape($HOME . '/tree')
@@ -207,8 +230,94 @@ function! Exercise(mode, outer)
   endtry
 endfunction
 
+function! AwaitCursor(buffer, label, mode, line, at)
+  let file = $HOME . '/cursor'
+  call writefile([a:label], $HOME . '/cursor-request')
+  let state = {}
+  let byte = stridx(a:line, a:at) + 1
+  for unused in range(120)
+    call term_wait(a:buffer, 25)
+    if filereadable(file)
+      let state = json_decode(readfile(file)[0])
+      if state.request ==# a:label && state.mode ==# a:mode && state.line ==# a:line && state.byte == byte
+        return state
+      endif
+    endif
+  endfor
+  throw printf('%s: unexpected editor state %s', a:label, state)
+endfunction
+
+function! CheckCursor(buffer, split, label, mode, line, at)
+  let label = a:split . ' ' . a:label
+  let state = AwaitCursor(a:buffer, label, a:mode, a:line, a:at)
+  " Find the pane from rendered text, independently of either cursor position.
+  for row in range(1, term_getsize(a:buffer)[0])
+    let text = term_getline(a:buffer, row)
+    let start = stridx(text, 'GRIDORIGIN')
+    if start >= 0
+      let dy = row - state.anchor.row
+      let dx = strdisplaywidth(strpart(text, 0, start)) + 1 - state.anchor.col
+      let expected = [dy + state.position.row, dx + state.position.curscol]
+      let actual = term_getcursor(a:buffer)
+      call assert_equal(a:split ==# 'bottom', dy > 0, label . ' row offset')
+      call assert_equal(a:split ==# 'right', dx > 0, label . ' column offset')
+      call assert_equal(expected, actual[:1], label . ' cursor')
+      call assert_equal(1, actual[2].visible, label . ' visible')
+      call writefile([printf('%s: cursor %s, expected %s', label, actual[:1], expected)], s:report, 'a')
+      return
+    endif
+  endfor
+  throw a:split . ': editor anchor missing'
+endfunction
+
+function! AwaitOutput(buffer, marker)
+  for unused in range(120)
+    call term_wait(a:buffer, 25)
+    for row in range(1, term_getsize(a:buffer)[0])
+      if stridx(term_getline(a:buffer, row), a:marker) >= 0 | return | endif
+    endfor
+  endfor
+  throw 'Missing terminal output: ' . a:marker
+endfunction
+
+function! ExerciseCursor(split)
+  let split = a:split ==# 'right' ? 'split -v' : 'split'
+  let peer = $HOME . '/peer-output'
+  call writefile([], peer)
+  call writefile(['screen -t peer 0 tail -s 0.1 -f "' . peer . '"', split, 'focus', 'screen -t editor 1 vim'],
+        \ $HOME . '/.screen_layout')
+  call delete($HOME . '/cursor')
+  let screenrc = empty($VIM_GRID_SCREENRC) ? '/etc/dotfiles/screenrc' : $VIM_GRID_SCREENRC
+  let argv = ['env', 'TERM=xterm-256color', 'TERM_PROGRAM=iTerm.app', 'VIM_GRID_CHILD=cursor',
+        \ 'PATH=' . $VIM_GRID_BIN . ':' . $PATH, 'screen', '-U', '-S', 'vim-cursor', '-c', screenrc]
+  let buffer = term_start(argv, {'hidden': 1, 'term_rows': 28, 'term_cols': 111})
+  try
+    let original = 'ASCII before 日本語 right|tail'
+    let edited = substitute(original, '|', 'a界|', '')
+    call CheckCursor(buffer, a:split, 'normal', 'n', original, '|')
+    call term_sendkeys(buffer, 'i')
+    call CheckCursor(buffer, a:split, 'insert', 'i', original, '|')
+    call term_sendkeys(buffer, 'a界')
+    call CheckCursor(buffer, a:split, 'typed', 'i', edited, '|')
+    call writefile(['PEER_OUTPUT'], peer, 'a')
+    call AwaitOutput(buffer, 'PEER_OUTPUT')
+    call CheckCursor(buffer, a:split, 'other pane output', 'i', edited, '|')
+    call term_sendkeys(buffer, "\<Esc>")
+    call CheckCursor(buffer, a:split, 'escape', 'n', edited, '界')
+    call term_sendkeys(buffer, ":!echo SHELL_''OUTPUT\<CR>")
+    call AwaitOutput(buffer, 'SHELL_OUTPUT')
+    call term_sendkeys(buffer, "\<CR>")
+    call CheckCursor(buffer, a:split, 'after shell output', 'n', edited, '界')
+  finally
+    call system('screen -S vim-cursor -X quit')
+    call term_wait(buffer, 100)
+  endtry
+endfunction
+
 try
   call ExerciseTitles()
+  call ExerciseCursor('bottom')
+  call ExerciseCursor('right')
   for outer in ['xterm-256color', 'xterm']
     for mode in ['ordinary', 'Screen', 'layout']
       call Exercise(mode, outer)

@@ -874,7 +874,7 @@ class Launcher:
         options = self.terminal_options()
         if self.o.target == 'workbench' and self.o.docker_backend == 'docker':
             options += ['--env', 'WORKBENCH_DOCKER_BACKEND=docker']
-        self.runtime.exec(options + [self.o.name] + self.command(attach=True))
+        self.runtime.exec(options, [self.o.name, *self.command(attach=True)])
 
     def ensure_runtime(self, action):
         compact_kernel = (self.runtime.engine == 'apple' and action in ('install', 'all', 'start', 'test', 'check_health', 'native-workbench')

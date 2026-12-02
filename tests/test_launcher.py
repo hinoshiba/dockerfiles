@@ -518,7 +518,8 @@ elif argv[:1] == ["run"]:
                 self.assertTrue(all(call.args[0] == ["image", "inspect", launcher.o.image] for call in cli.call_args_list))
                 start.assert_called_once()
                 attach.assert_called_once()
-                self.assertEqual(attach.call_args.args[0][-3:], ["/bin/bash", "-c", "exit 23"])
+                self.assertEqual(attach.call_args.args[1], [launcher.o.name, "/usr/local/bin/exec_user.sh",
+                                                           "/bin/bash", "-c", "exit 23"])
 
     def test_reuse_validates_the_inspected_guest_and_rechecks_after_a_restart(self):
         env = dict(self.env, DF_ENGINE="apple", DF_REPO=str(REPO), DF_WORK_DIR=str(self.work),
