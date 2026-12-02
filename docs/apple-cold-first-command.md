@@ -105,6 +105,56 @@ python3 tests/benchmark-cold-first-command.py --direct-product \
 
 ## 公開 AI の両 CLI とプラグインの実行時間
 
+### 両方の起動順で計測した第 4 回
+
+2026 年 12 月 2 日、Apple M1 Pro（16 GiB、macOS 26.5.2、Apple container 1.0.0）で、旧版 `d758670` と新版 `5f65dbf` の公開イメージを比較しました。各回とも未登録の Apple サービス、空のイメージストアと HOME から開始し、カーネル、vminit、ルートディスク、npm パッケージ、プラグインを取得しました。旧版は通常の OCI 展開、新版は既定の検証付き XZ ディスクを使います。ネットワークは実際の公開配布元を使い、帯域を制限していません。[事前に固定した起動順と判定条件](https://github.com/hinoshiba/dockerfiles/issues/422#issuecomment-7335594265)・[公開イメージとディスクの digest](benchmarks/apple-first-command/public-ai-current-release.json)
+
+| 起動順（試行順） | 両 CLI の初回コマンド（旧 → 新） | 全プラグインの実行確認（旧 → 新） |
+|---|---:|---:|
+| Codex 先行 1（旧→新） | 94.86 → 45.32 秒 | 95.36 → 45.82 秒 |
+| Codex 先行 2（新→旧） | 103.42 → 38.85 秒 | 103.93 → 39.37 秒 |
+| Codex 先行 3（旧→新） | 85.02 → 38.24 秒 | 85.58 → 38.73 秒 |
+| **Codex 先行の中央値** | **94.86 → 38.85 秒（59.04% 短縮）** | **95.36 → 39.37 秒（58.72% 短縮）** |
+| Claude 先行 1（旧→新） | 85.96 → 38.79 秒 | 86.49 → 39.29 秒 |
+| Claude 先行 2（新→旧） | 83.16 → 38.74 秒 | 83.66 → 39.26 秒 |
+| Claude 先行 3（旧→新） | 82.93 → 37.45 秒 | 83.47 → 37.95 秒 |
+| **Claude 先行の中央値** | **83.16 → 38.74 秒（53.41% 短縮）** | **83.66 → 39.26 秒（53.07% 短縮）** |
+
+Codex 先行は `make test target=codex`、Claude 先行は通常の `make target=claude` です。短縮率は旧版・新版それぞれ 3 回の中央値から求めました。対応する各組の短縮率を先に求めた場合、全プラグイン確認までの短縮率の中央値はそれぞれ 54.74% と 54.54% です。独立した 13 回目は通常の `make target=codex` から新版を起動し、両 CLI の初回コマンドが 38.01 秒、全プラグインの確認が 38.51 秒で完了しました。[Codex 先行の全 6 回](benchmarks/apple-first-command/public-ai-current-codex.json)・[Claude 先行の全 6 回](benchmarks/apple-first-command/public-ai-current-claude.json)・[通常の Codex 起動](benchmarks/apple-first-command/public-ai-current-normal-codex.json)
+
+両 CLI 完了までのゲスト受信量の中央値は両経路とも約 463 MB から約 41 MB に減少しました。ホストによるイメージ・パッケージ取得はこの受信量に含まれません。参考として、旧版で手動指定できた BGZF ディスクの過去の中央値は 59.07 秒でした。その値から今回の Codex 先行の 39.37 秒までは 33.36% 短縮です。こちらは CLI の版と計測日時が異なります。[旧版の手動設定の実測](benchmarks/apple-first-command/public-ai-full-baseline.json)
+
+全 13 回で両 CLI の実際の `--version` が各回の公式 npm の最新版（Codex 0.173.0、Claude Code 2.1.334）と一致しました。続いて一般ユーザーで外部通信を遮断し、両方向の companion、security-guidance のフック、ECC の依存 4 件と同梱スキル 2 件を検査しました。計時は Make の起動直前に開始し、この検査の完了で終了しました。モデルの初回応答、対話式のアカウント設定、請求額は計測していません。[実際に実行した検査](../tests/ai-plugin-probe.py)
+
+新版 7 回で、起動から検証済み EXT4 ディスクが使えるまでに 22.96～30.52 秒かかりました。事前取得したローカル配布元を使って Claude の標準プラグイン 2 件を登録した記録が 7 回、検証済み ECC 依存パッケージを導入した記録が 7 回ありました。ゲストの DNS 再試行とプラグイン登録も短縮し、公開ビルドでは同じ Ubuntu 署名鍵による確認を保ったままミラー障害時に再取得できるようにしました。[ルートディスクの展開](https://github.com/hinoshiba/dockerfiles/pull/407)・[ゲストの DNS とプラグイン登録](https://github.com/hinoshiba/dockerfiles/pull/423)・[署名付きミラーと公開ビルド](https://github.com/hinoshiba/dockerfiles/pull/428)
+
+再現するには、`old_checkout` を `d758670`、`new_checkout` を `5f65dbf` のチェックアウト先に設定し、計測スクリプトのあるリポジトリで次を実行します。両条件とも Make に `apple_rootfs` を渡さず、各リビジョンの公開時の既定値を使います。
+
+```bash
+old=hinoshiba/claude-codex:202648@sha256:ccc7dc9ef0830f9f7f44ff6ba6c35329ff98cf7e48d3cdc021edf6951bfc30ba
+new=hinoshiba/claude-codex:202648@sha256:5773f2c95b1dc7771950d0c387c8e35ab75ee934b9ad4c62941307dd14c75627
+for target in codex claude; do
+  foreground=()
+  if [[ "$target" == claude ]]; then
+    foreground=(--foreground old-default --foreground new-default)
+  fi
+  python3 tests/benchmark-cold-first-command.py --direct-product \
+    --case old-default "$target" "$old" --public old-default --default-delivery old-default \
+    --case-checkout old-default "$old_checkout" --checkout "$new_checkout" \
+    --case new-default "$target" "$new" --public new-default --default-delivery new-default \
+    --prepared new-default --expect-xz new-default "${foreground[@]}" \
+    --mode latest --skills full --verify-both --exercise-plugins --trace-stages \
+    --samples 3 --output "public-ai-current-$target.json" || exit 1
+done
+python3 tests/compare-cold-ai.py --minimum-percent 50 public-ai-current-codex.json
+python3 tests/compare-cold-ai.py --minimum-percent 50 public-ai-current-claude.json
+python3 tests/benchmark-cold-first-command.py --direct-product --checkout "$new_checkout" \
+  --case new-default codex "$new" --public new-default --default-delivery new-default \
+  --prepared new-default --expect-xz new-default --foreground new-default \
+  --mode latest --skills full --verify-both --exercise-plugins --trace-stages \
+  --samples 1 --output public-ai-current-normal-codex.json
+```
+
 ### ゲストの最新版インストールを並行化した第 3 回
 
 Apple M1 Pro（16 GiB、macOS 26.5.2、Apple container 1.0.0）で、旧版 `d758670` と新版 `91c7e94` の公開イメージを計 13 回起動しました。各回とも未登録の Apple サービスと空のイメージストア、カーネル、HOME、npm・AI キャッシュから始めました。2 種類の起動順を事前に分け、イメージ取得から両 CLI の初回コマンド完了までと、さらに全プラグインの実行確認までを計時しました。短縮率は各条件の中央値を比較しています。[事前に固定した条件](https://github.com/hinoshiba/dockerfiles/issues/415#issuecomment-7320147309)・[公開イメージとディスクの digest](benchmarks/apple-first-command/public-ai-guest-release.json)

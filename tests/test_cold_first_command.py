@@ -131,6 +131,30 @@ class GuestReceiptTests(unittest.TestCase):
             partial.write_text(json.dumps(data))
             self.assertEqual(score(partial, 0).returncode, 2)
 
+    def test_current_public_ai_receipts_meet_all_three_fifty_percent_gates(self):
+        score = Path(__file__).with_name('compare-cold-ai.py')
+        directory = score.parents[1] / 'docs/benchmarks/apple-first-command'
+        release = json.loads((directory / 'public-ai-current-release.json').read_bytes())
+        baselines_and_probes = set()
+        for target, make_target in [('codex', 'test'), ('claude', 'all')]:
+            with self.subTest(target=target):
+                path = directory / f'public-ai-current-{target}.json'
+                report = json.loads(path.read_bytes())
+                result = subprocess.run([sys.executable, str(score), str(path), '--minimum-percent', '50'],
+                                        text=True, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                for milestone in ('Both binaries', 'Both commands', 'All plugins'):
+                    self.assertIn(milestone, result.stdout)
+                self.assertEqual((report['trials'][0]['target'], report['trials'][0]['makeTarget']),
+                                 (target, make_target))
+                self.assertEqual(report['checkout'], release['productCommit'])
+                indices = {row['confirmedIndex'] for row in report['trials'] if row['condition'] == 'new-default'}
+                self.assertEqual(indices, {release['index']})
+                baselines_and_probes.add((report['caseCheckouts']['old-default']['commit'],
+                                          report['trials'][0]['confirmedIndex'],
+                                          report['benchmarkSources']['ai-plugin-probe.py']))
+        self.assertEqual(len(baselines_and_probes), 1)
+
     def test_public_score_rejects_case_mode_or_public_image_mismatches(self):
         score = Path(__file__).with_name('compare-cold-ai.py')
         receipt = score.parents[1] / 'docs/benchmarks/apple-first-command/public-ai-guest-claude.json'
