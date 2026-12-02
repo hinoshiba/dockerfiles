@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import time
 import uuid
@@ -42,11 +43,16 @@ for proc in Path('/proc').glob('[0-9]*'):
         uid = int(re.search(r'^Uid:\s*(\d+)', info, re.M)[1])
         tty = os.path.basename(os.readlink(proc / 'fd/0'))
         item=dict(name=name, state=state, uid=uid, stdinTTY=tty.isdigit() or tty.startswith('tty'))
-        if name in ('vi','vim'):
+        if name.lower() in ('vi','vim','screen') and item['stdinTTY']:
             try:
                 with (proc/'fd/0').open('rb', buffering=0) as terminal:
                     item['ttyDimensions']=list(struct.unpack('HHHH', fcntl.ioctl(terminal,termios.TIOCGWINSZ,bytes(8)))[:2])
                 item['waitChannel']=(proc/'wchan').read_text().strip()
+                try:
+                    call=(proc/'syscall').read_text().split()[0]
+                    item['activeSyscall']=int(call) if call.lstrip('-').isdigit() else None
+                except OSError:
+                    pass
                 io=(proc/'io').read_text()
                 item['readCalls']=int(re.search(r'^syscr:\s*(\d+)', io, re.M)[1])
                 item['writeCalls']=int(re.search(r'^syscw:\s*(\d+)', io, re.M)[1])
@@ -92,7 +98,7 @@ def initial_display(guest, screen):
         guest('rm', '-f', probe)
 
 
-def observations(runtime, name, env, home, previous_sizes, process, phase, record, transcript, directory):
+def observations(runtime, name, env, home, previous_sizes, process, phase, record, transcript, directory, action):
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     if directory.is_symlink() or directory.stat().st_uid != os.getuid() or directory.stat().st_mode & 0o077:
         raise ValueError('Select a private diagnostics directory owned by the current user')
@@ -135,11 +141,16 @@ def observations(runtime, name, env, home, previous_sizes, process, phase, recor
         detail['guestProcesses'] = parsed(guest('python3', '-I', '-c', GUEST_STATE))
         detail['windowZeroHardcopy'] = initial_display(guest, screen)
         if record['layout'] == 'default' and any(p['name'] in ('vim', 'vi') for p in detail['guestProcesses'] or []):
-            # Preserve the untouched screen first. Ctrl-L then asks the actual
-            # foreground Vim to repaint its current buffer without changing it.
-            screen('-p', '0', '-X', 'stuff', '\x0c')
-            time.sleep(.3)
-            detail['windowAfterRedraw'] = initial_display(guest, screen)
+            # Apply one stimulus after capturing the untouched window. A resize
+            # reaches the outer CLI; Ctrl-L reaches the selected window's Vim.
+            if action == 'resize':
+                os.killpg(process.pid, signal.SIGWINCH)
+            else:
+                screen('-p', '0', '-X', 'stuff', '\x0c')
+            time.sleep(.5)
+            detail['controlledAction'] = action
+            detail['windowAfterAction'] = initial_display(guest, screen)
+            detail['guestLogsAfterAction'] = parsed(guest('python3', '-I', '-c', LOG_STATE, json.dumps(offset)))
             proof = home / 'work/diagnostic-vim'
             cmd = '\x1b:call writefile(["ready"], expand("$HOME/work/diagnostic-vim"))\r'
             if screen('-p', '0', '-X', 'stuff', cmd).returncode == 0:

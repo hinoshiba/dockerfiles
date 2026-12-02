@@ -149,7 +149,8 @@ def exercise(home, args, custom, pair, records):
                         if args.diagnostics_dir:
                             try:
                                 record['diagnostic'] = observations(runtime, name, env, home, previous_sizes, process,
-                                                                    phase, record, transcript, args.diagnostics_dir)
+                                                                    phase, record, transcript, args.diagnostics_dir,
+                                                                    args.diagnostic_action)
                             except (OSError, ValueError, subprocess.SubprocessError) as diagnostic_error:
                                 record['diagnosticError'] = type(diagnostic_error).__name__
                         raise
@@ -187,6 +188,8 @@ if __name__ == "__main__":
     parser.add_argument("--image", default="hinoshiba/workbench:latest")
     parser.add_argument("--pairs", type=int, default=1, help="Fresh default/custom pairs, two boots each")
     parser.add_argument("--diagnostics-dir", type=Path, help="Private directory for passive readiness data and PTY tails on failure")
+    parser.add_argument("--diagnostic-action", choices=('resize', 'redraw'), default='redraw',
+                        help="After a failure capture, retry only the outer PTY resize or the guest Vim redraw")
     parser.add_argument("--observe-display", action="store_true", help="Capture the untouched initial Vim window and its PTY size on successful boots")
     parser.add_argument("--receipt", type=Path, help="Write a new JSON file with every attempted boot")
     parser.add_argument("--keep-going", action="store_true", help="Continue after a failed boot and exit unsuccessfully at the end")
