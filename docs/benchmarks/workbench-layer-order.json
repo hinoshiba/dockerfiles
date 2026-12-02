@@ -1,0 +1,497 @@
+{
+  "host": {
+    "chip": "Apple M1 Pro",
+    "macOS": "26.5.2",
+    "appleContainer": "1.0.0",
+    "containerization": "0.33.3",
+    "architecture": "arm64"
+  },
+  "index": "sha256:be7383e7dae41353bdcf60013a0fa0fab77e4dc348a82675ca72c9fa3e841919",
+  "arm64Manifest": "sha256:53b40ab30658999f7f379cc5978a292937a551c06441d76d957589f968ce32cc",
+  "oci": {
+    "source": "public arm64 blobs, verified and served over loopback; empty destination per run",
+    "harness": "tests/cold-oci/Sources/ColdOCI/ColdOCI.swift",
+    "concurrentDownloads": 3,
+    "progressHeaderScan": true,
+    "excluded": [
+      "VM start",
+      "source filesystem cache control",
+      "WAN"
+    ],
+    "layers": [
+      {
+        "position": 1,
+        "digest": "sha256:4cd80df08cb20bc30affe4e10c7bc9f4298d8c668c6f5bf56444a8caa3bfc0cc",
+        "compressedBytes": 28964379
+      },
+      {
+        "position": 2,
+        "digest": "sha256:b6a2b0d4a7033c0a91233e46ac33a355a7f45ea5dbc4880500128ed840817da8",
+        "compressedBytes": 658
+      },
+      {
+        "position": 3,
+        "digest": "sha256:0fc5fd59f802a901bfc8ed3bf11e60ab5456db12a618b399e29eac5273e0fc92",
+        "compressedBytes": 157915776
+      },
+      {
+        "position": 4,
+        "digest": "sha256:435e8d0a5fc3f18d2e980a245340ff063544caab2fff8ddbc114af9bd5cad40d",
+        "compressedBytes": 161
+      },
+      {
+        "position": 5,
+        "digest": "sha256:54df256336caa28cedcc0e24e40b220c19aafa496f8afd15d5d50aa249d138d2",
+        "compressedBytes": 301106019
+      },
+      {
+        "position": 6,
+        "digest": "sha256:5a6be7b01c31b15fa17b4534a03662734ab609a28af73d617538f83db4817ea0",
+        "compressedBytes": 67784496
+      },
+      {
+        "position": 7,
+        "digest": "sha256:facc628e81e9e3a025500977d809d0f24e95155bb4d07acebbf169cd7bede6d1",
+        "compressedBytes": 62379463
+      },
+      {
+        "position": 8,
+        "digest": "sha256:f5e0b19d0c83f80a00b15a3bf854129dd517493e3441ec5190f53a7158b96220",
+        "compressedBytes": 92650228
+      },
+      {
+        "position": 9,
+        "digest": "sha256:22094d84471efbea6194c5accebc440246fe7dc3ae60bb471cec3279c9299482",
+        "compressedBytes": 65579094
+      },
+      {
+        "position": 10,
+        "digest": "sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1",
+        "compressedBytes": 32
+      },
+      {
+        "position": 11,
+        "digest": "sha256:cdbfdb5e1f614a34113ce072cd26fd9f68b09352d5454fecda3f482a8eb2aae3",
+        "compressedBytes": 52550673
+      },
+      {
+        "position": 12,
+        "digest": "sha256:b9f0073c7a36ed9f0f0b70aa3d6dab20c46545f711eee86e2cd8efe528d74370",
+        "compressedBytes": 1808
+      },
+      {
+        "position": 13,
+        "digest": "sha256:92991d690bd90332954c591e207c668aa90b0b4b0ca8f7b67a1d16d2a2a74250",
+        "compressedBytes": 834
+      },
+      {
+        "position": 14,
+        "digest": "sha256:d204ffc7cccb327b98ebee3cff76ef3d4d0009055d56959320f54c4c989201c0",
+        "compressedBytes": 28102508
+      },
+      {
+        "position": 15,
+        "digest": "sha256:69cb320b393d1b8b27b0fd04df42636a950f2a9817704f5d9ad5e967912efc78",
+        "compressedBytes": 1710
+      },
+      {
+        "position": 16,
+        "digest": "sha256:f1323f116f53bfca672b7e09e799df40982368c9843e5c6c7c3d8e2f74ce4a82",
+        "compressedBytes": 847
+      },
+      {
+        "position": 17,
+        "digest": "sha256:fb3e15a4369c0c71b9f8a8e6b2e8a8ab8808e2d059d532f5aa9a71eb8b8dc405",
+        "compressedBytes": 4798
+      },
+      {
+        "position": 18,
+        "digest": "sha256:4e3e4d8038586e9cd1c1f1832d0b46810beaa301976e32d89f7290c863ee182a",
+        "compressedBytes": 5900
+      },
+      {
+        "position": 19,
+        "digest": "sha256:270de160e59941183b24c7578c954e252230161dc8546c60f7fc2afdee2afede",
+        "compressedBytes": 2958
+      },
+      {
+        "position": 20,
+        "digest": "sha256:fc6429c579cc7962e8c9253a82304ed294b13cd1131fefd8bf32240264daf5ab",
+        "compressedBytes": 324
+      },
+      {
+        "position": 21,
+        "digest": "sha256:b525661e4e66aab8150590456253a10ae797da436f072a6c8516158fa77ed439",
+        "compressedBytes": 2210
+      },
+      {
+        "position": 22,
+        "digest": "sha256:a81106fb099ac2dbec2bf3faa78b0a85bf05a337c6ff9d6b17cb641f3892a069",
+        "compressedBytes": 445
+      },
+      {
+        "position": 23,
+        "digest": "sha256:f171274a4eaf2ebbd16f43ca17be634e200e8fb27f6cfd5f749986143917c328",
+        "compressedBytes": 347
+      },
+      {
+        "position": 24,
+        "digest": "sha256:1f83b80c89331f22227310c1fa9f1e90725cf449249b7e87737b003c741deb45",
+        "compressedBytes": 915
+      },
+      {
+        "position": 25,
+        "digest": "sha256:d75f256889e9ac1c1256cb8be1a674aac341ebd4eb9d2d941ef0b5dfd10ae691",
+        "compressedBytes": 457
+      },
+      {
+        "position": 26,
+        "digest": "sha256:846991723a5b7fda357527d127eb397d56b9e773e8ec728089d8d67803b51848",
+        "compressedBytes": 360
+      },
+      {
+        "position": 27,
+        "digest": "sha256:16426e05e0e30a54fe6421e050552ecdc714d83580f1049a968cd181c8ffc7d2",
+        "compressedBytes": 268
+      },
+      {
+        "position": 28,
+        "digest": "sha256:0d56414aabdd1f398e0e44c85ca3689304396edc9890e9a58fdcebbb3d2fd9d0",
+        "compressedBytes": 658
+      },
+      {
+        "position": 29,
+        "digest": "sha256:0bdd2f232341e2315ee70a0c196b9d67576b722d9687860f3600074eb5eb27d2",
+        "compressedBytes": 2605
+      }
+    ],
+    "rustSplit": {
+      "originalRustDiffID": "sha256:4058cf2f61676a1352b5faf8104b87e920c26d649ac6db5effa8c2e73a44cffc",
+      "memberCounts": {
+        "regular": 69888,
+        "directory": 2479,
+        "symlink": 13,
+        "hardlink": 0
+      },
+      "gzipLevel": 6,
+      "originalRustCompressedBytes": 301106019,
+      "splitRustCompressedBytes": 294054210,
+      "description": "Preserve tar records and order, divide at these byte offsets, append two end-of-archive blocks per part. Reassembled records reproduce the original diff ID. Remaining 28 layers keep their digests.",
+      "parts": [
+        {
+          "tarOffset": 0,
+          "dataBytes": 300123648,
+          "compressedBytes": 105347834,
+          "digest": "sha256:8e36c03f3e98b68913feb042eedff30984d07e25bb50cfed9d17753184b7bf1b"
+        },
+        {
+          "tarOffset": 300123648,
+          "dataBytes": 109982720,
+          "compressedBytes": 43677576,
+          "digest": "sha256:a481640e16e35aa2736ce166ff637aeb3fb549f36afd12bf96d6747b6fb30724"
+        },
+        {
+          "tarOffset": 410106368,
+          "dataBytes": 315507712,
+          "compressedBytes": 69394760,
+          "digest": "sha256:57b2d4e486ebe86f19697d467f792809f327adb099b213d51a63a3ae5efdc9e0"
+        },
+        {
+          "tarOffset": 725614080,
+          "dataBytes": 756780544,
+          "compressedBytes": 75634040,
+          "digest": "sha256:4673f2a9eaaa56f312ff0fc75eb8fd5df7a0f80487a792dc1d7544e26575b26a"
+        }
+      ],
+      "trials": [
+        {
+          "case": "stock",
+          "fetchSeconds": 1.245644,
+          "unpackSeconds": 27.269059,
+          "totalSeconds": 28.514702
+        },
+        {
+          "case": "split",
+          "fetchSeconds": 1.292874,
+          "unpackSeconds": 27.36491,
+          "totalSeconds": 28.657785
+        },
+        {
+          "case": "split",
+          "fetchSeconds": 1.400417,
+          "unpackSeconds": 27.692254,
+          "totalSeconds": 29.092671
+        },
+        {
+          "case": "stock",
+          "fetchSeconds": 1.219685,
+          "unpackSeconds": 27.276871,
+          "totalSeconds": 28.496556
+        },
+        {
+          "case": "split",
+          "fetchSeconds": 1.268369,
+          "unpackSeconds": 14.444068,
+          "totalSeconds": 15.712437
+        },
+        {
+          "case": "stock",
+          "fetchSeconds": 1.214931,
+          "unpackSeconds": 16.466241,
+          "totalSeconds": 17.681172
+        },
+        {
+          "case": "stock",
+          "fetchSeconds": 1.239028,
+          "unpackSeconds": 26.180451,
+          "totalSeconds": 27.419479
+        },
+        {
+          "case": "split",
+          "fetchSeconds": 1.236003,
+          "unpackSeconds": 27.579406,
+          "totalSeconds": 28.815409
+        }
+      ],
+      "treeComparison": {
+        "paths": 135547,
+        "regularFiles": 122129,
+        "directories": 9928,
+        "symlinks": 1404,
+        "hardlinks": 2086,
+        "contentAndImageMetadataDifferences": 0,
+        "filesystemGeneratedDifferences": [
+          "lost+found modification timestamp, measured 29 s apart"
+        ]
+      },
+      "gzipHeader": {
+        "mtime": 0,
+        "filename": ""
+      }
+    },
+    "tailCombined": {
+      "sourceLayerPositions": [
+        15,
+        29
+      ],
+      "originalTailCompressedBytes": 24802,
+      "combinedTailCompressedBytes": 18419,
+      "combinedTailDigest": "sha256:ac12e0da58041a3ce92600c14962665f084095c3cd9c0713939faa783131fb49",
+      "method": "Keep the final file and directory record for each path in the 15 tail layers after checking path types, ownership, links, contents and metadata. All earlier layers remain byte-identical.",
+      "conditions": "Loopback, 200 ms added before answering each successful manifest or blob request, no bandwidth cap; fresh destination store. This isolates sensitivity to request latency, not a public-network estimate.",
+      "requestsPerTrial": {
+        "stock": 33,
+        "tail": 19
+      },
+      "trials": [
+        {
+          "case": "stock",
+          "fetchSeconds": 3.920705,
+          "unpackSeconds": 14.022418,
+          "totalSeconds": 17.943123
+        },
+        {
+          "case": "tail",
+          "fetchSeconds": 2.851842,
+          "unpackSeconds": 20.739373,
+          "totalSeconds": 23.591215
+        },
+        {
+          "case": "tail",
+          "fetchSeconds": 2.877831,
+          "unpackSeconds": 26.31707,
+          "totalSeconds": 29.194901
+        },
+        {
+          "case": "stock",
+          "fetchSeconds": 3.852678,
+          "unpackSeconds": 25.603303,
+          "totalSeconds": 29.455981
+        }
+      ],
+      "treeComparison": {
+        "equalPaths": 135547,
+        "differingModificationTimes": [
+          "lost+found",
+          "usr/local/src/templates",
+          "usr/local/src/templates/go",
+          "usr/local/src/templates/python"
+        ],
+        "otherDifferences": 0,
+        "decision": "Rejected. Three template directory timestamps differ in the unpacked image in addition to the filesystem-generated lost+found."
+      }
+    },
+    "scriptsCombined": {
+      "sourceLayerPositions": [
+        21,
+        29
+      ],
+      "originalTailCompressedBytes": 8265,
+      "combinedTailCompressedBytes": 3839,
+      "combinedTailDigest": "sha256:61d63f8dc1994a051554bbf494dcd1037f376e3d19d6ec05390cc819f53a1546",
+      "method": "Same flattening and latency settings as tailCombined, keeping the versioned template generation and all earlier data in their original layers.",
+      "treeComparison": {
+        "paths": 135547,
+        "sha256ExcludingLostFound": "4336646997dbd1b68060152653256ccb450056c7a17faec88da76315ef8c0bd8",
+        "otherDifferences": 0
+      },
+      "requestsPerTrial": {
+        "stock": 33,
+        "scripts": 25
+      },
+      "trials": [
+        {
+          "case": "stock",
+          "fetchSeconds": 3.87437,
+          "unpackSeconds": 20.589452,
+          "totalSeconds": 24.463822
+        },
+        {
+          "case": "scripts",
+          "fetchSeconds": 3.268526,
+          "unpackSeconds": 25.569827,
+          "totalSeconds": 28.838354
+        },
+        {
+          "case": "scripts",
+          "fetchSeconds": 3.268147,
+          "unpackSeconds": 25.744091,
+          "totalSeconds": 29.012238
+        },
+        {
+          "case": "stock",
+          "fetchSeconds": 3.897556,
+          "unpackSeconds": 25.615191,
+          "totalSeconds": 29.512747
+        }
+      ]
+    }
+  },
+  "defaultMake": {
+    "emptyHome": true,
+    "emptyApplicationRoot": true,
+    "privateServiceStopped": true,
+    "privateStoreRemoved": true,
+    "diskTransport": "xz",
+    "diskCompressedBytes": 541623984,
+    "diskDigest": "sha256:312f12dc1461708dfdb25512ab99646886594df6429e18b57276475763a52a43",
+    "stagesFromEmptySeconds": {
+      "launcherInterpreterStarted": 0.221025,
+      "systemStartCalled": 0.881874,
+      "diskStagingCreated": 4.480102,
+      "xzArchiveRequested": 4.480405,
+      "nativeImagePullCalled": 4.526866,
+      "shimImageLoadCalled": 5.532034,
+      "sparseDiskOpened": 6.714628,
+      "verifiedTemplatePublished": 17.015358,
+      "nativeInitReady": 17.016037,
+      "privateVolumeCreateCalled": 17.071837,
+      "privateCloneInstalled": 17.970791,
+      "nativeRunCalled": 18.039822,
+      "firstCommandVerified": 19.265463
+    },
+    "firstCommandFromEmptySeconds": 19.265468,
+    "versions": [
+      "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+      "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+    ],
+    "makeTarget": "test",
+    "sourceCheckout": "f9cdf98daed49568c5e8be0467bf435e9ee34bc8",
+    "scope": "Default delivery, make test engine=apple target=workbench. SSH and Docker sockets disabled for the guest probe. Fresh Apple application store and HOME. No CDN or OS page cache reset.",
+    "xzFrames": 210
+  },
+  "diskRangeTest": {
+    "source": "direct public Docker Hub blob on CDN, no bandwidth cap, metadata resolved before timing",
+    "scope": "new process and template cache; same product decoder, SHA-256 and EXT4 checks. VM launch, extent hashing of installed disk, and metadata fetch excluded from timer; OS and CDN caches uncontrolled.",
+    "candidate": "Two persistent HTTPS connections, sequentially emitted 8 MiB ranges, exact HTTP 206 Content-Range and length, same full archive digest. Response body bytes unchanged.",
+    "allocatedBytes": 3519406080,
+    "diskArchive": "sha256:312f12dc1461708dfdb25512ab99646886594df6429e18b57276475763a52a43",
+    "sparseMapSHA256": "a9dcc602ab07ffee8fa5c63ec6975cf4fa7546051703299b3428445a6fc7a738",
+    "allocatedExtentPayloadSHA256": "b03687f415fa3f059f6c32dde94ce7f8d7b331bcf9c3ad2d17ec2881a0c5ec31",
+    "pilot": [
+      {
+        "workers": 1,
+        "requests": 1,
+        "chunkBytes": null,
+        "templateSeconds": 11.5355,
+        "rssBytes": 332496896
+      },
+      {
+        "workers": 2,
+        "requests": 65,
+        "chunkBytes": 8388608,
+        "templateSeconds": 11.0544,
+        "rssBytes": 351436800
+      },
+      {
+        "workers": 3,
+        "requests": 65,
+        "chunkBytes": 8388608,
+        "templateSeconds": 14.9817,
+        "rssBytes": 366182400
+      }
+    ],
+    "pairedTrials": [
+      [
+        {
+          "startedUTC": "2026-12-02T15:55:03.233694+00:00",
+          "workers": 1,
+          "requests": 1,
+          "chunkBytes": null,
+          "templateSeconds": 10.1721,
+          "rssBytes": 331038720,
+          "cpuSeconds": 32.033
+        },
+        {
+          "startedUTC": "2026-12-02T15:55:21.401639+00:00",
+          "workers": 2,
+          "requests": 65,
+          "chunkBytes": 8388608,
+          "templateSeconds": 11.0849,
+          "rssBytes": 356253696,
+          "cpuSeconds": 33.5069
+        }
+      ],
+      [
+        {
+          "startedUTC": "2026-12-02T15:55:40.018370+00:00",
+          "workers": 2,
+          "requests": 65,
+          "chunkBytes": 8388608,
+          "templateSeconds": 10.8578,
+          "rssBytes": 359546880,
+          "cpuSeconds": 33.5222
+        },
+        {
+          "startedUTC": "2026-12-02T15:55:58.931385+00:00",
+          "workers": 1,
+          "requests": 1,
+          "chunkBytes": null,
+          "templateSeconds": 10.539,
+          "rssBytes": 328974336,
+          "cpuSeconds": 33.0478
+        }
+      ],
+      [
+        {
+          "startedUTC": "2026-12-02T15:56:17.537202+00:00",
+          "workers": 1,
+          "requests": 1,
+          "chunkBytes": null,
+          "templateSeconds": 10.79,
+          "rssBytes": 331841536,
+          "cpuSeconds": 33.0508
+        },
+        {
+          "startedUTC": "2026-12-02T15:56:36.357579+00:00",
+          "workers": 2,
+          "requests": 65,
+          "chunkBytes": 8388608,
+          "templateSeconds": 10.7654,
+          "rssBytes": 357302272,
+          "cpuSeconds": 32.1537
+        }
+      ]
+    ]
+  }
+}

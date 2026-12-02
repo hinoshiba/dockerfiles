@@ -53,6 +53,41 @@ Apple のデータを別の場所に置いている場合は、`--source-blobs` 
 - 各条件の 2 本を処理した後、転送先の index、manifest、config、全 layer のサイズと SHA-256 を元の descriptor と照合します。既存の Apple サービスを停止したり、キャッシュを削除したりする手順はありません。[OCI Image Layout](https://github.com/opencontainers/image-spec/blob/v1.1.1/image-layout.md)
 - 結果はローカル配布元からの取得と展開を表します。レジストリ認証、WAN、共有サービスの XPC、VM の初回起動、料金は計測対象外です。3 試行の比較では、試行ごとに変更前と通常の Make の実行順を入れ替えました。ホストのメモリ・ディスクキャッシュは通常動作のままです。
 
+## Workbench のどの転送が最後まで残るか
+
+公開 `202648@sha256:be7383e7dae41353bdcf60013a0fa0fab77e4dc348a82675ca72c9fa3e841919` の通常の arm64 OCI は gzip 29 層、合計 857,060,931 B です。最大は Rust の 301,106,019 B（35.1%）、次いで共通パッケージと Docker CLI の 157,915,776 B（18.4%）です。Apple container 1.0.0 の通常の pull は既定で 3 件を同時取得し、取得済みの各層をマニフェスト順で EXT4 に適用します。[Apple の取得処理](https://github.com/apple/containerization/blob/0.33.3/Sources/Containerization/Image/ImageStore/ImageStore%2BImport.swift)・[EXT4 の展開処理](https://github.com/apple/containerization/blob/0.33.3/Sources/Containerization/Image/Unpacker/EXT4Unpacker.swift)
+
+M1 Pro 上で公開 OCI の Rust レイヤーを tar のファイル境界で 4 分割し、ほかの 28 層をそのまま使いました。分割した 72,380 エントリーを元の順序でつなぐと公開版の未圧縮 SHA-256 に一致します。配布元をループバックに置き、各回空の転送先で取得と EXT4 展開を行いました。以下は順序を入れ替えた各 4 回の中央値で、合計は各回の取得と展開を足してから求めています。[測定条件・各回の結果](benchmarks/workbench-layer-order.json)
+
+| 通常 OCI | 圧縮層の合計 | 取得 | EXT4 展開 | 取得から展開完了まで |
+|---|---:|---:|---:|---:|
+| 公開版 | 857.06 MB | 1.23 秒 | 26.72 秒 | 27.96 秒 |
+| Rust を 4 分割 | 850.01 MB | 1.28 秒 | 27.47 秒 | 28.74 秒 |
+
+再圧縮後は約 7 MB 小さくなりました。展開を含む合計は公開版が 17.68〜28.51 秒、分割版が 15.71〜29.09 秒で、分割による一貫した短縮は観測できませんでした。EXT4 の展開結果は 135,547 パスを比較し、フォーマッタが作る `lost+found` の更新時刻以外は、ファイル内容・権限・リンクとも一致しました。
+
+同じ Rust レイヤーを含む以前の公開版でも、最大レイヤーの完了後に待ち時間がありました。Docker Hub を中継した通常 OCI の 3 試行では、最初のイメージレイヤー取得から Rust の受信完了までが 10.72〜12.74 秒、最後のレイヤーの受信完了までが 22.30〜23.34 秒でした。末尾 9 層の合計は 7,858 B でした。別の合計 200 Mbps に制限した試行では取得中の実効速度が 199.995 Mbps に達しており、同じバイト数を取得する時間はほぼ回線速度で決まりました。[公開配布元の各応答時刻](benchmarks/apple-first-command/public-workbench.json)・[帯域制限下の記録](benchmarks/apple-first-command/prepared-200mbps.json)
+
+末尾 15 層の 24,802 B を 1 層の 18,419 B にまとめた候補も調べました。ループバック配布元の各応答に一律 200 ミリ秒の遅延を加え、順序を入れ替えて各 2 回計測すると、要求数は 33 回から 19 回、取得時間の中央値は 3.89 秒から 2.86 秒になりました。展開を含めた合計は公開版が 17.94 秒と 29.46 秒、まとめた版が 23.59 秒と 29.19 秒でした。EXT4 内のテンプレート用ディレクトリ 3 個で更新時刻も変わったため、このまとめ方は採用しませんでした。[模擬遅延を含む全試行](benchmarks/workbench-layer-order.json)
+
+そこでテンプレートのレイヤーを残し、末尾 9 層の起動スクリプトだけを 1 層にまとめました。展開後の 135,547 パスを照合し、フォーマッタが生成する `lost+found` の更新時刻以外は一致しました。同じ模擬遅延下の各 2 回で要求数は 33 回から 25 回、取得時間の中央値は 3.89 秒から 3.27 秒に減りました。展開まで含むと公開版は 24.46 秒と 29.51 秒、集約版は 28.84 秒と 29.01 秒でした。小さいレイヤーの集約で通信の往復を減らせる一方、この条件で合計時間の一貫した短縮は確認できませんでした。[スクリプト集約試験の記録](benchmarks/workbench-layer-order.json)
+
+### 既定の Apple 起動で受信するディスク
+
+この公開タグで既定の Apple 配布経路を使い、ホストの Python が XZ に対応している場合、ランチャーは 541,623,984 B の準備済みディスクを取得します。圧縮前 16 MiB 単位の独立した 210 ストリームを受信しながら最大 8 並列で展開し、アーカイブの SHA-256 を検証してからディスクを VM に渡します。12 月 3 日の M1 Pro での公開回線試験では、空のストアと HOME から Cargo・rustfmt の確認まで 19.27 秒、ディスクの取得要求から検証済みテンプレートの完成まで 12.53 秒でした。これは `make test target=workbench engine=apple` で SSH・Docker ソケットを無効にした 1 回の値です。[Apple 向けディスクの形式](apple-rootfs-publication.md)・[試行の時刻と環境](benchmarks/workbench-layer-order.json)
+
+既定の XZ ディスクについては、同じ公開 blob を 1 回の GET で受け取る方法と、2 本の HTTPS 接続で 8 MiB ずつ範囲取得する方法を比較しました。各回、新しいプロセスと空のテンプレートキャッシュで受信し、同じデコーダで展開・検証しました。圧縮アーカイブの digest、復元後の sparse extent の配置と内容は全試行で一致しました。実行順を入れ替えた 3 組の結果では、取得開始からディスクの検証完了までの中央値が 10.54 秒から 10.86 秒、プロセスの最大常駐メモリの中央値が 331 MB から 357 MB、ディスク本体の GET 数が 1 回から 65 回になりました。この区間にはメタデータ解決と VM 起動を含めていません。[各回の秒数・メモリ使用量・検証ハッシュ](benchmarks/workbench-layer-order.json)
+
+既定の配布経路から最初のコマンドまでの計測は、リポジトリのルートから次のように再実行できます。専用ストアを使う試験なので、Apple サービスの未登録状態と空き容量を開始前に確認します。
+
+```sh
+ref='hinoshiba/workbench:202648@sha256:be7383e7dae41353bdcf60013a0fa0fab77e4dc348a82675ca72c9fa3e841919'
+python3 tests/benchmark-cold-first-command.py --direct-product \
+  --case stock workbench "$ref" --public stock --prepared stock \
+  --expect-xz stock --default-delivery stock --trace-stages \
+  --samples 1 --output workbench-cold.json
+```
+
 ## 同じファイルシステムの圧縮方式を比較する
 
 Issue #362 では通常の Make で作成した arm64 イメージの各 gzip レイヤーを展開し、元の config に記載された全 `rootfs.diff_ids` と照合してから zstd レベル 3 または無圧縮で再エンコードしました。コマンド、設定、権限、レイヤー順と展開後の内容は各方式で同一です。Docker Desktop 上で zstd 版の両イメージを読み込み、ネットワークを無効にした複合イメージ試験にも成功しました。
