@@ -90,6 +90,7 @@ def benchmark(options):
                  for name, path in sources.items()}
     rows = []
     priming = []
+    baseline_priming = []
     with cold.private_fixture(options, options.target) as (directory, app, home, project, _, env):
         cold.guard_private_start(directory, env)
         homes = dict(new=home, old=home)
@@ -127,7 +128,9 @@ def benchmark(options):
                 subprocess.run(['cp', '-cRp', str(home / caches), str(homes['old'] / caches)], check=True)
         for label in sources:
             for mode in references:
-                launch(label, mode)
+                warmup = launch(label, mode)
+                if previous is not None and label == 'old':
+                    baseline_priming.append(warmup)
         for pair in range(1, options.samples + 1):
             for mode in references:
                 for label in (('old', 'new') if pair % 2 else ('new', 'old')):
@@ -138,9 +141,12 @@ def benchmark(options):
             raise RuntimeError('The final public tag differs from the initial tag')
     if ai and len({tuple(sorted(row['aiVersions'].items())) for row in rows}) != 1:
         raise RuntimeError('The two vendors changed versions between compared samples')
-    return dict(image=options.image, publicIndex=digest, arm64=image['manifest']['digest'], sources=revisions,
-                target=options.target, samples=rows, candidatePriming=priming, sharedHome=ai,
-                foreground=ai, privateServiceStopped=True, privateStoreRemoved=not directory.exists())
+    report = dict(image=options.image, publicIndex=digest, arm64=image['manifest']['digest'], sources=revisions,
+                  target=options.target, samples=rows, candidatePriming=priming, sharedHome=ai,
+                  foreground=ai, privateServiceStopped=True, privateStoreRemoved=not directory.exists())
+    if previous is not None:
+        report['baselinePriming'] = baseline_priming
+    return report
 
 
 if __name__ == '__main__':
