@@ -161,6 +161,8 @@ python3 tests/compare-cold-ai.py --minimum-percent 50 public-ai-guest-claude.jso
 
 遅かった回でも、TLS は約 0.03 秒、各 CLI のネイティブアーカイブのハッシュ照合は約 0.3 秒、npm は各 3 秒前後でした。変更後は、対象のインストーラー内で glibc が A と AAAA の照会を別々のソケットから送信します。別に行った Linux の試験では IPv4・IPv6 両方の回答を確認しました。上の各 2 回は原因を切り分けるための診断で、公開版の短縮率は新旧の公開版を対にした試行で算出します。[実装と IPv4・IPv6 の検証](https://github.com/hinoshiba/dockerfiles/pull/419)
 
+同じ実機で、公開版 `91c7e94` のゲストインストーラーに工程別の計時を加え、最初の DNS 再試行を早める候補を標準・候補・候補・標準の順に比較しました。Codex 0.173.0 と Claude Code 2.1.334、同じ 4 プラグインが 4 回とも動作しました。最初の名前解決は Claude / Codex の順に、標準で 5,050 / 5,046 ms と 7 / 7 ms、候補で 12 / 12 ms と 9 / 9 ms でした。全体は実行順に 47.43、41.93、47.08、49.57 秒でした。各 2 回は工程別の診断値です。[両 CLI の計時とソースの SHA-256](benchmarks/apple-first-command/public-ai-gateway-retry.json)・[初回 UDP 応答を欠落させた Linux 試験と実装](https://github.com/hinoshiba/dockerfiles/pull/423)
+
 ### ホストの起動順とパッケージ引き渡しを変更した第 2 回
 
 2026 年 12 月 2 日（日本時間）、同じ M1 Pro・16 GiB の Mac で、新旧の既定設定を再度 3 組測定しました。Apple container 1.0.0 の未登録サービス、空のストア・HOME・AI キャッシュから毎回始め、`make test target=codex` に配布方法を指定せず、公開イメージの digest を固定しました。両 CLI と全プラグインまでの中央値は **82.31 秒から 42.32 秒へ、48.59% 短縮**しました。今回の旧版中央値の半分は 41.15 秒で、目標まで 1.16 秒を残しました。[各回のハッシュ・時間・先読みの状態](benchmarks/apple-first-command/public-ai-handoff-matched.json)
