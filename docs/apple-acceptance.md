@@ -191,4 +191,4 @@ python3 tests/apple-iterm-redraw-smoke.py --image "$WORKBENCH_IMAGE" \
   --iterm-app /Applications/iTerm.app --output iterm-redraw.json
 ```
 
-日本語ファイルと NERDTree を並べ、ファイル側にフォーカスした実際の Screen/Vim の端末出力を、ネットワークを切った使い捨てのゲストから採取します。91×28 と 40×24 のそれぞれで、強制再描画の前後を iTerm2 の Metal と従来レンダラーで比較します。成功時は 4 通りすべてで異なるピクセル数が 0 です。iTerm2 は一時ホームとテスト専用の設定ドメインで起動します。JSON にはイメージの digest、iTerm2 のバージョン、端末出力の SHA-256 と比較結果が残ります。 [公開 Workbench の実行記録](benchmarks/public-workbench-iterm-cjk-redraw.json)
+日本語ファイルと NERDTree を並べ、ファイル側にフォーカスした実際の Screen/Vim の端末出力を、ネットワークを切った使い捨てのゲストから採取します。91×28 と 40×24 のそれぞれで、強制再描画の前後を iTerm2 の Metal と従来レンダラーで比較します。成功時は 4 通りすべてで異なるピクセル数が 0 です。iTerm2 のバンドル ID、Developer ID Application 署名、配布元チームを検証してから、一時ホームとテスト専用の設定ドメインで起動します。JSON にはイメージの digest、iTerm2 のバージョン、端末出力の SHA-256 と比較結果が残ります。 [公開 Workbench の実行記録](benchmarks/public-workbench-iterm-cjk-redraw.json)・[iTerm2 の公開ビルド設定](https://github.com/gnachman/iTerm2/blob/c9b64756bb9968d2e6404961153e9f26634c8c70/iTerm2.xcodeproj/project.pbxproj)
