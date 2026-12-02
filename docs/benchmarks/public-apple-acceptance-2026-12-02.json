@@ -1,0 +1,63 @@
+{
+  "hardware": "Apple M1 Pro",
+  "macOS": "26.5.2",
+  "appleContainer": "1.0.0",
+  "images": {
+    "workbench": {
+      "ref": "hinoshiba/workbench:202648",
+      "index": "sha256:fd95d00aa6aad3de5dd4ebcee067e70a7d94a137e65a5cbb43e7601fd400b7c3",
+      "arm64": "sha256:544a78164cbf2b4e34da4433987147eff4c8b709ad351b425d4098f2b9beb51f",
+      "revision": "5f65dbfd36ee64219ff1608a0ff9b54b0801b2bf"
+    },
+    "claude-codex": {
+      "ref": "hinoshiba/claude-codex:202648",
+      "index": "sha256:5773f2c95b1dc7771950d0c387c8e35ab75ee934b9ad4c62941307dd14c75627",
+      "arm64": "sha256:cd0f14101edc48528e297bd6b1f37f6b9d1e77c05dd27c84f99dce5f9fff04ba",
+      "revision": "5f65dbfd36ee64219ff1608a0ff9b54b0801b2bf"
+    }
+  },
+  "date": "2026-12-02",
+  "functionalChecks": {
+    "routing": 0,
+    "screen": 0,
+    "root-smoke": 0,
+    "native-foreground": 0,
+    "ordinary-required-fixed": 0,
+    "ai-mask-apple": 0,
+    "ai-mask-docker": 0,
+    "repro-mcp": 0,
+    "screen-grid-published": 0,
+    "record-terminal": 0
+  },
+  "mcp": {
+    "noModelTurn": true,
+    "clientNetwork": "Unix IPC only after CLI version check",
+    "claude": "2.1.334",
+    "codex": "0.169.1",
+    "claudeObserved": [
+      "initialize",
+      "notifications/initialized",
+      "tools/list"
+    ],
+    "codexObserved": [
+      "configured stdio command and arguments",
+      "mcpServerStatus/list returned fixture_status",
+      "configuration removed"
+    ]
+  },
+  "screenGrid": {
+    "cases": 36,
+    "rows": 758,
+    "differingRows": 0
+  },
+  "terminalRendering": {
+    "expandedPtySHA256": "a4df1191095c6dcf5a2040af26de8ef77863037b670a0078cdad244f540687c7",
+    "redrawnPtySHA256": "9bf3bd583621e5a30379a6843f3eb3ddc8b133f5eea684d8d9d781647e3b5a4a",
+    "gpuChangedPixels": 0,
+    "legacyChangedPixels": 0,
+    "iTermVersion": "3.7.9",
+    "gridEqual": true
+  },
+  "sshAgent": "ephemeral fixture key at .1password/agent.sock",
+  "devcontainerFixtureCorrection": "Copied release version files into the test checkout after the original test stopped before starting the guest."
+}
