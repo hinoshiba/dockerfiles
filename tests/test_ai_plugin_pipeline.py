@@ -22,7 +22,8 @@ elif args[:2] in (['-iu', 'fixture'], ['-u', 'fixture']):
     args = args[2:]
 else:
     raise SystemExit('unexpected guest identity: ' + repr(args))
-for name in ('DOCKERFILES_AI_PACKAGE_SEEDS', 'DOCKERFILES_AI_DIRECT_SEEDS', 'DOCKERFILES_AI_PLUGIN_SEEDS'):
+for name in ('DOCKERFILES_AI_PACKAGE_SEEDS', 'DOCKERFILES_AI_DIRECT_SEEDS',
+             'DOCKERFILES_AI_DEFAULT_RESOLVER', 'DOCKERFILES_AI_PLUGIN_SEEDS'):
     os.environ.pop(name, None)
 if args[0] == 'env':
     args.pop(0)
@@ -43,6 +44,7 @@ if args[0] == '/usr/local/libexec/install-latest-ai':
     tool = args[1]
     assert args[2] == ('/run/dockerfiles-codex' if tool == 'codex' else str(root / 'home/.local'))
     assert os.environ['DOCKERFILES_AI_PACKAGE_SEEDS'] == os.environ['DOCKERFILES_AI_DIRECT_SEEDS'] == '1'
+    assert os.environ['DOCKERFILES_AI_DEFAULT_RESOLVER'] == '1'
     event('install ' + tool)
     wait_for('allow-install-' + tool)
     event('installed ' + tool)
@@ -110,7 +112,7 @@ exec_usershell /bin/bash
         env = dict(PATH=str(self.root) + ':/usr/bin:/bin', PIPELINE_ROOT=str(self.root),
                    HOME=str(self.home), LOCAL_WHOAMI='fixture', WORK_DIR=str(self.root), AI_TOOLS='latest',
                    DOCKERFILES_AI_PACKAGE_SEEDS='1', DOCKERFILES_AI_DIRECT_SEEDS='1', DOCKERFILES_AI_PLUGIN_SEEDS='1',
-                   **extra)
+                   DOCKERFILES_AI_DEFAULT_RESOLVER='1', **extra)
         self.proc = subprocess.Popen(['bash', '-c', self.harness], env=env, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, text=True)
         def finish():

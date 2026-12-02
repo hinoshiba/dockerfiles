@@ -9,7 +9,7 @@ fi
 function setup_guest_skills() {
 	local scope=$1
 	sudo -iu "${LOCAL_WHOAMI}" env \
-		HOME="$user_home" \
+		HOME="$user_home" WORK_DIR="${WORK_DIR:-}" \
 		PATH="$guest_bins:$PATH" RUSTUP_HOME="$rustup_home" "${tool_env[@]}" \
 		SKILLS_BOOTSTRAP="${SKILLS_BOOTSTRAP:-}" \
 		SKILLS_REFRESH="${SKILLS_REFRESH:-}" \
@@ -24,6 +24,7 @@ function install_latest_tool_and_plugins() {
 	sudo -H -u "${LOCAL_WHOAMI}" env \
 		DOCKERFILES_AI_PACKAGE_SEEDS="${DOCKERFILES_AI_PACKAGE_SEEDS:-}" \
 		DOCKERFILES_AI_DIRECT_SEEDS="${DOCKERFILES_AI_DIRECT_SEEDS:-}" \
+		DOCKERFILES_AI_DEFAULT_RESOLVER="${DOCKERFILES_AI_DEFAULT_RESOLVER:-}" \
 		/usr/local/libexec/install-latest-ai "$tool" "$prefix" || return $?
 	echo "[ai] $tool CLI installation finished."
 	setup_guest_skills "$tool"
