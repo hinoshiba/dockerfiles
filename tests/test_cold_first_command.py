@@ -81,6 +81,55 @@ class GuestReceiptTests(unittest.TestCase):
                         line.replace('188/188', '-1/188'), line.replace('claude=', 'other=')):
             self.assertIsNone(benchmark.seed_handoff(invalid))
 
+    def test_parallel_guest_installation_finishes_only_after_both_tools_report(self):
+        for first, second in (('claude', 'codex'), ('codex', 'claude')):
+            with self.subTest(first=first):
+                lines = [f'[ai] Installed verified current {first} package closure.',
+                         f'[ai] {first} CLI installation finished.',
+                         '[skills] Installing standard Claude Code plugins...',
+                         f'[ai] {second} CLI installation finished.',
+                         '[skills:ecc] Installed verified staged dependencies.',
+                         'DF_GUEST_RX 0', 'DF_FIRST_OK']
+                phases = {}
+                command = [sys.executable, '-c', f'print({chr(10).join(lines)!r})']
+                benchmark.first_command(command, None, None, False, milestones=phases)
+                self.assertEqual(phases['guestCliInstallationFinished'], phases[f'guest{second.title()}InstallationFinished'])
+                self.assertLessEqual(phases[f'guest{first.title()}InstallationFinished'], phases['claudePluginsStarted'])
+                self.assertIn(f'guest{first.title()}DirectInstall', phases)
+                self.assertNotIn(f'guest{second.title()}DirectInstall', phases)
+                self.assertIn('eccStagedDependenciesInstalled', phases)
+
+    def test_public_score_rejects_missing_pairs_and_reports_an_unmet_threshold(self):
+        script = Path(__file__).with_name('compare-cold-ai.py')
+        report = script.parents[1] / 'docs/benchmarks/apple-first-command/public-ai-handoff-matched.json'
+        def score(file, threshold):
+            return subprocess.run([sys.executable, str(script), str(file), '--minimum-percent', str(threshold)],
+                                  text=True, capture_output=True)
+        self.assertEqual(score(report, 48).returncode, 0)
+        below = score(report, 50)
+        self.assertEqual(below.returncode, 1)
+        self.assertIn('48.59%', below.stdout)
+        with tempfile.TemporaryDirectory() as tmp:
+            partial = Path(tmp, 'partial.json')
+            data = json.loads(report.read_bytes())
+            data['trials'].pop()
+            partial.write_text(json.dumps(data))
+            self.assertEqual(score(partial, 0).returncode, 2)
+
+    def test_public_score_rejects_case_mode_or_public_image_mismatches(self):
+        score = Path(__file__).with_name('compare-cold-ai.py')
+        receipt = score.parents[1] / 'docs/benchmarks/apple-first-command/public-ai-guest-claude.json'
+        with tempfile.TemporaryDirectory() as directory:
+            changed = Path(directory, 'receipt.json')
+            for field, value in (('aiMode', 'cached'), ('imageManifest', 'sha256:' + '0' * 64),
+                                 ('confirmedIndex', 'sha256:' + '0' * 64)):
+                with self.subTest(field=field):
+                    data = json.loads(receipt.read_bytes())
+                    data['trials'][0][field] = value
+                    changed.write_text(json.dumps(data))
+                    result = subprocess.run([sys.executable, str(score), str(changed)], capture_output=True)
+                    self.assertEqual(result.returncode, 2)
+
     def test_failed_attempts_keep_checks_and_http_status_without_capturing_output(self):
         from urllib.error import HTTPError
         with tempfile.TemporaryDirectory() as directory:

@@ -1,0 +1,1360 @@
+{
+  "httpReceiptColumns": [
+    "method",
+    "sha256",
+    "responseBodyBytes",
+    "startSeconds",
+    "endSeconds"
+  ],
+  "publisherMbpsLimit": 0,
+  "metricsOrigin": "immediately before the public image make command recorded by makeTarget",
+  "macOS": "26.5.2",
+  "arch": "arm64",
+  "chip": "Apple M1 Pro",
+  "ramBytes": 17179869184,
+  "appleCLI": "container CLI version 1.0.0 (build: release, commit: ee848e3)",
+  "checkout": "91c7e94809713d0c504a815787b96e994593f056",
+  "launcherSources": {
+    "Makefile": "sha256:c10d153834dc90dde8ea5bb048a41fc477375670ed9276abdaeeacd9af8ce174",
+    "scripts/apple_ai_packages.py": "sha256:e36665c54243b1662f9f856009f8de54865960e36a3624b25544622caa4d0d1a",
+    "scripts/apple_ai_plugins.py": "sha256:5b2e0dc8c9aa724ffac82b4b7903e11fdb7eae795540d4bb240b6bccb688175d",
+    "scripts/apple_guest_network.py": "sha256:fca1a304e4f5069480e54e98b7d05ebe2dea5f83155a6b2056f609104e77b54f",
+    "scripts/apple_kernel.py": "sha256:d63a51137a9be9a17e686761047d84f65342c97d9626f88f3af4064a08935079",
+    "scripts/apple_rootfs.py": "sha256:9ad55874592e65457e2aab742d19c15c84733a8ea47723c047ba8974843e9da6",
+    "scripts/apple_rootfs_gzip.py": "sha256:7528e0b14d18bc6b3d27c966d4e8d27e6755726ef432be1e237513d15e04ed5e",
+    "scripts/apple_rootfs_xz.py": "sha256:46b26084b14abf1a90ebb04586f577cc2ef690c64166801f0389a34ad2758dd7",
+    "scripts/build_apple_rootfs.py": "sha256:0ae5c69be1c7887ef6fa6ec5f17783de253d29dd7ad934d5cdaece5b792273d0",
+    "scripts/container_runtime.py": "sha256:c34010eb809123a5e61552813aa4d2a8a11876522c085891a1caaff8eea2bf90",
+    "scripts/image_build.py": "sha256:f67693eac2b0dc93fb592570c85cf1e5ef02b7fe18192ce89b92d618f079b2d5",
+    "scripts/launch.py": "sha256:ffba9aa8b639bac552883f270ea1bd9999c671d5e8f782614e3d24d1f71a16e1",
+    "scripts/native_composite_release.py": "sha256:cebfe744b9417a5041377220d0842a73553c4b6928b88d4a9f0d1c3f69ce90f9",
+    "scripts/native_workbench.py": "sha256:543e19a54604a2c6c5ab17121c3bbcf249650ed24389015bebe3058d61480527",
+    "scripts/oci_registry.py": "sha256:28856c8d928a17f95f8063be138dfa6e75da1604c435c2e63cc600998a85f639",
+    "scripts/plan_image_changes.py": "sha256:00279118e68f8cda0d0942b865ec5013d3c64b7e9640c0e1fe6ee97b2b96210f",
+    "scripts/publish_apple_rootfs.py": "sha256:4082c60f1f6452533c41b07086402f18c37389f5ce6ee6aa8ddabfae2429216c",
+    "scripts/release_images.py": "sha256:1f233166bfe663a6ab0082b7a50b1e342cb61ab4522c4ebce4059a35a0a0ef6c",
+    "scripts/repair_apple_rootfs.py": "sha256:98f9e9779673c77a6de9c8774d0b3449a1313c62fe90213dfff3cb9c878dd227",
+    "scripts/version_lifecycle.py": "sha256:faf581cdd8f29e27a02991bd3069dff32dc8d4f4bb104603b340d47c02f2500b"
+  },
+  "mode": "latest",
+  "benchmarkSources": {
+    "benchmark-cold-first-command.py": "sha256:06b3282368d05bef5a598d2e2dcac4d4da18652179b362a4673dc701daa9bef5",
+    "benchmark-cold-oci.py": "sha256:ccc0afa9bac9eff91501c74ab04ab81f4d2ae522c375d143643491d196556c51",
+    "cold_public_registry.py": "sha256:84babff5e88f5878132ab690953a114cab5a88365866e7706b2ef043018ed27c",
+    "cold_phase_trace.py": "sha256:19a895704cf9c25a74b87bb20367908b3eaf863d61bec10551d3dc2152399d43",
+    "ai-plugin-probe.py": "sha256:d2cbc0b3bb9eaedac07bc9b14eb76ddad28deec9c1890f3f3839d086dfc8add5"
+  },
+  "verifyBoth": true,
+  "vminit": "ghcr.io/apple/containerization/vminit:0.33.3",
+  "kernelFilename": "vmlinux-6.18.15-186",
+  "skills": "full",
+  "kernel": {
+    "size": 16151040,
+    "digest": "sha256:2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+    "mediaType": "application/octet-stream"
+  },
+  "images": {
+    "hinoshiba/claude-codex:202648@sha256:ccc7dc9ef0830f9f7f44ff6ba6c35329ff98cf7e48d3cdc021edf6951bfc30ba": {
+      "reference": "hinoshiba/claude-codex:202648@sha256:ccc7dc9ef0830f9f7f44ff6ba6c35329ff98cf7e48d3cdc021edf6951bfc30ba",
+      "index": {
+        "digest": "sha256:ccc7dc9ef0830f9f7f44ff6ba6c35329ff98cf7e48d3cdc021edf6951bfc30ba",
+        "size": 1769,
+        "mediaType": "application/vnd.oci.image.index.v1+json"
+      },
+      "manifest": {
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "digest": "sha256:c53d7249329eebac01a57dfc84231da99ec11fe8df94cfc3398807763eadaca5",
+        "size": 4098,
+        "platform": {
+          "architecture": "arm64",
+          "os": "linux"
+        }
+      },
+      "config": {
+        "mediaType": "application/vnd.oci.image.config.v1+json",
+        "digest": "sha256:13b1159c2bd05af90536d53d433cc271a09628561e52f87ef4b60aaadec3c0b9",
+        "size": 8005
+      },
+      "layers": [
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:6542099f24f28e8effaa18375a01b636d7898b6807da55b7c2d7a7a8d9eb103c",
+          "size": 28965318
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:1a498cc8ccf58655f6c101501e3c364b2b939368c2940a62e09f813ed7c22ac6",
+          "size": 660
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:c036eff11bc924f070cbb31c8a3608dbbd70fb759325b1d733fc66f3d5867e68",
+          "size": 161506311
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:64dd31b7ded7c37ff44093bf59d2d675f4b4ca1ead8ab776560d1db5d4e9f115",
+          "size": 162
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:54df256336caa28cedcc0e24e40b220c19aafa496f8afd15d5d50aa249d138d2",
+          "size": 301106019
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:5a6be7b01c31b15fa17b4534a03662734ab609a28af73d617538f83db4817ea0",
+          "size": 67784496
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:65f62c6aa73af53450d95629597664977cf084bd1db628e7821f0199adc1df24",
+          "size": 62371362
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:471a636506a922e695fabfcde2e4322415b3166bc581ef5948627ed99bfeeb6b",
+          "size": 98887882
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:22094d84471efbea6194c5accebc440246fe7dc3ae60bb471cec3279c9299482",
+          "size": 65579094
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1",
+          "size": 32
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:5d25aeb3c8da2caf7f547c53669e69c500ca8d26098e1fa0879ef2e9d78199ca",
+          "size": 174314862
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:0be9bb86726cc92962629e2a38d642872d2d04a5f3c0b2b3e932bb44125f84cf",
+          "size": 1714
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:c3ba39488edea8b40b7d361bd3b9f96305343af6262179a662aa92f3c2067853",
+          "size": 556
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:74373ddd16b003779cb06862bc46abfe25ecdd54b7c5d9686cf91bcf860e2d24",
+          "size": 958
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:7c3a850dcf545d9d52896ea76186f15889645912f4f572c56452544fb0e9e369",
+          "size": 2390
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:4511dad369320cc3e17fe35f758bcb945153f6aeff49811c44708aaf6d1972c1",
+          "size": 1396
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:3cae369bfbc01d57d2669f0fd070abf5cea997577e6c3b9ba4e24c71e6808ad2",
+          "size": 2586
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:50153db851eabf881fddc4aaeba0723dad3b51f9bfe922a985892b285f37622d",
+          "size": 3708
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:20bf675db9c049257927f702f8d83e6f35f96cd42b8ed8c71f94d761a6f0ae17",
+          "size": 2384
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:09f8d86d5d4dfcef136b78ffccb28b58fb2da91e693f89c52463d5ff5de0bff8",
+          "size": 8998
+        }
+      ],
+      "artifact": {
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "digest": "sha256:313e37c328f5af59862be2f01dbb09f0c6aa3d3325ec96fafff38fb53841a789",
+        "size": 939,
+        "artifactType": "application/vnd.hinoshiba.apple-rootfs.v1",
+        "platform": {
+          "os": "unknown",
+          "architecture": "unknown"
+        },
+        "annotations": {
+          "io.hinoshiba.apple-rootfs.subject": "sha256:c53d7249329eebac01a57dfc84231da99ec11fe8df94cfc3398807763eadaca5"
+        }
+      },
+      "archive": {
+        "mediaType": "application/vnd.hinoshiba.apple-rootfs.v1.ext4.tar+gzip",
+        "digest": "sha256:37d98a4428d5aeb2b58b0fff4b43037deefd02b4ab4dd0d58a4aeede62c854d4",
+        "size": 984176368,
+        "annotations": {
+          "org.opencontainers.image.title": "snapshot.tar.gz",
+          "io.hinoshiba.apple-rootfs.logical-bytes": "549755813888",
+          "io.hinoshiba.apple-rootfs.allocated-bytes": "3774136320"
+        }
+      },
+      "empty": {
+        "mediaType": "application/vnd.oci.empty.v1+json",
+        "digest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "size": 2
+      }
+    },
+    "hinoshiba/claude-codex:202648@sha256:d2d01b0dffa66ebdb692476797740206a1cbecbc9ede197d67505bc30313e6de": {
+      "reference": "hinoshiba/claude-codex:202648@sha256:d2d01b0dffa66ebdb692476797740206a1cbecbc9ede197d67505bc30313e6de",
+      "index": {
+        "digest": "sha256:d2d01b0dffa66ebdb692476797740206a1cbecbc9ede197d67505bc30313e6de",
+        "size": 6123,
+        "mediaType": "application/vnd.oci.image.index.v1+json"
+      },
+      "manifest": {
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "digest": "sha256:f04caf023ce43b728315c4176bcf33edb585dcb1a436b405444b6f12a986a809",
+        "size": 4665,
+        "platform": {
+          "architecture": "arm64",
+          "os": "linux"
+        }
+      },
+      "config": {
+        "mediaType": "application/vnd.oci.image.config.v1+json",
+        "digest": "sha256:aeaa6193acce5440c35172b7873dcd10461f094d51137e300444474664356d7d",
+        "size": 9370
+      },
+      "layers": [
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:6542099f24f28e8effaa18375a01b636d7898b6807da55b7c2d7a7a8d9eb103c",
+          "size": 28965318
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:f9545571b58fb76a76ca45cc958a3261336a778f6c9b704f7f40858b6335927e",
+          "size": 661
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:4e2c7355d274dd9d44bc46e275c4fae999c0323a2e7e6ee436c6baeecd3d3333",
+          "size": 163792745
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:3a74ecc240bc5a8292380e832e35251927572f81edbaa0620b687e0f910b9cad",
+          "size": 161
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:54df256336caa28cedcc0e24e40b220c19aafa496f8afd15d5d50aa249d138d2",
+          "size": 301106019
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:5a6be7b01c31b15fa17b4534a03662734ab609a28af73d617538f83db4817ea0",
+          "size": 67784496
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:645a4f80ffa00aacd4f4117319648d7994426f5fc3f433087e29b7d456905dda",
+          "size": 62375213
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:e9cf837a81e6a7474179d6be54d6916404dae0db63f5cf057a841bbc4286d98e",
+          "size": 98941412
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:22094d84471efbea6194c5accebc440246fe7dc3ae60bb471cec3279c9299482",
+          "size": 65579094
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1",
+          "size": 32
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:01408e294e17af7771bb167f58771bcb54c61bd7ded150b16d8cda503cd21fb2",
+          "size": 174314827
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:0426c3642676e2118e7911889ba7d539f10e844eabc4824ec981fbc9bba61959",
+          "size": 1712
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:214191dd0ec25352b55d135f76337bb7b93ab502d39944567f81172924c9200b",
+          "size": 493
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:c85d29cd5f757c4644b9cea8ec98ff5b020ff0e6a11a0c21a17552a4e7385218",
+          "size": 1042
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:3eec4fa30a0d33e4b29ef2a2e780fde1580e7ad696c15fc6c85019fe6ca8d952",
+          "size": 3649
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:cf53c5303f1cef37ff1a15947e31a53232976d27b94ab0b8346649ed67173f12",
+          "size": 954
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:df1cb939532455e2e4cd5adb67a9721b458d1b1310481baac34a9fd3d95a3842",
+          "size": 2678
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:0df88f45106447f8fe6a86e24799e3b6f4f59dc772bdc29174dd28bea2c37ce3",
+          "size": 1392
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:c6c3df64ee6fbd565abd594f3fceb5975e2081a97ac58ac2d36f6bcd58fc8fc1",
+          "size": 2723
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:9f572e5bcdd4f19888c8deddba4dfee42855d0e1ae2b4cfb6ad2b62e196e9586",
+          "size": 1178
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:a1585a2fd504d717ea81a6f865b4191625e08c839a4578b7838a7c68d226fea2",
+          "size": 5213
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:622afe48b0df44d49c7a2b481044866237f7518730ac865b83597da09dfe8ac8",
+          "size": 2670
+        },
+        {
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "digest": "sha256:efeedb5ddb6a35f5b2d61543f29b163ee6ec10131b8ffda000bd98f23371f2f0",
+          "size": 8998
+        }
+      ],
+      "artifact": {
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "digest": "sha256:e1893de8350f03eadec079536570cd5535f8f5aa74d0ecf104f88a98c27b82ce",
+        "size": 1053,
+        "artifactType": "application/vnd.hinoshiba.apple-rootfs.v1",
+        "platform": {
+          "os": "unknown",
+          "architecture": "unknown"
+        },
+        "annotations": {
+          "io.hinoshiba.apple-rootfs.subject": "sha256:f04caf023ce43b728315c4176bcf33edb585dcb1a436b405444b6f12a986a809"
+        }
+      },
+      "archive": {
+        "mediaType": "application/vnd.hinoshiba.apple-rootfs.v1.ext4.tar+gzip",
+        "digest": "sha256:ec0377931192494ffbdc3275b50261807989e6beedfd47366de452f5a775a96e",
+        "size": 984370851,
+        "annotations": {
+          "org.opencontainers.image.title": "snapshot.tar.gz",
+          "io.hinoshiba.apple-rootfs.logical-bytes": "549755813888",
+          "io.hinoshiba.apple-rootfs.allocated-bytes": "3774709760"
+        }
+      },
+      "empty": {
+        "mediaType": "application/vnd.oci.empty.v1+json",
+        "digest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "size": 2
+      },
+      "compactArtifact": {
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "digest": "sha256:2ba3f5396331bb200bf0077b642dc32e3be11ccc0628797b7dd778fb4b31e560",
+        "size": 2960,
+        "data": "eyJzY2hlbWFWZXJzaW9uIjoyLCJtZWRpYVR5cGUiOiJhcHBsaWNhdGlvbi92bmQub2NpLmltYWdlLm1hbmlmZXN0LnYxK2pzb24iLCJhcnRpZmFjdFR5cGUiOiJhcHBsaWNhdGlvbi92bmQuaGlub3NoaWJhLmFwcGxlLXJvb3Rmcy14ei52MSIsInN1YmplY3QiOnsiZGlnZXN0Ijoic2hhMjU2OmYwNGNhZjAyM2NlNDNiNzI4MzE1YzQxNzZiY2YzM2VkYjU4NWRjYjFhNDM2YjQwNTQ0NGI2ZjEyYTk4NmE4MDkiLCJtZWRpYVR5cGUiOiJhcHBsaWNhdGlvbi92bmQub2NpLmltYWdlLm1hbmlmZXN0LnYxK2pzb24iLCJzaXplIjo0NjY1fSwiYW5ub3RhdGlvbnMiOnsiaW8uaGlub3NoaWJhLmFwcGxlLXJvb3Rmcy5yZWNpcGUiOiJzaGEyNTY6ZGQ5YTE1YjM2ZGQ5ZDIzYTBhNzJkYjg3ZGIyZjUzNmVhZDAyMjJmMmI4YWM0NGQ0ZjRjYzhjMDM0ZGJlNjgwMSIsImlvLmhpbm9zaGliYS5hcHBsZS1yb290ZnMueHotcmVjaXBlIjoic2hhMjU2OjQ2YjI2MDg0YjE0YWJmMWE5MGViYjA0NTg2ZjU3N2NjMmVmNjkwYzY0MTY2ODAxZjAzODlhMzRhZDI3NThkZDcifSwiY29uZmlnIjp7Im1lZGlhVHlwZSI6ImFwcGxpY2F0aW9uL3ZuZC5vY2kuZW1wdHkudjEranNvbiIsImRpZ2VzdCI6InNoYTI1Njo0NDEzNmZhMzU1YjM2NzhhMTE0NmFkMTZmN2U4NjQ5ZTk0ZmI0ZmMyMWZlNzdlODMxMGMwNjBmNjFjYWFmZjhhIiwic2l6ZSI6Mn0sImxheWVycyI6W3sibWVkaWFUeXBlIjoiYXBwbGljYXRpb24vdm5kLmhpbm9zaGliYS5hcHBsZS1yb290ZnMteHoudjEuZXh0NC50YXIreHoiLCJkaWdlc3QiOiJzaGEyNTY6ZDgxYmU2MjVkMTFlOTFmMmE5MWQyNmIyMTBlOWU4NTc2ZTU1NjE0YjZjOWZkOGQxZGIxY2EzMjI0NmNlMzdlZSIsInNpemUiOjU4ODY3NjgyOCwiYW5ub3RhdGlvbnMiOnsib3JnLm9wZW5jb250YWluZXJzLmltYWdlLnRpdGxlIjoic25hcHNob3QudGFyLnh6IiwiaW8uaGlub3NoaWJhLmFwcGxlLXJvb3Rmcy5sb2dpY2FsLWJ5dGVzIjoiNTQ5NzU1ODEzODg4IiwiaW8uaGlub3NoaWJhLmFwcGxlLXJvb3Rmcy5hbGxvY2F0ZWQtYnl0ZXMiOiIzNzc0NzA5NzYwIiwiaW8uaGlub3NoaWJhLmFwcGxlLXJvb3Rmcy5iZ3pmLWRpZ2VzdCI6InNoYTI1NjplYzAzNzc5MzExOTI0OTRmZmJkYzMyNzViNTAyNjE4MDc5ODllNmJlZWRmZDQ3MzY2ZGU0NTJmNWE3NzVhOTZlIiwiaW8uaGlub3NoaWJhLmFwcGxlLXJvb3Rmcy54ei1mcmFtZS1zaXplcyI6Ils0NDc5MDgsNjIzNjIwLDM4ODgwNDQsNDg0NzM3Miw1OTc5NzE2LDM3ODQ2MjgsNDM5ODM5Miw0NDM1Mzg4LDMxNTU2MzIsNjY4MDk3MiwzMzE1Nzk2LDExNjAyNjgsMTI3NTE2MCwxODgxOTA4LDM2NTA2MjAsNjEyMjc0NCw1MDA4NTMyLDUwNjgzNjgsNjE0MzA0NCwxNzU2OTU2LDM1MTQyMTIsNTMxNzg5Niw2MDM3NDY0LDQ4Njc2MDQsNDg2MTEyOCw0MjU5MTY0LDE1MzAxODQsNDQ1ODU0OCwzMDgxMjg4LDM0ODQ5MzYsMzMyNDAyNCwyOTQ3ODQ4LDQ1MTU3NjgsMzk4NzU4MCwxNDEwMTc2LDMwODM5MTIsNDg1ODQwMCwyMDcxMTkyLDE0ODEzODgsODAwNTkyLDY4Mzc5MiwxNTQ2MzA0LDkzMjg4OCwyODkzNjgsMzQzOTQ0LDE0ODM0MzIsMjk5OTg2NCwyNDM0MzcyLDE2NDAxMiw4NjY4NCw5NzI2OCwxMTI0ODAsMTc2NTcyLDE4OTk2NCwxNTQ4MDQsMTU4MjM2LDE4MDY1NiwxNTQ2NTIsMTYwODQwLDE2NzY1NiwyNjgxNjgsMTU5NDI0LDE2NDk1MiwyMTcyNjAsMzUzODIwLDc1ODY4LDgwNTM2LDEwMDg2OCw5NDUyNCwyMDI1NjgsNDY1NDUyLDQzODI2MCw1Njk2ODgsNDAyODEyLDgzNzg2MCwxNDg5MzA4LDEzNzIzNDgsMTI1MzY4OCwxNjU0MTkyLDE2NzI3MTYsMTE3NjYyMCwyMzIxMzM2LDEzMzgyMTYsMTk1ODE3NiwxMzUzNDk2LDk3OTMyOCw5NjE4MTIsMTA5MTEwOCwyODU0NDU2LDM1NjU4MCw1NDAzNDAsNDg3MTA0LDQwNDc4MCw1MzI1MTYsNTQyNDMyLDI2ODk2OCwxMTA5OTU2LDM2NjcxMiwzNTg1MjgsNzAxMDQwLDE0MDIwNDgsMzMxMjc4NCw1Mzk4MzI4LDQ0MjYxNjgsMzk2ODUxMiwyNzM4MDA4LDUyMTk4NzYsNDA0NjE5NiwyMTAwMzc2LDIyNjI1OTYsMzYyNTc2MCw0MTU2NTgwLDQyNDczMzIsNTA1MTU4NCwzODY3OTg0LDQ1NDk5ODAsMzExOTY0MCwyMjA0NzQ4LDE3NTUzNjQsMjcxODU5MiwzMjI5NTEyLDM4MDU2MDQsMzg0MjY5Niw1NTEzMDcyLDQ0MjAzNjAsNTgzNjc2MCw0MTEzNTgwLDUxNTU5NDQsNDA5MTkyMCw0NTk0MDA0LDM1MDI5NjAsMzg4MzQ2MCw1MDY4Nzg4LDM2MDU2MzIsMzM1MzI4OCwyNDE3NjA4LDE2MzE1OTYsNDE4MDIwOCw0NDMxNjk2LDQ5MTg3NjQsMjkyMjE4MCw0NTg1NTI0LDM3MzM4MDgsMzUzODgyMCwzOTUwMzU2LDM1OTk0MzIsMTg3MTcxMiwxNjgwOTI0LDE2OTIxNTIsMTM2ODQyMCwzNjg4Nzk2LDMyMTQ1MzYsMjk1MTg2OCwyNjI0NDQ0LDI0MjM3ODAsMTQxMDI1Miw0MDk0NDQsMzkyNDg0LDE0MjkwNCwxNDIzNjAsMTQyNDkyLDIwNTE5NDgsMjcwNTk5NiwyNjU4Mzg0LDI2MjcyNDQsMzQ2NDA3Miw0MTkyMzIwLDU0MzIxMDgsNDY1MTEyMCwzOTY5ODU2LDQxNDAxNTYsNTM5NTcyOCw0NzU3MjI4LDQ1MjEyMTYsNDMxNjUyNCw0NTk4NjUyLDQ4MjYyODQsNDg3MzY0OCw0OTA2Nzk2LDUxMzc0ODAsMjQ5NTk4OCw0MjgxMDQwLDM4Mzk2NDQsNDI2MTIwOCwzMzg2NjA0LDUwMzU5MjgsNDI1MzQwOCw0MzEyNDc2LDIyNDc4ODQsMzMxNjQ1MiwyNzEzNTc2LDE4NzczMDAsMjIzMDkxMiwyNjgxNzUyLDI2ODkwNjQsMjY0Nzc3MiwzMzgwMjEyLDI4NzUzODgsMzc4MTU0OCwyOTc3MDIwLDM2OTYyNjgsMjcxOTA4MCwyOTE5ODc2LDMwOTQ2ODAsMzI3MjA3NiwyOTA1OTI0LDIwNTU2ODAsMjcwMzAyMCwzMDYxMDc2LDE4MzQzMjAsMTU0MDUyOCwxMzY4NTYwLDEyOTIzNDQsMTI3NDc0OCwxMjk2ODg0LDE3MjkzNzIsMTQyNzUyOCwxNDI0MzA0LDE2MzkzNjgsMjgwNDY3MiwzMTE2ODQ0LDUyMDgwMzYsMjkyMDY2NCwxODc5NTM2LDExMDg5MzJdIn19XX0=",
+        "artifactType": "application/vnd.hinoshiba.apple-rootfs-xz.v1",
+        "platform": {
+          "os": "unknown",
+          "architecture": "unknown"
+        },
+        "annotations": {
+          "io.hinoshiba.apple-rootfs.subject": "sha256:f04caf023ce43b728315c4176bcf33edb585dcb1a436b405444b6f12a986a809"
+        }
+      },
+      "compactArchive": {
+        "mediaType": "application/vnd.hinoshiba.apple-rootfs-xz.v1.ext4.tar+xz",
+        "digest": "sha256:d81be625d11e91f2a91d26b210e9e8576e55614b6c9fd8d1db1ca32246ce37ee",
+        "size": 588676828,
+        "annotations": {
+          "org.opencontainers.image.title": "snapshot.tar.xz",
+          "io.hinoshiba.apple-rootfs.logical-bytes": "549755813888",
+          "io.hinoshiba.apple-rootfs.allocated-bytes": "3774709760",
+          "io.hinoshiba.apple-rootfs.bgzf-digest": "sha256:ec0377931192494ffbdc3275b50261807989e6beedfd47366de452f5a775a96e",
+          "io.hinoshiba.apple-rootfs.xz-frame-sizes": "[447908,623620,3888044,4847372,5979716,3784628,4398392,4435388,3155632,6680972,3315796,1160268,1275160,1881908,3650620,6122744,5008532,5068368,6143044,1756956,3514212,5317896,6037464,4867604,4861128,4259164,1530184,4458548,3081288,3484936,3324024,2947848,4515768,3987580,1410176,3083912,4858400,2071192,1481388,800592,683792,1546304,932888,289368,343944,1483432,2999864,2434372,164012,86684,97268,112480,176572,189964,154804,158236,180656,154652,160840,167656,268168,159424,164952,217260,353820,75868,80536,100868,94524,202568,465452,438260,569688,402812,837860,1489308,1372348,1253688,1654192,1672716,1176620,2321336,1338216,1958176,1353496,979328,961812,1091108,2854456,356580,540340,487104,404780,532516,542432,268968,1109956,366712,358528,701040,1402048,3312784,5398328,4426168,3968512,2738008,5219876,4046196,2100376,2262596,3625760,4156580,4247332,5051584,3867984,4549980,3119640,2204748,1755364,2718592,3229512,3805604,3842696,5513072,4420360,5836760,4113580,5155944,4091920,4594004,3502960,3883460,5068788,3605632,3353288,2417608,1631596,4180208,4431696,4918764,2922180,4585524,3733808,3538820,3950356,3599432,1871712,1680924,1692152,1368420,3688796,3214536,2951868,2624444,2423780,1410252,409444,392484,142904,142360,142492,2051948,2705996,2658384,2627244,3464072,4192320,5432108,4651120,3969856,4140156,5395728,4757228,4521216,4316524,4598652,4826284,4873648,4906796,5137480,2495988,4281040,3839644,4261208,3386604,5035928,4253408,4312476,2247884,3316452,2713576,1877300,2230912,2681752,2689064,2647772,3380212,2875388,3781548,2977020,3696268,2719080,2919876,3094680,3272076,2905924,2055680,2703020,3061076,1834320,1540528,1368560,1292344,1274748,1296884,1729372,1427528,1424304,1639368,2804672,3116844,5208036,2920664,1879536,1108932]"
+        }
+      }
+    },
+    "ghcr.io/apple/containerization/vminit:0.33.3": {
+      "reference": "ghcr.io/apple/containerization/vminit:0.33.3",
+      "index": {
+        "size": 306,
+        "digest": "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952",
+        "mediaType": "application/vnd.oci.image.index.v1+json"
+      },
+      "manifest": {
+        "digest": "sha256:43113e6a2b8a1a99ec9bf97e919e44621590d4c6ed0f862cf30d2fe17d663338",
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "platform": {
+          "architecture": "arm64",
+          "os": "linux",
+          "variant": "v8"
+        },
+        "size": 409
+      },
+      "config": {
+        "digest": "sha256:74aad86baed53dcdf9fd132d9974a03bf83b99b717fb71bebc76f539ddf7c92e",
+        "mediaType": "application/vnd.oci.image.config.v1+json",
+        "size": 255
+      },
+      "layers": [
+        {
+          "digest": "sha256:895a3d4b93e625760a8d40b078fe708b5bea8f815bf767131d271055f7d4fdc0",
+          "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "size": 66839386
+        }
+      ]
+    }
+  },
+  "trials": [
+    {
+      "sample": 1,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "condition": "old-default",
+      "publisher": "direct-public-docker-hub",
+      "startedAtUTC": "2026-12-01T19:06:23.028851+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "delivery": "stock-oci",
+      "vmImageSnapshotAllocatedBytes": 3962912768,
+      "vmImageSnapshotLogicalBytes": 549755813888,
+      "target": "claude",
+      "aiMode": "latest",
+      "image": "hinoshiba/claude-codex:202648@sha256:ccc7dc9ef0830f9f7f44ff6ba6c35329ff98cf7e48d3cdc021edf6951bfc30ba",
+      "makeTarget": "all",
+      "appleRootfsArgument": null,
+      "imageManifest": "sha256:c53d7249329eebac01a57dfc84231da99ec11fe8df94cfc3398807763eadaca5",
+      "confirmedIndex": "sha256:ccc7dc9ef0830f9f7f44ff6ba6c35329ff98cf7e48d3cdc021edf6951bfc30ba",
+      "kernelDelivery": "native-recommended-bundle",
+      "kernel": {
+        "size": 16151040,
+        "digest": "sha256:2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+        "mediaType": "application/octet-stream"
+      },
+      "kernelFilename": "vmlinux-6.18.15-186",
+      "vminitImage": {
+        "reference": "ghcr.io/apple/containerization/vminit:0.33.3",
+        "index": {
+          "size": 306,
+          "digest": "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952",
+          "mediaType": "application/vnd.oci.image.index.v1+json"
+        },
+        "manifest": {
+          "digest": "sha256:43113e6a2b8a1a99ec9bf97e919e44621590d4c6ed0f862cf30d2fe17d663338",
+          "mediaType": "application/vnd.oci.image.manifest.v1+json",
+          "platform": {
+            "architecture": "arm64",
+            "os": "linux",
+            "variant": "v8"
+          },
+          "size": 409
+        },
+        "config": {
+          "digest": "sha256:74aad86baed53dcdf9fd132d9974a03bf83b99b717fb71bebc76f539ddf7c92e",
+          "mediaType": "application/vnd.oci.image.config.v1+json",
+          "size": 255
+        },
+        "layers": [
+          {
+            "digest": "sha256:895a3d4b93e625760a8d40b078fe708b5bea8f815bf767131d271055f7d4fdc0",
+            "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+            "size": 66839386
+          }
+        ]
+      },
+      "startAndInitSeconds": null,
+      "kernelSeconds": null,
+      "bootstrapHTTPBodyBytes": null,
+      "imagePullAndUnpackSeconds": null,
+      "applicationHTTPBodyBytes": null,
+      "applicationGETWindowSeconds": null,
+      "applicationPayloadMbps": null,
+      "lastAppHTTPResponseToCommandSeconds": null,
+      "responseBodyBytes": null,
+      "firstAppRequestToCommandSeconds": null,
+      "httpReceipts": [],
+      "guestReceivedBytes": 481649132,
+      "commandSeconds": 81.629506,
+      "vmExitSeconds": 82.464482,
+      "versions": [
+        "2.1.333 (Claude Code)"
+      ],
+      "aiVersions": {
+        "claude": "2.1.333 (Claude Code)",
+        "codex": "codex-cli 0.172.0"
+      },
+      "bothBinariesSeconds": 81.648777,
+      "bothGuestReceivedBytes": 481649132,
+      "bothCommandsSeconds": 81.657119,
+      "pluginsReadySeconds": 82.215782,
+      "offlinePlugins": {
+        "cc@sendbird": {
+          "manifestSHA256": "3fe56636b8bd76b0dc1763d5a5c4e59f052306e6f4d4fe425fdb91e035ef2f71",
+          "version": "1.5.0"
+        },
+        "codex@openai-codex": {
+          "gitCommit": "db52e28f4d9ded852ab3942cea316258ae4ef346",
+          "manifestSHA256": "1ada392c8329978654fff2d65eb3a3e5c9c36a22d8b58eca8560dfffb2475642",
+          "version": "1.0.6"
+        },
+        "ecc@dockerfiles-ecc": {
+          "gitCommit": "c05b2d6614f62f6db0047669aa4eefb223d478f9",
+          "manifestSHA256": "6f05156aa6d7e5db31aff7411c00dbd89b4723dafc3f9eaab0897e79b3546eed",
+          "version": "2.2.3"
+        },
+        "security-guidance@claude-plugins-official": {
+          "gitCommit": "d9e78ca5fbf5333a08959c6a0f0ae8cdda83c938",
+          "manifestSHA256": "a2c4c1f433da9103c1ccae9c8c111902cefe776c743ba71919b19e85131a760b",
+          "version": "2.0.21"
+        }
+      },
+      "vminitPresentAfterSystemStart": false,
+      "systemBootstrapSeconds": 13.068126,
+      "bothCommandsFromEmptySeconds": 81.657123,
+      "bothBinariesFromEmptySeconds": 81.648781,
+      "pluginsReadyFromEmptySeconds": 82.215786,
+      "stagesFromEmptySeconds": {
+        "launcherInterpreterStarted": 0.231635,
+        "systemStartCalled": 1.032024,
+        "nativeImagePullCalled": 13.10275,
+        "nativeRunCalled": 51.159834,
+        "guestCliInstallationStarted": 56.333781,
+        "guestCliInstallationFinished": 64.08392,
+        "claudeMarketplacesStarted": 64.098017,
+        "codexPluginStarted": 64.098046,
+        "codexPluginReady": 66.973276,
+        "claudePluginsStarted": 69.529118,
+        "claudePluginsReady": 70.491657,
+        "eccDependenciesReady": 81.594685,
+        "guestBootstrapFinished": 81.599024,
+        "firstCommandVerified": 81.629507,
+        "bothCommandsVerified": 81.657118,
+        "offlinePluginsVerified": 82.21578
+      },
+      "nativeStoredReferences": {
+        "docker.io/hinoshiba/claude-codex@sha256:ccc7dc9ef0830f9f7f44ff6ba6c35329ff98cf7e48d3cdc021edf6951bfc30ba": "sha256:ccc7dc9ef0830f9f7f44ff6ba6c35329ff98cf7e48d3cdc021edf6951bfc30ba"
+      },
+      "firstCommandFromEmptySeconds": 81.62951,
+      "exitFromEmptySeconds": 82.464532
+    },
+    {
+      "sample": 1,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "condition": "new-default",
+      "publisher": "direct-public-docker-hub",
+      "startedAtUTC": "2026-12-01T19:07:51.688127+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "delivery": "prepared-ext4",
+      "vmImageSnapshotAllocatedBytes": 3816570880,
+      "vmImageSnapshotLogicalBytes": 549755813888,
+      "target": "claude",
+      "aiMode": "latest",
+      "image": "hinoshiba/claude-codex:202648@sha256:d2d01b0dffa66ebdb692476797740206a1cbecbc9ede197d67505bc30313e6de",
+      "makeTarget": "all",
+      "appleRootfsArgument": null,
+      "imageManifest": "sha256:f04caf023ce43b728315c4176bcf33edb585dcb1a436b405444b6f12a986a809",
+      "confirmedIndex": "sha256:d2d01b0dffa66ebdb692476797740206a1cbecbc9ede197d67505bc30313e6de",
+      "kernelDelivery": "verified-kata-component",
+      "kernel": {
+        "size": 16151040,
+        "digest": "sha256:2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+        "mediaType": "application/octet-stream"
+      },
+      "kernelFilename": "vmlinux-6.18.15-186",
+      "vminitImage": {
+        "reference": "ghcr.io/apple/containerization/vminit:0.33.3",
+        "index": {
+          "size": 306,
+          "mediaType": "application/vnd.oci.image.index.v1+json",
+          "digest": "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952"
+        },
+        "manifest": {
+          "digest": "sha256:43113e6a2b8a1a99ec9bf97e919e44621590d4c6ed0f862cf30d2fe17d663338",
+          "mediaType": "application/vnd.oci.image.manifest.v1+json",
+          "platform": {
+            "architecture": "arm64",
+            "os": "linux",
+            "variant": "v8"
+          },
+          "size": 409
+        },
+        "config": {
+          "digest": "sha256:74aad86baed53dcdf9fd132d9974a03bf83b99b717fb71bebc76f539ddf7c92e",
+          "mediaType": "application/vnd.oci.image.config.v1+json",
+          "size": 255
+        },
+        "layers": [
+          {
+            "digest": "sha256:895a3d4b93e625760a8d40b078fe708b5bea8f815bf767131d271055f7d4fdc0",
+            "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+            "size": 66839386
+          }
+        ]
+      },
+      "startAndInitSeconds": null,
+      "kernelSeconds": null,
+      "bootstrapHTTPBodyBytes": null,
+      "imagePullAndUnpackSeconds": null,
+      "applicationHTTPBodyBytes": null,
+      "applicationGETWindowSeconds": null,
+      "applicationPayloadMbps": null,
+      "lastAppHTTPResponseToCommandSeconds": null,
+      "responseBodyBytes": null,
+      "firstAppRequestToCommandSeconds": null,
+      "httpReceipts": [],
+      "guestReceivedBytes": 13063436,
+      "commandSeconds": 39.039718,
+      "vmExitSeconds": 40.026916,
+      "versions": [
+        "2.1.333 (Claude Code)"
+      ],
+      "aiVersions": {
+        "claude": "2.1.333 (Claude Code)",
+        "codex": "codex-cli 0.172.0"
+      },
+      "bothBinariesSeconds": 39.060574,
+      "bothGuestReceivedBytes": 13063436,
+      "bothCommandsSeconds": 39.06821,
+      "pluginsReadySeconds": 39.542372,
+      "offlinePlugins": {
+        "cc@sendbird": {
+          "manifestSHA256": "3fe56636b8bd76b0dc1763d5a5c4e59f052306e6f4d4fe425fdb91e035ef2f71",
+          "version": "1.5.0"
+        },
+        "codex@openai-codex": {
+          "gitCommit": "db52e28f4d9ded852ab3942cea316258ae4ef346",
+          "manifestSHA256": "1ada392c8329978654fff2d65eb3a3e5c9c36a22d8b58eca8560dfffb2475642",
+          "version": "1.0.6"
+        },
+        "ecc@dockerfiles-ecc": {
+          "gitCommit": "c05b2d6614f62f6db0047669aa4eefb223d478f9",
+          "manifestSHA256": "6f05156aa6d7e5db31aff7411c00dbd89b4723dafc3f9eaab0897e79b3546eed",
+          "version": "2.2.3"
+        },
+        "security-guidance@claude-plugins-official": {
+          "gitCommit": "d9e78ca5fbf5333a08959c6a0f0ae8cdda83c938",
+          "manifestSHA256": "a2c4c1f433da9103c1ccae9c8c111902cefe776c743ba71919b19e85131a760b",
+          "version": "2.0.21"
+        }
+      },
+      "vminitPresentAfterSystemStart": false,
+      "systemBootstrapSeconds": 2.458526,
+      "npmSeedHandoff": {
+        "graceSeconds": 0.0,
+        "claude": {
+          "state": "verified",
+          "receivedBytes": 188641807,
+          "expectedBytes": 188641807,
+          "elapsedSeconds": 8.2
+        },
+        "codex": {
+          "state": "verified",
+          "receivedBytes": 178904250,
+          "expectedBytes": 178904250,
+          "elapsedSeconds": 9.5
+        }
+      },
+      "hostPreparedPluginSources": [
+        "openai",
+        "official",
+        "ecc"
+      ],
+      "bothCommandsFromEmptySeconds": 39.068214,
+      "bothBinariesFromEmptySeconds": 39.060578,
+      "pluginsReadyFromEmptySeconds": 39.542376,
+      "diskTransport": "xz",
+      "diskDigest": "sha256:d81be625d11e91f2a91d26b210e9e8576e55614b6c9fd8d1db1ca32246ce37ee",
+      "diskMediaType": "application/vnd.hinoshiba.apple-rootfs-xz.v1.ext4.tar+xz",
+      "diskCompressedBytes": 588676828,
+      "stagesFromEmptySeconds": {
+        "launcherInterpreterStarted": 0.156547,
+        "systemStartCalled": 0.600374,
+        "diskStagingCreated": 2.898135,
+        "xzArchiveRequested": 2.89846,
+        "nativeImagePullCalled": 2.951911,
+        "shimImageLoadCalled": 3.969027,
+        "sparseDiskOpened": 6.895194,
+        "verifiedTemplatePublished": 23.190991,
+        "nativeInitReady": 23.191212,
+        "privateVolumeCreateCalled": 23.244275,
+        "privateCloneInstalled": 24.082307,
+        "hostNpmSeedHandoff": 24.194363,
+        "hostNpmSeedsAvailable": 24.194365,
+        "hostPluginSeedsAvailable": 24.194376,
+        "nativeRunCalled": 24.195396,
+        "guestCliInstallationStarted": 25.12873,
+        "guestClaudeDirectInstall": 28.843732,
+        "guestClaudeInstallationFinished": 28.849833,
+        "claudeMarketplacesStarted": 28.856409,
+        "guestCodexDirectInstall": 28.945621,
+        "guestCodexInstallationFinished": 28.951605,
+        "guestCliInstallationFinished": 28.951605,
+        "codexPluginStarted": 28.955585,
+        "codexPluginReady": 30.836246,
+        "claudePluginsStarted": 31.942262,
+        "claudePluginsReady": 32.853866,
+        "eccStagedDependenciesInstalled": 38.989034,
+        "eccDependenciesReady": 38.990055,
+        "guestBootstrapFinished": 39.013068,
+        "firstCommandVerified": 39.039718,
+        "bothCommandsVerified": 39.068211,
+        "offlinePluginsVerified": 39.542368
+      },
+      "firstCommandFromEmptySeconds": 39.039722,
+      "exitFromEmptySeconds": 40.026942
+    },
+    {
+      "sample": 2,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "condition": "new-default",
+      "publisher": "direct-public-docker-hub",
+      "startedAtUTC": "2026-12-01T19:08:37.161558+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "delivery": "prepared-ext4",
+      "vmImageSnapshotAllocatedBytes": 4285071360,
+      "vmImageSnapshotLogicalBytes": 549755813888,
+      "target": "claude",
+      "aiMode": "latest",
+      "image": "hinoshiba/claude-codex:202648@sha256:d2d01b0dffa66ebdb692476797740206a1cbecbc9ede197d67505bc30313e6de",
+      "makeTarget": "all",
+      "appleRootfsArgument": null,
+      "imageManifest": "sha256:f04caf023ce43b728315c4176bcf33edb585dcb1a436b405444b6f12a986a809",
+      "confirmedIndex": "sha256:d2d01b0dffa66ebdb692476797740206a1cbecbc9ede197d67505bc30313e6de",
+      "kernelDelivery": "verified-kata-component",
+      "kernel": {
+        "size": 16151040,
+        "digest": "sha256:2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+        "mediaType": "application/octet-stream"
+      },
+      "kernelFilename": "vmlinux-6.18.15-186",
+      "vminitImage": {
+        "reference": "ghcr.io/apple/containerization/vminit:0.33.3",
+        "index": {
+          "mediaType": "application/vnd.oci.image.index.v1+json",
+          "digest": "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952",
+          "size": 306
+        },
+        "manifest": {
+          "digest": "sha256:43113e6a2b8a1a99ec9bf97e919e44621590d4c6ed0f862cf30d2fe17d663338",
+          "mediaType": "application/vnd.oci.image.manifest.v1+json",
+          "platform": {
+            "architecture": "arm64",
+            "os": "linux",
+            "variant": "v8"
+          },
+          "size": 409
+        },
+        "config": {
+          "digest": "sha256:74aad86baed53dcdf9fd132d9974a03bf83b99b717fb71bebc76f539ddf7c92e",
+          "mediaType": "application/vnd.oci.image.config.v1+json",
+          "size": 255
+        },
+        "layers": [
+          {
+            "digest": "sha256:895a3d4b93e625760a8d40b078fe708b5bea8f815bf767131d271055f7d4fdc0",
+            "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+            "size": 66839386
+          }
+        ]
+      },
+      "startAndInitSeconds": null,
+      "kernelSeconds": null,
+      "bootstrapHTTPBodyBytes": null,
+      "imagePullAndUnpackSeconds": null,
+      "applicationHTTPBodyBytes": null,
+      "applicationGETWindowSeconds": null,
+      "applicationPayloadMbps": null,
+      "lastAppHTTPResponseToCommandSeconds": null,
+      "responseBodyBytes": null,
+      "firstAppRequestToCommandSeconds": null,
+      "httpReceipts": [],
+      "guestReceivedBytes": 13137997,
+      "commandSeconds": 44.544857,
+      "vmExitSeconds": 45.583806,
+      "versions": [
+        "2.1.333 (Claude Code)"
+      ],
+      "aiVersions": {
+        "claude": "2.1.333 (Claude Code)",
+        "codex": "codex-cli 0.172.0"
+      },
+      "bothBinariesSeconds": 44.5635,
+      "bothGuestReceivedBytes": 13137997,
+      "bothCommandsSeconds": 44.57107,
+      "pluginsReadySeconds": 45.049014,
+      "offlinePlugins": {
+        "cc@sendbird": {
+          "manifestSHA256": "3fe56636b8bd76b0dc1763d5a5c4e59f052306e6f4d4fe425fdb91e035ef2f71",
+          "version": "1.5.0"
+        },
+        "codex@openai-codex": {
+          "gitCommit": "db52e28f4d9ded852ab3942cea316258ae4ef346",
+          "manifestSHA256": "1ada392c8329978654fff2d65eb3a3e5c9c36a22d8b58eca8560dfffb2475642",
+          "version": "1.0.6"
+        },
+        "ecc@dockerfiles-ecc": {
+          "gitCommit": "c05b2d6614f62f6db0047669aa4eefb223d478f9",
+          "manifestSHA256": "6f05156aa6d7e5db31aff7411c00dbd89b4723dafc3f9eaab0897e79b3546eed",
+          "version": "2.2.3"
+        },
+        "security-guidance@claude-plugins-official": {
+          "gitCommit": "d9e78ca5fbf5333a08959c6a0f0ae8cdda83c938",
+          "manifestSHA256": "a2c4c1f433da9103c1ccae9c8c111902cefe776c743ba71919b19e85131a760b",
+          "version": "2.0.21"
+        }
+      },
+      "vminitPresentAfterSystemStart": false,
+      "systemBootstrapSeconds": 2.334192,
+      "npmSeedHandoff": {
+        "graceSeconds": 0.0,
+        "claude": {
+          "state": "verified",
+          "receivedBytes": 188641807,
+          "expectedBytes": 188641807,
+          "elapsedSeconds": 14.9
+        },
+        "codex": {
+          "state": "verified",
+          "receivedBytes": 178904250,
+          "expectedBytes": 178904250,
+          "elapsedSeconds": 15.7
+        }
+      },
+      "hostPreparedPluginSources": [
+        "openai",
+        "official",
+        "ecc"
+      ],
+      "bothCommandsFromEmptySeconds": 44.571073,
+      "bothBinariesFromEmptySeconds": 44.563503,
+      "pluginsReadyFromEmptySeconds": 45.049017,
+      "diskTransport": "xz",
+      "diskDigest": "sha256:d81be625d11e91f2a91d26b210e9e8576e55614b6c9fd8d1db1ca32246ce37ee",
+      "diskMediaType": "application/vnd.hinoshiba.apple-rootfs-xz.v1.ext4.tar+xz",
+      "diskCompressedBytes": 588676828,
+      "stagesFromEmptySeconds": {
+        "launcherInterpreterStarted": 0.141134,
+        "systemStartCalled": 0.552018,
+        "diskStagingCreated": 2.887807,
+        "xzArchiveRequested": 2.888124,
+        "nativeImagePullCalled": 2.935263,
+        "shimImageLoadCalled": 3.940692,
+        "sparseDiskOpened": 6.762626,
+        "verifiedTemplatePublished": 22.789183,
+        "nativeInitReady": 22.789699,
+        "privateVolumeCreateCalled": 22.845286,
+        "privateCloneInstalled": 23.609772,
+        "hostNpmSeedHandoff": 23.677734,
+        "hostNpmSeedsAvailable": 23.677736,
+        "hostPluginSeedsAvailable": 23.677749,
+        "nativeRunCalled": 23.678796,
+        "guestCliInstallationStarted": 24.581125,
+        "guestClaudeDirectInstall": 34.246703,
+        "guestClaudeInstallationFinished": 34.253624,
+        "claudeMarketplacesStarted": 34.260047,
+        "guestCodexDirectInstall": 34.298013,
+        "guestCodexInstallationFinished": 34.303184,
+        "guestCliInstallationFinished": 34.303184,
+        "codexPluginStarted": 34.307527,
+        "claudePluginsStarted": 37.333697,
+        "codexPluginReady": 37.369,
+        "claudePluginsReady": 38.306587,
+        "eccStagedDependenciesInstalled": 44.492204,
+        "eccDependenciesReady": 44.493339,
+        "guestBootstrapFinished": 44.517221,
+        "firstCommandVerified": 44.544844,
+        "bothCommandsVerified": 44.571071,
+        "offlinePluginsVerified": 45.049011
+      },
+      "firstCommandFromEmptySeconds": 44.54486,
+      "exitFromEmptySeconds": 45.583842
+    },
+    {
+      "sample": 2,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "condition": "old-default",
+      "publisher": "direct-public-docker-hub",
+      "startedAtUTC": "2026-12-01T19:09:27.841223+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "delivery": "stock-oci",
+      "vmImageSnapshotAllocatedBytes": 3962912768,
+      "vmImageSnapshotLogicalBytes": 549755813888,
+      "target": "claude",
+      "aiMode": "latest",
+      "image": "hinoshiba/claude-codex:202648@sha256:ccc7dc9ef0830f9f7f44ff6ba6c35329ff98cf7e48d3cdc021edf6951bfc30ba",
+      "makeTarget": "all",
+      "appleRootfsArgument": null,
+      "imageManifest": "sha256:c53d7249329eebac01a57dfc84231da99ec11fe8df94cfc3398807763eadaca5",
+      "confirmedIndex": "sha256:ccc7dc9ef0830f9f7f44ff6ba6c35329ff98cf7e48d3cdc021edf6951bfc30ba",
+      "kernelDelivery": "native-recommended-bundle",
+      "kernel": {
+        "size": 16151040,
+        "digest": "sha256:2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+        "mediaType": "application/octet-stream"
+      },
+      "kernelFilename": "vmlinux-6.18.15-186",
+      "vminitImage": {
+        "reference": "ghcr.io/apple/containerization/vminit:0.33.3",
+        "index": {
+          "size": 306,
+          "mediaType": "application/vnd.oci.image.index.v1+json",
+          "digest": "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952"
+        },
+        "manifest": {
+          "digest": "sha256:43113e6a2b8a1a99ec9bf97e919e44621590d4c6ed0f862cf30d2fe17d663338",
+          "mediaType": "application/vnd.oci.image.manifest.v1+json",
+          "platform": {
+            "architecture": "arm64",
+            "os": "linux",
+            "variant": "v8"
+          },
+          "size": 409
+        },
+        "config": {
+          "digest": "sha256:74aad86baed53dcdf9fd132d9974a03bf83b99b717fb71bebc76f539ddf7c92e",
+          "mediaType": "application/vnd.oci.image.config.v1+json",
+          "size": 255
+        },
+        "layers": [
+          {
+            "digest": "sha256:895a3d4b93e625760a8d40b078fe708b5bea8f815bf767131d271055f7d4fdc0",
+            "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+            "size": 66839386
+          }
+        ]
+      },
+      "startAndInitSeconds": null,
+      "kernelSeconds": null,
+      "bootstrapHTTPBodyBytes": null,
+      "imagePullAndUnpackSeconds": null,
+      "applicationHTTPBodyBytes": null,
+      "applicationGETWindowSeconds": null,
+      "applicationPayloadMbps": null,
+      "lastAppHTTPResponseToCommandSeconds": null,
+      "responseBodyBytes": null,
+      "firstAppRequestToCommandSeconds": null,
+      "httpReceipts": [],
+      "guestReceivedBytes": 453587201,
+      "commandSeconds": 83.482904,
+      "vmExitSeconds": 84.285642,
+      "versions": [
+        "2.1.333 (Claude Code)"
+      ],
+      "aiVersions": {
+        "claude": "2.1.333 (Claude Code)",
+        "codex": "codex-cli 0.172.0"
+      },
+      "bothBinariesSeconds": 83.502204,
+      "bothGuestReceivedBytes": 453587201,
+      "bothCommandsSeconds": 83.51034,
+      "pluginsReadySeconds": 84.022055,
+      "offlinePlugins": {
+        "cc@sendbird": {
+          "manifestSHA256": "3fe56636b8bd76b0dc1763d5a5c4e59f052306e6f4d4fe425fdb91e035ef2f71",
+          "version": "1.5.0"
+        },
+        "codex@openai-codex": {
+          "gitCommit": "db52e28f4d9ded852ab3942cea316258ae4ef346",
+          "manifestSHA256": "1ada392c8329978654fff2d65eb3a3e5c9c36a22d8b58eca8560dfffb2475642",
+          "version": "1.0.6"
+        },
+        "ecc@dockerfiles-ecc": {
+          "gitCommit": "c05b2d6614f62f6db0047669aa4eefb223d478f9",
+          "manifestSHA256": "6f05156aa6d7e5db31aff7411c00dbd89b4723dafc3f9eaab0897e79b3546eed",
+          "version": "2.2.3"
+        },
+        "security-guidance@claude-plugins-official": {
+          "gitCommit": "d9e78ca5fbf5333a08959c6a0f0ae8cdda83c938",
+          "manifestSHA256": "a2c4c1f433da9103c1ccae9c8c111902cefe776c743ba71919b19e85131a760b",
+          "version": "2.0.21"
+        }
+      },
+      "vminitPresentAfterSystemStart": false,
+      "systemBootstrapSeconds": 12.595921,
+      "bothCommandsFromEmptySeconds": 83.510344,
+      "bothBinariesFromEmptySeconds": 83.502208,
+      "pluginsReadyFromEmptySeconds": 84.022059,
+      "stagesFromEmptySeconds": {
+        "launcherInterpreterStarted": 0.140194,
+        "systemStartCalled": 0.622966,
+        "nativeImagePullCalled": 12.629524,
+        "nativeRunCalled": 49.419815,
+        "guestCliInstallationStarted": 58.088961,
+        "guestCliInstallationFinished": 65.633762,
+        "claudeMarketplacesStarted": 65.648016,
+        "codexPluginStarted": 65.648126,
+        "codexPluginReady": 67.874384,
+        "claudePluginsStarted": 70.953993,
+        "claudePluginsReady": 71.895228,
+        "eccDependenciesReady": 83.449656,
+        "guestBootstrapFinished": 83.453895,
+        "firstCommandVerified": 83.482903,
+        "bothCommandsVerified": 83.510339,
+        "offlinePluginsVerified": 84.022052
+      },
+      "nativeStoredReferences": {
+        "docker.io/hinoshiba/claude-codex@sha256:ccc7dc9ef0830f9f7f44ff6ba6c35329ff98cf7e48d3cdc021edf6951bfc30ba": "sha256:ccc7dc9ef0830f9f7f44ff6ba6c35329ff98cf7e48d3cdc021edf6951bfc30ba"
+      },
+      "firstCommandFromEmptySeconds": 83.482908,
+      "exitFromEmptySeconds": 84.285687
+    },
+    {
+      "sample": 3,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "condition": "old-default",
+      "publisher": "direct-public-docker-hub",
+      "startedAtUTC": "2026-12-01T19:10:58.173770+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "delivery": "stock-oci",
+      "vmImageSnapshotAllocatedBytes": 3962912768,
+      "vmImageSnapshotLogicalBytes": 549755813888,
+      "target": "claude",
+      "aiMode": "latest",
+      "image": "hinoshiba/claude-codex:202648@sha256:ccc7dc9ef0830f9f7f44ff6ba6c35329ff98cf7e48d3cdc021edf6951bfc30ba",
+      "makeTarget": "all",
+      "appleRootfsArgument": null,
+      "imageManifest": "sha256:c53d7249329eebac01a57dfc84231da99ec11fe8df94cfc3398807763eadaca5",
+      "confirmedIndex": "sha256:ccc7dc9ef0830f9f7f44ff6ba6c35329ff98cf7e48d3cdc021edf6951bfc30ba",
+      "kernelDelivery": "native-recommended-bundle",
+      "kernel": {
+        "size": 16151040,
+        "digest": "sha256:2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+        "mediaType": "application/octet-stream"
+      },
+      "kernelFilename": "vmlinux-6.18.15-186",
+      "vminitImage": {
+        "reference": "ghcr.io/apple/containerization/vminit:0.33.3",
+        "index": {
+          "mediaType": "application/vnd.oci.image.index.v1+json",
+          "digest": "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952",
+          "size": 306
+        },
+        "manifest": {
+          "digest": "sha256:43113e6a2b8a1a99ec9bf97e919e44621590d4c6ed0f862cf30d2fe17d663338",
+          "mediaType": "application/vnd.oci.image.manifest.v1+json",
+          "platform": {
+            "architecture": "arm64",
+            "os": "linux",
+            "variant": "v8"
+          },
+          "size": 409
+        },
+        "config": {
+          "digest": "sha256:74aad86baed53dcdf9fd132d9974a03bf83b99b717fb71bebc76f539ddf7c92e",
+          "mediaType": "application/vnd.oci.image.config.v1+json",
+          "size": 255
+        },
+        "layers": [
+          {
+            "digest": "sha256:895a3d4b93e625760a8d40b078fe708b5bea8f815bf767131d271055f7d4fdc0",
+            "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+            "size": 66839386
+          }
+        ]
+      },
+      "startAndInitSeconds": null,
+      "kernelSeconds": null,
+      "bootstrapHTTPBodyBytes": null,
+      "imagePullAndUnpackSeconds": null,
+      "applicationHTTPBodyBytes": null,
+      "applicationGETWindowSeconds": null,
+      "applicationPayloadMbps": null,
+      "lastAppHTTPResponseToCommandSeconds": null,
+      "responseBodyBytes": null,
+      "firstAppRequestToCommandSeconds": null,
+      "httpReceipts": [],
+      "guestReceivedBytes": 453921173,
+      "commandSeconds": 78.723707,
+      "vmExitSeconds": 79.541231,
+      "versions": [
+        "2.1.333 (Claude Code)"
+      ],
+      "aiVersions": {
+        "claude": "2.1.333 (Claude Code)",
+        "codex": "codex-cli 0.172.0"
+      },
+      "bothBinariesSeconds": 78.741291,
+      "bothGuestReceivedBytes": 453921173,
+      "bothCommandsSeconds": 78.749087,
+      "pluginsReadySeconds": 79.255551,
+      "offlinePlugins": {
+        "cc@sendbird": {
+          "manifestSHA256": "3fe56636b8bd76b0dc1763d5a5c4e59f052306e6f4d4fe425fdb91e035ef2f71",
+          "version": "1.5.0"
+        },
+        "codex@openai-codex": {
+          "gitCommit": "db52e28f4d9ded852ab3942cea316258ae4ef346",
+          "manifestSHA256": "1ada392c8329978654fff2d65eb3a3e5c9c36a22d8b58eca8560dfffb2475642",
+          "version": "1.0.6"
+        },
+        "ecc@dockerfiles-ecc": {
+          "gitCommit": "c05b2d6614f62f6db0047669aa4eefb223d478f9",
+          "manifestSHA256": "6f05156aa6d7e5db31aff7411c00dbd89b4723dafc3f9eaab0897e79b3546eed",
+          "version": "2.2.3"
+        },
+        "security-guidance@claude-plugins-official": {
+          "gitCommit": "d9e78ca5fbf5333a08959c6a0f0ae8cdda83c938",
+          "manifestSHA256": "a2c4c1f433da9103c1ccae9c8c111902cefe776c743ba71919b19e85131a760b",
+          "version": "2.0.21"
+        }
+      },
+      "vminitPresentAfterSystemStart": false,
+      "systemBootstrapSeconds": 13.000697,
+      "bothCommandsFromEmptySeconds": 78.74909,
+      "bothBinariesFromEmptySeconds": 78.741294,
+      "pluginsReadyFromEmptySeconds": 79.255554,
+      "stagesFromEmptySeconds": {
+        "launcherInterpreterStarted": 0.253835,
+        "systemStartCalled": 0.630111,
+        "nativeImagePullCalled": 13.037665,
+        "nativeRunCalled": 49.574358,
+        "guestCliInstallationStarted": 54.566624,
+        "guestCliInstallationFinished": 62.11402,
+        "claudeMarketplacesStarted": 62.127859,
+        "codexPluginStarted": 62.127941,
+        "codexPluginReady": 64.585233,
+        "claudePluginsStarted": 67.498845,
+        "claudePluginsReady": 68.411979,
+        "eccDependenciesReady": 78.691768,
+        "guestBootstrapFinished": 78.695994,
+        "firstCommandVerified": 78.723706,
+        "bothCommandsVerified": 78.749076,
+        "offlinePluginsVerified": 79.255547
+      },
+      "nativeStoredReferences": {
+        "docker.io/hinoshiba/claude-codex@sha256:ccc7dc9ef0830f9f7f44ff6ba6c35329ff98cf7e48d3cdc021edf6951bfc30ba": "sha256:ccc7dc9ef0830f9f7f44ff6ba6c35329ff98cf7e48d3cdc021edf6951bfc30ba"
+      },
+      "firstCommandFromEmptySeconds": 78.72371,
+      "exitFromEmptySeconds": 79.541275
+    },
+    {
+      "sample": 3,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "condition": "new-default",
+      "publisher": "direct-public-docker-hub",
+      "startedAtUTC": "2026-12-01T19:12:23.579683+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "delivery": "prepared-ext4",
+      "vmImageSnapshotAllocatedBytes": 3816570880,
+      "vmImageSnapshotLogicalBytes": 549755813888,
+      "target": "claude",
+      "aiMode": "latest",
+      "image": "hinoshiba/claude-codex:202648@sha256:d2d01b0dffa66ebdb692476797740206a1cbecbc9ede197d67505bc30313e6de",
+      "makeTarget": "all",
+      "appleRootfsArgument": null,
+      "imageManifest": "sha256:f04caf023ce43b728315c4176bcf33edb585dcb1a436b405444b6f12a986a809",
+      "confirmedIndex": "sha256:d2d01b0dffa66ebdb692476797740206a1cbecbc9ede197d67505bc30313e6de",
+      "kernelDelivery": "verified-kata-component",
+      "kernel": {
+        "size": 16151040,
+        "digest": "sha256:2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+        "mediaType": "application/octet-stream"
+      },
+      "kernelFilename": "vmlinux-6.18.15-186",
+      "vminitImage": {
+        "reference": "ghcr.io/apple/containerization/vminit:0.33.3",
+        "index": {
+          "digest": "sha256:7d9231be1863c289ba522363b5069a5c073c62f34eb240797b0fa289c09cc952",
+          "mediaType": "application/vnd.oci.image.index.v1+json",
+          "size": 306
+        },
+        "manifest": {
+          "digest": "sha256:43113e6a2b8a1a99ec9bf97e919e44621590d4c6ed0f862cf30d2fe17d663338",
+          "mediaType": "application/vnd.oci.image.manifest.v1+json",
+          "platform": {
+            "architecture": "arm64",
+            "os": "linux",
+            "variant": "v8"
+          },
+          "size": 409
+        },
+        "config": {
+          "digest": "sha256:74aad86baed53dcdf9fd132d9974a03bf83b99b717fb71bebc76f539ddf7c92e",
+          "mediaType": "application/vnd.oci.image.config.v1+json",
+          "size": 255
+        },
+        "layers": [
+          {
+            "digest": "sha256:895a3d4b93e625760a8d40b078fe708b5bea8f815bf767131d271055f7d4fdc0",
+            "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+            "size": 66839386
+          }
+        ]
+      },
+      "startAndInitSeconds": null,
+      "kernelSeconds": null,
+      "bootstrapHTTPBodyBytes": null,
+      "imagePullAndUnpackSeconds": null,
+      "applicationHTTPBodyBytes": null,
+      "applicationGETWindowSeconds": null,
+      "applicationPayloadMbps": null,
+      "lastAppHTTPResponseToCommandSeconds": null,
+      "responseBodyBytes": null,
+      "firstAppRequestToCommandSeconds": null,
+      "httpReceipts": [],
+      "guestReceivedBytes": 13101845,
+      "commandSeconds": 40.069814,
+      "vmExitSeconds": 41.177093,
+      "versions": [
+        "2.1.333 (Claude Code)"
+      ],
+      "aiVersions": {
+        "claude": "2.1.333 (Claude Code)",
+        "codex": "codex-cli 0.172.0"
+      },
+      "bothBinariesSeconds": 40.088843,
+      "bothGuestReceivedBytes": 13101845,
+      "bothCommandsSeconds": 40.097163,
+      "pluginsReadySeconds": 40.597417,
+      "offlinePlugins": {
+        "cc@sendbird": {
+          "manifestSHA256": "3fe56636b8bd76b0dc1763d5a5c4e59f052306e6f4d4fe425fdb91e035ef2f71",
+          "version": "1.5.0"
+        },
+        "codex@openai-codex": {
+          "gitCommit": "db52e28f4d9ded852ab3942cea316258ae4ef346",
+          "manifestSHA256": "1ada392c8329978654fff2d65eb3a3e5c9c36a22d8b58eca8560dfffb2475642",
+          "version": "1.0.6"
+        },
+        "ecc@dockerfiles-ecc": {
+          "gitCommit": "c05b2d6614f62f6db0047669aa4eefb223d478f9",
+          "manifestSHA256": "6f05156aa6d7e5db31aff7411c00dbd89b4723dafc3f9eaab0897e79b3546eed",
+          "version": "2.2.3"
+        },
+        "security-guidance@claude-plugins-official": {
+          "gitCommit": "d9e78ca5fbf5333a08959c6a0f0ae8cdda83c938",
+          "manifestSHA256": "a2c4c1f433da9103c1ccae9c8c111902cefe776c743ba71919b19e85131a760b",
+          "version": "2.0.21"
+        }
+      },
+      "vminitPresentAfterSystemStart": false,
+      "systemBootstrapSeconds": 3.198304,
+      "npmSeedHandoff": {
+        "graceSeconds": 0.0,
+        "claude": {
+          "state": "verified",
+          "receivedBytes": 188641807,
+          "expectedBytes": 188641807,
+          "elapsedSeconds": 5.0
+        },
+        "codex": {
+          "state": "verified",
+          "receivedBytes": 178904250,
+          "expectedBytes": 178904250,
+          "elapsedSeconds": 10.8
+        }
+      },
+      "hostPreparedPluginSources": [
+        "openai",
+        "official",
+        "ecc"
+      ],
+      "bothCommandsFromEmptySeconds": 40.097166,
+      "bothBinariesFromEmptySeconds": 40.088846,
+      "pluginsReadyFromEmptySeconds": 40.59742,
+      "diskTransport": "xz",
+      "diskDigest": "sha256:d81be625d11e91f2a91d26b210e9e8576e55614b6c9fd8d1db1ca32246ce37ee",
+      "diskMediaType": "application/vnd.hinoshiba.apple-rootfs-xz.v1.ext4.tar+xz",
+      "diskCompressedBytes": 588676828,
+      "stagesFromEmptySeconds": {
+        "launcherInterpreterStarted": 0.253089,
+        "systemStartCalled": 0.713548,
+        "diskStagingCreated": 3.252005,
+        "xzArchiveRequested": 3.252314,
+        "nativeImagePullCalled": 3.298822,
+        "shimImageLoadCalled": 4.326108,
+        "sparseDiskOpened": 6.696259,
+        "verifiedTemplatePublished": 23.666547,
+        "nativeInitReady": 23.666771,
+        "privateVolumeCreateCalled": 23.720593,
+        "privateCloneInstalled": 24.583968,
+        "hostNpmSeedHandoff": 24.661916,
+        "hostNpmSeedsAvailable": 24.661918,
+        "hostPluginSeedsAvailable": 24.661933,
+        "nativeRunCalled": 24.662988,
+        "guestCliInstallationStarted": 25.571509,
+        "guestClaudeDirectInstall": 29.259114,
+        "guestClaudeInstallationFinished": 29.265525,
+        "claudeMarketplacesStarted": 29.277082,
+        "guestCodexDirectInstall": 29.373382,
+        "guestCodexInstallationFinished": 29.379773,
+        "guestCliInstallationFinished": 29.379773,
+        "codexPluginStarted": 29.383926,
+        "codexPluginReady": 31.787325,
+        "claudePluginsStarted": 32.768754,
+        "claudePluginsReady": 33.674326,
+        "eccStagedDependenciesInstalled": 40.018058,
+        "eccDependenciesReady": 40.019533,
+        "guestBootstrapFinished": 40.043504,
+        "firstCommandVerified": 40.069813,
+        "bothCommandsVerified": 40.097163,
+        "offlinePluginsVerified": 40.597414
+      },
+      "firstCommandFromEmptySeconds": 40.069817,
+      "exitFromEmptySeconds": 41.177127
+    }
+  ],
+  "caseCheckouts": {
+    "old-default": {
+      "commit": "d7586701399e7bb20906ebc8e838948ef49bd9a9",
+      "launcherSources": {
+        "Makefile": "sha256:359d4b6b70872c4727db25dcc4b063be7e3f8233a0819ae364dce9ece421e927",
+        "scripts/apple_guest_network.py": "sha256:fca1a304e4f5069480e54e98b7d05ebe2dea5f83155a6b2056f609104e77b54f",
+        "scripts/apple_kernel.py": "sha256:e5937f556059893e022e5733f1b10dc655cf9316fe1b7baba83705448481e3d0",
+        "scripts/apple_rootfs.py": "sha256:25e934988e275ecea988996e754a345313a47eb8e6645bf787be872b2db807eb",
+        "scripts/apple_rootfs_gzip.py": "sha256:7528e0b14d18bc6b3d27c966d4e8d27e6755726ef432be1e237513d15e04ed5e",
+        "scripts/build_apple_rootfs.py": "sha256:0ae5c69be1c7887ef6fa6ec5f17783de253d29dd7ad934d5cdaece5b792273d0",
+        "scripts/container_runtime.py": "sha256:c34010eb809123a5e61552813aa4d2a8a11876522c085891a1caaff8eea2bf90",
+        "scripts/image_build.py": "sha256:f67693eac2b0dc93fb592570c85cf1e5ef02b7fe18192ce89b92d618f079b2d5",
+        "scripts/launch.py": "sha256:eaa08c984c8335a4c4a9e9c1a8212642d6d574888ce6016f6f9bab6df99993d5",
+        "scripts/native_workbench.py": "sha256:543e19a54604a2c6c5ab17121c3bbcf249650ed24389015bebe3058d61480527",
+        "scripts/oci_registry.py": "sha256:2d21bf7d89edbc8c3612696ebae078197030287835aaaa134ce6b01d51a3e093",
+        "scripts/plan_image_changes.py": "sha256:c2c7998e2dc0eae4e6d93f56c23209b396cda83a83071ce4b04831b83a03ec6b",
+        "scripts/publish_apple_rootfs.py": "sha256:44e33cc7e7429cd82a497c5d3ee21b82fc50b3695af77967f16b906a777c99c8",
+        "scripts/release_images.py": "sha256:1f233166bfe663a6ab0082b7a50b1e342cb61ab4522c4ebce4059a35a0a0ef6c",
+        "scripts/repair_apple_rootfs.py": "sha256:0571c576bfb0e60b40848c1c3d6994d548d55bd7a8f0fccd80beacf96d390c6f",
+        "scripts/version_lifecycle.py": "sha256:faf581cdd8f29e27a02991bd3069dff32dc8d4f4bb104603b340d47c02f2500b"
+      }
+    }
+  },
+  "npmLatestVersions": {
+    "codex": "0.172.0",
+    "claude": "2.1.333"
+  },
+  "bootstrapSource": "direct-product-selected-kernel"
+}
