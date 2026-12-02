@@ -1,0 +1,184 @@
+{
+  "source": "7f9654989af61f1bd113e1924abaf82bb66e6646",
+  "workbench": "hinoshiba/workbench:202648@sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+  "ai": "hinoshiba/claude-codex:202648@sha256:0420c25c7471f098a58ad5e33065c1de48f68f5dabab6d605c24afa6740d5263",
+  "scenarios": {
+    "ordinary": {
+      "stages": [
+        {
+          "name": "private-health",
+          "seconds": 0.836095,
+          "status": 0
+        },
+        {
+          "name": "docker-arm64",
+          "seconds": 39.779309,
+          "status": 0
+        },
+        {
+          "name": "private-docker-alias",
+          "seconds": 0.03919,
+          "status": 0
+        },
+        {
+          "name": "acquire-workbench",
+          "seconds": 39.0513,
+          "status": 0
+        },
+        {
+          "name": "inspect-workbench",
+          "seconds": 0.073642,
+          "status": 0
+        },
+        {
+          "name": "acquire-ai",
+          "seconds": 31.775878,
+          "status": 0
+        },
+        {
+          "name": "inspect-ai",
+          "seconds": 0.041495,
+          "status": 0
+        },
+        {
+          "name": "remove-previous-owned-images",
+          "seconds": 1.750922,
+          "status": 0
+        },
+        {
+          "name": "nested-sign-mount-compose-devcontainer",
+          "seconds": 27.422216,
+          "status": 0
+        },
+        {
+          "name": "standard-and-native-routing",
+          "seconds": 20.669279,
+          "status": 0
+        },
+        {
+          "name": "broker-io-lifetime",
+          "seconds": 10.25,
+          "status": 0
+        },
+        {
+          "name": "mcp-offline-clis",
+          "seconds": 16.929487,
+          "status": 0
+        },
+        {
+          "name": "pty-fresh-retained-custom",
+          "seconds": 100.384458,
+          "status": 1
+        }
+      ]
+    },
+    "prepared": {
+      "stages": [
+        {
+          "name": "private-health",
+          "seconds": 0.397979,
+          "status": 0
+        },
+        {
+          "name": "prepared-sign-mount-masks-two-root-clones",
+          "seconds": 62.039659,
+          "status": 0
+        },
+        {
+          "name": "prepared-grid",
+          "seconds": 33.721845,
+          "status": 0
+        }
+      ],
+      "dotfileSHA": {
+        "vimrc": "885bba75879c745405ae16415c31810939887d4050e309a8d3eaef68f6b9e5c0",
+        "screenrc": "f6962f1cab6765b5772889920fab8a04e61649b02f052180cc55df3705484709",
+        "screen_layout": "44d7e41db7006cb6959b3008ac42444d41e8831cfee8c6adc9b85e3ccb80fa93"
+      },
+      "gridCount": 36,
+      "gridRows": 758,
+      "privateEndpointUnregistered": true
+    },
+    "term": {
+      "stages": [
+        {
+          "name": "private-health",
+          "seconds": 0.447137,
+          "status": 0
+        },
+        {
+          "name": "verify-local-ref",
+          "seconds": 0.037433,
+          "status": 0
+        },
+        {
+          "name": "signed-iterm-cjk",
+          "seconds": 21.136049,
+          "status": 0
+        },
+        {
+          "name": "native-ordinary-grid",
+          "seconds": 15.655312,
+          "status": 0
+        },
+        {
+          "name": "cjk-40",
+          "seconds": 2.025307,
+          "status": 0
+        },
+        {
+          "name": "cjk-91",
+          "seconds": 1.91173,
+          "status": 0
+        },
+        {
+          "name": "three-pane",
+          "seconds": 4.009971,
+          "status": 0
+        }
+      ],
+      "gridCount": 36,
+      "gridRows": 758,
+      "privateEndpointUnregistered": true
+    },
+    "pixels": {
+      "stages": [
+        {
+          "name": "verify-official-signature",
+          "seconds": 1.327601,
+          "status": 0
+        }
+      ],
+      "iTermVersion": "3.7.9",
+      "grids": [
+        {
+          "label": "cjk-40",
+          "columns": 40,
+          "rows": 24,
+          "expandedPTY_SHA256": "5f5936827c7f282023375fc87e7e8d8c48a68d8cd0a9922f78342ba607c59077",
+          "redrawnPTY_SHA256": "1ddd24bae83c834bfe7da1dc8809a56fde9befab26a7bee6b9db0acbac43a168",
+          "gpuChangedPixels": 0,
+          "legacyChangedPixels": 0
+        },
+        {
+          "label": "cjk-91",
+          "columns": 91,
+          "rows": 28,
+          "expandedPTY_SHA256": "e24c02e1129ee83cee4e031e2f767a210fc0c7dc4d1c6135fc5e7dca28be1b05",
+          "redrawnPTY_SHA256": "5e0086b6c4f75e90d17e3f0c18e53b27936df13514cc3f5b7dfbb45114e6bd9d",
+          "gpuChangedPixels": 0,
+          "legacyChangedPixels": 0
+        },
+        {
+          "label": "three-pane",
+          "columns": 91,
+          "rows": 28,
+          "expandedPTY_SHA256": "495f0de3cbbcb4cdede80509a73af89b1373b2d36d0b9a8ba4ea248e47a3588b",
+          "redrawnPTY_SHA256": "707c8ed0091a4923999039655dd2bd6fe4518330d3967c94db3dce9aed29af43",
+          "gpuChangedPixels": 0,
+          "legacyChangedPixels": 0
+        }
+      ]
+    }
+  }
+}

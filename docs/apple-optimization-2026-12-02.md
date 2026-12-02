@@ -22,7 +22,7 @@ AI の全機能までの 3 対は 43.064 → 48.935、40.929 → 40.534、40.763
 
 公開 AI の同じ digest と初期化済みのテスト用 HOME を共有し、毎回別の VM を作って旧・新ランチャーを交互に起動しました。両 CLI の完了は **21.470 → 15.540 秒（27.62%）**、全 4 プラグインの操作完了は **22.107 → 16.181 秒（26.81%）**、両 CLI までのゲスト受信量は **374,231,021 → 724,926 B（99.81%）** でした。新ランチャーの直前が旧版だった 2 回は公開イメージのメタデータ照会が 6 件、新版が続いた 1 回は 0 件でした。いずれも最新版の npm アーカイブ 4 個を再利用しています。[初期化と全 6 回の記録](benchmarks/apple-optimization-2026-12-02/warm-ai.json)
 
-Workbench は新旧それぞれの専用 HOME に各公開版を準備し、同じ digest を繰り返し指定して毎回別の VM を作りました。Cargo と rustfmt の中央値は旧 OCI **1.289 秒**、新しい準備済みディスク **2.364 秒**で、1.075 秒（83.41%）長くなりました。3 対とも旧 OCI が速く、ホストのランチャーによるレジストリ HTTP 要求は両方 0 件でした。新しい VM ごとに専用書き込みボリュームを作る時間を含みます。既存の名前付き Workbench への再接続は別に計測しています。[各起動と初期準備の時刻](benchmarks/apple-optimization-2026-12-02/warm-workbench.json)・[比較コマンド](apple-warm-delivery.md)
+Workbench は新旧それぞれの専用 HOME に各公開版を準備し、同じ digest を繰り返し指定して毎回別の VM を作りました。Cargo と rustfmt の中央値は旧 OCI **1.289 秒**、新しい準備済みディスク **2.364 秒**で、1.075 秒（83.41%）長くなりました。3 対とも旧 OCI が速く、ホストのランチャーによるレジストリ HTTP 要求は両方 0 件でした。新しい VM ごとに専用書き込みボリュームを作る時間を含みます。Apple container 1.0.0 のボリューム作成は初期化を伴います。ボリューム作成呼び出しからクローン配置までの時間は 0.791〜0.816 秒で、初期化だけに費やした時間は分かりません。512 GiB の容量とゲストごとの書き込み分離を維持しました。[Apple 実装と検討結果](https://github.com/hinoshiba/dockerfiles/issues/445#issuecomment-7343910473) 既存の名前付き Workbench への再接続は別に計測しています。[各起動と初期準備の時刻](benchmarks/apple-optimization-2026-12-02/warm-workbench.json)・[比較コマンド](apple-warm-delivery.md)
 
 ## 個別に測った効果と負担
 
@@ -51,5 +51,7 @@ Apple ディスクのジョブだけが失敗した場合は、元の Actions �
 - 使い捨て SSH Agent からの署名、読み取り専用・書き込み可能なマウント、Docker socket の無効化、ネストした Apple / Docker 実行、Compose・Dev Container、Claude / Codex のローカル MCP を実機で検査しました。個人の 1Password の鍵・承認画面は対話手順で確認できます。[Mac の受け入れテスト](apple-acceptance.md)
 - プライベートキャッシュに別タグの壊れた記録があっても、必要な Workbench は起動できます。自動掃除は不明な所有者のテンプレートを残し、明示した全イメージの掃除では破損した記録も回収できます。[実機での回復確認](https://github.com/hinoshiba/dockerfiles/issues/459)
 - 通常の `make target=workbench` は互換性を確認できる子コマンドを Apple に振り分けます。`make target=workbench docker_backend=docker` で Docker に固定でき、既存シェルでは `WORKBENCH_DOCKER_BACKEND=docker` を指定できます。[コマンド別の振り分け条件](container-runtimes.md#通常の-workbench-で-docker-コマンドの実行先を選ぶ)
-- Mac の Python 3.9 でスキップされる Linux 向けの3ケースを、ネットワーク無効の非 root Linux ゲストでも個別に実行しました。npm のバージョン変化に伴うキャッシュ更新、オフライン時のインストールからアンインストール、署名済み APT ミラーへの切り替えと全候補破損時の拒否がすべて成功しました。
+- ネットワーク無効の非 root Linux ゲストで、実際の npm・APT を使う 3 ケースを個別に実行しました。npm のバージョン変化に伴うキャッシュ更新、オフライン時のインストールからアンインストール、署名済み APT ミラーへの切り替えと全候補破損時の拒否がすべて成功しました。
 - 実ゲストから取得した Screen・Vim の描画を、配布元の署名を検証した iTerm2 3.7.9 で再生しました。CJK を含むツリーの表示直後と再描画後を比べると、先行公開版で 40 列・91 列、分割レイアウトとも Metal と従来レンダラーの差は 0 ピクセルでした。元の問題がある Vim 設定に戻した対照試験では 87,770〜191,353 ピクセルの差を検出しました。[対照試験の全件](benchmarks/apple-optimization-2026-12-02/iterm-negative-control.json)・[実行可能な iTerm2 テスト](https://github.com/hinoshiba/dockerfiles/pull/472)
+
+最終公開版でも通常 OCI と準備済みディスクの双方で、各 36 パターン・758 行の Screen と Vim の描画を検証しました。実際の iTerm2 では、2 サイズの CJK ツリーと 3 ペインを使った 6 比較すべてで差は 0 ピクセルでした。初回の通常 OCI の Screen 起動試験では、デフォルトプロファイルの準備判定が 90 秒でタイムアウトしました。ここまでの記録では理由を特定できないため、この試行を失敗として残しています。[最終版の機能試験と描画ハッシュ](benchmarks/apple-optimization-2026-12-02/compatibility.json)
