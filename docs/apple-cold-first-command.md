@@ -2,6 +2,28 @@
 
 Apple silicon Mac で、未起動の Apple container サービスに新しいデータディレクトリを割り当て、最初の実コマンドが出力するまでを `time.monotonic()` で測定します。workbench は一般ユーザーで Cargo と rustfmt を起動して Vim 設定の書き込み権限を確認します。AI は一般ユーザーで実際の `codex --version` または `claude --version` を実行し、フル設定ではプラグイン本体、ユーザー所有の bootstrap 記録と設定、同梱スキルを確認します。
 
+## 公開 Workbench の初回起動時の既定動作
+
+2026 年 12 月 2 日、Apple M1 Pro（16 GiB、macOS 26.5.2、Apple container 1.0.0）で、公式 Workbench を空の HOME と Apple ストアから起動しました。両条件で `apple_rootfs` を省略し、Docker Hub の同じ index `fd95d00aa6aa…` を指定しました。サービス起動、カーネル、vminit、ルートディスクの取得を含め、一般ユーザーで Cargo 1.100.0、rustfmt 1.11.0、Vim 設定への書き込み権限を確認するまでの中央値は **73.44 秒から 29.49 秒へ、59.85% 短縮**しました。[全6回の生データ](benchmarks/apple-first-command/public-workbench-default.json)
+
+| 計測順 | 旧版の OCI（秒） | 新版の準備済み BGZF（秒） |
+|---|---:|---:|
+| 旧 → 新 | 87.05 | 29.34 |
+| 新 → 旧 | 73.44 | 29.49 |
+| 旧 → 新 | 59.22 | 31.07 |
+
+OCI の arm64 レイヤー29個は計 863,343,228 バイト、BGZF は 892,614,211 バイトです。新版は公式 Kata の同一カーネルを単体で取得し、検証した EXT4 をゲストに複製します。短縮率は初回コマンドまでの経過時間です。ネットワークの速度は制限していません。SSH と Docker ソケットは計測用ゲストで無効にしています。[起動オプション](options.md)
+
+再現時は旧版の `ba9fc31` と新版の `4294bc5` をそれぞれチェックアウトし、新版から次を実行します。
+
+```sh
+image=hinoshiba/workbench:latest@sha256:fd95d00aa6aad3de5dd4ebcee067e70a7d94a137e65a5cbb43e7601fd400b7c3
+python3 tests/benchmark-cold-first-command.py --direct-product --trace-stages \
+  --case stock workbench "$image" --case prepared workbench "$image" \
+  --public stock --public prepared --default-delivery stock --default-delivery prepared \
+  --prepared prepared --case-checkout stock "$old_checkout" --samples 3 --output workbench.json
+```
+
 ## Linux で準備した EXT4 と通常の OCI 取得
 
 2026 年 12 月 1 日（日本時間）、Apple M1 Pro（16 GiB、macOS 26.5.2、Apple container 1.0.0）で、同一の公開形式の OCI インデックスから、通常の arm64 レイヤーを取得する条件と、Linux で事前に作成した BGZF 圧縮の EXT4 を取得する条件を比較しました。ローカル配布元から毎回新しいストアとホームへ取得し、一般ユーザーによる実コマンドと権限の検査に成功するまでの時間です。Linux の生成・ローカルレジストリへの公開・読み戻しを経た sparse tar を BGZF に再圧縮し、元の tar ストリームの SHA-256 が同一であることを確認しています。各行は順序を入れ替えた 3 組の中央値です。イメージ配布と初期化用イメージ・カーネルはループバック、AI のパッケージ・プラグイン取得は実ネットワークを使用しました。

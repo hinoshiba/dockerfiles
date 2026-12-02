@@ -134,7 +134,8 @@ elif argv[:1] == ["run"]:
     def test_workbench_auto_uses_local_image_or_falls_back_after_unavailable_delivery(self):
         for local, error in ((True, None), (False, None), (False, ValueError('invalid release'))):
             with self.subTest(local=local, error=error), contextlib.ExitStack() as resources:
-                resources.enter_context(mock.patch.dict(os.environ, dict(self.env, DF_TARGET='workbench'), clear=True))
+                env = dict(self.env, DF_TARGET='workbench', DF_ENGINE='apple', CONTAINER_DEFAULT_PLATFORM='linux/arm64')
+                resources.enter_context(mock.patch.dict(os.environ, env, clear=True))
                 runtime = mock.Mock(engine='apple', new_apple_init=None)
                 runtime.image_exists.return_value = local
                 launcher = Launcher(Options(), runtime)
@@ -147,7 +148,7 @@ elif argv[:1] == ["run"]:
     def test_native_workbench_can_load_prepared_helpers_with_the_import_path_restricted(self):
         import sysconfig
         stdlib = Path(sysconfig.get_path('stdlib'))
-        env = dict(self.env, DF_TARGET='workbench', DF_ENGINE='apple')
+        env = dict(self.env, DF_TARGET='workbench', DF_ENGINE='apple', CONTAINER_DEFAULT_PLATFORM='linux/arm64')
         runtime = mock.Mock(engine='apple', binary='container')
         with mock.patch.dict(os.environ, env, clear=True), mock.patch.dict(sys.modules), \
                 mock.patch('native_workbench.Session') as session:
