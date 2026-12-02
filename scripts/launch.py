@@ -462,12 +462,12 @@ class Launcher:
         marker.parent.mkdir(exist_ok=True)
         marker.touch()
 
-    def check_reuse(self):
+    def check_reuse(self, record=None):
         ssh_disabled = self.ssh_disabled()
         docker_disabled = self.o.docker_socket == 'n' and (self.o.ai or self.o.target == 'workbench')
         if ssh_disabled or docker_disabled or self.o.ssh_files_disabled:
             self.runtime.require_disabled_integrations(self.o.name, ssh_agent=ssh_disabled, docker_socket=docker_disabled,
-                                                       ssh_files=self.o.ssh_files_disabled)
+                                                       ssh_files=self.o.ssh_files_disabled, record=record)
 
     @contextlib.contextmanager
     def automatic_socket(self, detached):
@@ -521,17 +521,19 @@ class Launcher:
 
     def start(self, testing=False, native_socket=None, *, command_on_attach=False):
         if not testing and not self.o.ai:
-            state = self.runtime.container_state(self.o.name)
+            state, record = self.runtime.lookup_container(self.o.name)
             if state:
                 if native_socket:
                     raise RuntimeError('This name already exists; attach to it or choose a fresh cname for the native session')
-                self.check_reuse()
-                if state != 'running':
-                    self.runtime.start(self.o.name)
-                return
+                self.check_reuse(record)
+                if state == 'running':
+                    return True
+                self.runtime.start(self.o.name)
+                return False
         with contextlib.ExitStack() as resources:
             prepared = self.prepared_root(resources)
             self.launch_guest(testing, native_socket, prepared, command_on_attach)
+        return False
 
     def prepared_root(self, resources):
         mode = getattr(self.o, 'apple_rootfs', 'n')
@@ -776,13 +778,16 @@ class Launcher:
             sys.path[:] = original_paths
             signal.signal(signal.SIGTERM, previous)
 
-    def attach(self):
-        if self.runtime.container_state(self.o.name) == 'running':
-            self.check_reuse()
-            options = self.terminal_options()
-            if self.o.target == 'workbench' and self.o.docker_backend == 'docker':
-                options += ['--env', 'WORKBENCH_DOCKER_BACKEND=docker']
-            self.runtime.exec(options + [self.o.name] + self.command(attach=True))
+    def attach(self, *, checked_running=False):
+        if not checked_running:
+            state, record = self.runtime.lookup_container(self.o.name)
+            if state != 'running':
+                return
+            self.check_reuse(record)
+        options = self.terminal_options()
+        if self.o.target == 'workbench' and self.o.docker_backend == 'docker':
+            options += ['--env', 'WORKBENCH_DOCKER_BACKEND=docker']
+        self.runtime.exec(options + [self.o.name] + self.command(attach=True))
 
     def ensure_runtime(self, action):
         compact_kernel = (self.runtime.engine == 'apple' and action in ('install', 'all', 'start', 'test', 'check_health', 'native-workbench')
@@ -834,9 +839,9 @@ class Launcher:
         elif self.o.docker_backend != 'docker' and os.environ.get('DF_NATIVE_IMAGES') and action in ('start', 'test'):
             raise ValueError('Use make native-workbench for a foreground native session')
         elif action == 'all':
-            self.start(command_on_attach=self.o.target == 'workbench' and not self.o.daemon)
+            already_running = self.start(command_on_attach=self.o.target == 'workbench' and not self.o.daemon)
             if not self.o.daemon and not self.o.ai:
-                self.attach()
+                self.attach(checked_running=already_running and self.runtime.engine == 'apple')
         elif action == 'test':
             self.start(testing=True)
         elif action in ('start', 'attach', 'build', 'pull'):
