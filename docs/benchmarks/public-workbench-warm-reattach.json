@@ -1,0 +1,252 @@
+{
+  "sources": {
+    "old": "ba9fc316cf81260b2f340c8190872afcacad688d",
+    "new": "a0627bbf45e13cdf9e3ced1aeb56dddcd4f45554"
+  },
+  "utc": "2026-12-02T08:16:00Z",
+  "warmupPerActionPerSource": 1,
+  "samples": [
+    {
+      "pair": 1,
+      "source": "old",
+      "action": "attach",
+      "seconds": 0.239067
+    },
+    {
+      "pair": 1,
+      "source": "old",
+      "action": "all",
+      "seconds": 0.264538
+    },
+    {
+      "pair": 1,
+      "source": "new",
+      "action": "attach",
+      "seconds": 0.219801
+    },
+    {
+      "pair": 1,
+      "source": "new",
+      "action": "all",
+      "seconds": 0.220192
+    },
+    {
+      "pair": 2,
+      "source": "new",
+      "action": "all",
+      "seconds": 0.212538
+    },
+    {
+      "pair": 2,
+      "source": "new",
+      "action": "attach",
+      "seconds": 0.215801
+    },
+    {
+      "pair": 2,
+      "source": "old",
+      "action": "all",
+      "seconds": 0.28656
+    },
+    {
+      "pair": 2,
+      "source": "old",
+      "action": "attach",
+      "seconds": 0.251259
+    },
+    {
+      "pair": 3,
+      "source": "old",
+      "action": "attach",
+      "seconds": 0.234693
+    },
+    {
+      "pair": 3,
+      "source": "old",
+      "action": "all",
+      "seconds": 0.280375
+    },
+    {
+      "pair": 3,
+      "source": "new",
+      "action": "attach",
+      "seconds": 0.224707
+    },
+    {
+      "pair": 3,
+      "source": "new",
+      "action": "all",
+      "seconds": 0.237517
+    },
+    {
+      "pair": 4,
+      "source": "new",
+      "action": "all",
+      "seconds": 0.248328
+    },
+    {
+      "pair": 4,
+      "source": "new",
+      "action": "attach",
+      "seconds": 0.232187
+    },
+    {
+      "pair": 4,
+      "source": "old",
+      "action": "all",
+      "seconds": 0.26214
+    },
+    {
+      "pair": 4,
+      "source": "old",
+      "action": "attach",
+      "seconds": 0.255215
+    },
+    {
+      "pair": 5,
+      "source": "old",
+      "action": "attach",
+      "seconds": 0.255529
+    },
+    {
+      "pair": 5,
+      "source": "old",
+      "action": "all",
+      "seconds": 0.263246
+    },
+    {
+      "pair": 5,
+      "source": "new",
+      "action": "attach",
+      "seconds": 0.223112
+    },
+    {
+      "pair": 5,
+      "source": "new",
+      "action": "all",
+      "seconds": 0.226155
+    },
+    {
+      "pair": 6,
+      "source": "new",
+      "action": "all",
+      "seconds": 0.225073
+    },
+    {
+      "pair": 6,
+      "source": "new",
+      "action": "attach",
+      "seconds": 0.219136
+    },
+    {
+      "pair": 6,
+      "source": "old",
+      "action": "all",
+      "seconds": 0.266265
+    },
+    {
+      "pair": 6,
+      "source": "old",
+      "action": "attach",
+      "seconds": 0.254264
+    },
+    {
+      "pair": 7,
+      "source": "old",
+      "action": "attach",
+      "seconds": 0.249862
+    },
+    {
+      "pair": 7,
+      "source": "old",
+      "action": "all",
+      "seconds": 0.290121
+    },
+    {
+      "pair": 7,
+      "source": "new",
+      "action": "attach",
+      "seconds": 0.206007
+    },
+    {
+      "pair": 7,
+      "source": "new",
+      "action": "all",
+      "seconds": 0.228812
+    },
+    {
+      "pair": 8,
+      "source": "new",
+      "action": "all",
+      "seconds": 0.223335
+    },
+    {
+      "pair": 8,
+      "source": "new",
+      "action": "attach",
+      "seconds": 0.229052
+    },
+    {
+      "pair": 8,
+      "source": "old",
+      "action": "all",
+      "seconds": 0.269834
+    },
+    {
+      "pair": 8,
+      "source": "old",
+      "action": "attach",
+      "seconds": 0.260014
+    },
+    {
+      "pair": 9,
+      "source": "old",
+      "action": "attach",
+      "seconds": 0.259343
+    },
+    {
+      "pair": 9,
+      "source": "old",
+      "action": "all",
+      "seconds": 0.256327
+    },
+    {
+      "pair": 9,
+      "source": "new",
+      "action": "attach",
+      "seconds": 0.211003
+    },
+    {
+      "pair": 9,
+      "source": "new",
+      "action": "all",
+      "seconds": 0.204772
+    },
+    {
+      "pair": 10,
+      "source": "new",
+      "action": "all",
+      "seconds": 0.237538
+    },
+    {
+      "pair": 10,
+      "source": "new",
+      "action": "attach",
+      "seconds": 0.215883
+    },
+    {
+      "pair": 10,
+      "source": "old",
+      "action": "all",
+      "seconds": 0.271829
+    },
+    {
+      "pair": 10,
+      "source": "old",
+      "action": "attach",
+      "seconds": 0.220777
+    }
+  ],
+  "workbench": "sha256:544a78164cbf2b4e34da4433987147eff4c8b709ad351b425d4098f2b9beb51f",
+  "trial": "one running private named guest, fresh isolated HOME at initial boot"
+}

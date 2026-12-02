@@ -293,14 +293,26 @@ class Runtime:
         result = self.call(["ps", "--all", "--format", "{{json .}}"], capture=True)
         return [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
 
-    def container_state(self, name: str) -> Optional[str]:
+    def lookup_container(self, name: str) -> tuple[Optional[str], Optional[dict]]:
+        """Return the named container's state and, on Apple, its mount configuration."""
+        if self.engine == "apple":
+            result = self.call(["inspect", "--", name], capture=True, check=False)
+            if result.returncode and result.stderr.strip() == f"Error: container not found: {name}":
+                return None, None
+            result.check_returncode()
+            records = json.loads(result.stdout)
+            if len(records) != 1 or records[0]["id"] != name:
+                raise RuntimeError(f"Apple container returned unexpected metadata for {name}")
+            record = records[0]
+            state = "running" if record["status"]["state"] == "running" else "stopped"
+            return state, record
         for container in self._containers():
-            if self.engine == "apple":
-                if container.get("id") == name:
-                    return "running" if container.get("status", {}).get("state") == "running" else "stopped"
-            elif container.get("Names") == name:
-                return "running" if container.get("State") == "running" else "stopped"
-        return None
+            if container.get("Names") == name:
+                return ("running" if container.get("State") == "running" else "stopped"), None
+        return None, None
+
+    def container_state(self, name: str) -> Optional[str]:
+        return self.lookup_container(name)[0]
 
     def start(self, name: str):
         return self.call(["start", name])
@@ -309,13 +321,12 @@ class Runtime:
         platform_name = self.call(['version', '--format', '{{.Server.Platform.Name}}'], capture=True).stdout.strip()
         return platform_name == 'Docker Desktop' or platform_name.startswith('Docker Desktop ')
 
-    def require_disabled_integrations(self, name: str, *, ssh_agent: bool, docker_socket: bool, ssh_files: bool):
+    def require_disabled_integrations(self, name: str, *, ssh_agent: bool, docker_socket: bool, ssh_files: bool,
+                                      record=None):
         """Named containers retain their original mounts and environment on reuse."""
-        if self.engine == 'apple':
-            command = ['inspect', name]
-        else:
-            command = ['container', 'inspect', name]
-        record = json.loads(self.call(command, capture=True).stdout)[0]
+        if record is None:
+            command = ['inspect', '--', name] if self.engine == 'apple' else ['container', 'inspect', name]
+            record = json.loads(self.call(command, capture=True).stdout)[0]
         if self.engine == 'apple':
             config = record['configuration']
             environment = config['initProcess']['environment']

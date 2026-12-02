@@ -17,6 +17,15 @@
 | workbench での通常の `docker` 呼び出し | 登録されたオフライン実行を Apple に振り分け、Docker の指定やソケット・自動振り分けの無効化を尊重する。[コマンドと実機試験](../tests/workbench-routing-smoke.py) |
 | 準備済み EXT4 での共有と分離 | `apple_rootfs=y` で SSH 署名、Docker ソケット、読み取り専用・書き込み共有、ファイルマスク、同時起動した 2 つのルートの分離と後片付けを確認する。[実機試験](../tests/apple_prepared_root_smoke.py)・[実行コマンド](options.md) |
 | 空の Apple ストアと HOME からの起動 | workbench の Cargo と rustfmt、AI の最初の CLI と続けてもう一方の CLI・プラグインが使えるまでを、新しいサービスと VM で確認する。[計測コマンドと結果](apple-cold-first-command.md) |
+| Claude / Codex のローカル MCP | 使い捨て HOME に stdio サーバーを登録し、Claude と Codex の両方でツールを発見する。Codex は app-server の `mcpServerStatus/list` でツール名も照合し、両 CLI で登録解除を確認する。[実機テスト](../tests/ai-mcp-smoke.py) |
+
+2026年12月2日に Apple M1 Pro、macOS 26.5.2、Apple container 1.0.0 で公開 `202648` を検証しました。通常の Workbench から Docker Compose と Dev Container を起動し、一時鍵で SSH 署名を確認しました。準備済みの Workbench と AI の両方でソケット、マウント、同時起動時のルート分離を確認しました。Screen の標準・独自構成で切断・再接続・終了が成功し、Vim の端末グリッドは 36 ケース 758 行で期待値と一致しました。署名済み iTerm2 3.7.9 で 91×28 の同じ端末出力を再生し、再描画前後で異なるピクセル数は Metal と従来レンダラーの両方で 0 でした。[対象イメージと結果](benchmarks/public-apple-acceptance-2026-12-02.json)
+
+MCP を個別に確認するには、Apple 側に AI イメージがある状態で次を実行します。両 CLI の起動後にネットワークソケットの作成を制限し、ローカルの標準入出力だけで接続・ツール列挙を確認します。試験はモデル API を呼び出しません。[MCP の初期化手順](https://modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle)・[ツール列挙](https://modelcontextprotocol.io/specification/2025-06-18/server/tools)
+
+```sh
+python3 tests/ai-mcp-smoke.py --image hinoshiba/claude-codex:202648
+```
 
 ### Apple silicon での実行
 

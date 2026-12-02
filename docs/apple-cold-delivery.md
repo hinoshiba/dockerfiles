@@ -93,3 +93,14 @@ gzip -dc < rootfs.tar.bgz | shasum -a 256
 zstd -q --long=26 -dc < rootfs.tar.zst | shasum -a 256
 /usr/bin/compression_tool -decode -a lzma < rootfs.tar.xz | shasum -a 256
 ```
+
+### AI ディスクの ARM64 BCJ フィルター
+
+公開 AI ディスクの XZ ストリーム 226 個を、M1 Pro の liblzma 5.4.3 で既存の 16 MiB 境界・LZMA2 preset 5・CRC64 のまま再圧縮しました。基準の全ストリームで公開 SHA-256 を再現し、両方式から同一の 3,774,894,080 B を復元しています。復元＋SHA-256 は既存の 8 並列リーダーを使ったローカルファイル各 3 回の中央値です。[測定条件・各回の結果](https://github.com/hinoshiba/dockerfiles/issues/440)
+
+| 方式 | 配布サイズ | 圧縮 CPU 秒 | 復元＋SHA-256 |
+|---|---:|---:|---:|
+| 現行 LZMA2 | 588,811,660 B | 649.68 | 5.17 秒 |
+| ARM64 BCJ ＋ LZMA2 | 565,768,788 B | 631.05 | 5.10 秒 |
+
+3.91% の削減は 323.93 Mbps 換算で転送約 0.57 秒に相当します。XZ 5.2.10 の実デコーダーは新フィルターを拒否しました。旧クライアントへの配布を続けると、完全な追加アーカイブには 565.77 MB が必要です。有利な 81 フレームだけを配る場合も追加保存は 296.79 MB、転送短縮の試算は約 0.69 秒でした。この条件では現行形式を継続します。[XZ の BCJ フィルター仕様](https://tukaani.org/xz/man/xz.1.html)

@@ -17,6 +17,7 @@ from unittest import mock
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts"))
 from launch import Launcher, Options
+from container_runtime import Runtime
 
 
 class FakeRuntime:
@@ -26,8 +27,8 @@ class FakeRuntime:
         self.runs = []
         self.pulls = []
 
-    def container_state(self, name):
-        return None
+    def lookup_container(self, name):
+        return None, None
 
     def image_exists(self, image):
         return True
@@ -114,11 +115,59 @@ elif argv[:1] == ["run"]:
         for target, creator, mode, explicit, expected in (
                 ('claude', 'hinoshiba', '', '', 'auto'), ('codex', 'docker.io/hinoshiba', 'latest', '', 'auto'),
                 ('claude', 'hinoshiba', 'latest', 'n', 'n'), ('codex', 'other/hinoshiba', '', '', 'n'),
-                ('workbench', 'hinoshiba', '', '', 'n'), ('claude', 'hinoshiba', 'cached', '', 'n')):
+                ('claude', 'hinoshiba', 'cached', '', 'n')):
             with self.subTest(target=target, creator=creator, mode=mode, explicit=explicit), mock.patch.dict(
                     os.environ, dict(self.env, DF_TARGET=target, DF_CREATER=creator, AI_TOOLS=mode,
                                      DF_APPLE_ROOTFS=explicit), clear=True):
                 self.assertEqual(Options().apple_rootfs, expected)
+
+    def test_default_workbench_delivery_respects_engine_platform_origin_and_opt_out(self):
+        for settings, expected in (
+                ({}, 'auto'), ({'DF_CREATER': 'docker.io/hinoshiba', 'AI_TOOLS': 'cached'}, 'auto'),
+                ({'DF_APPLE_ROOTFS': 'n'}, 'n'), ({'DF_APPLE_ROOTFS': 'y'}, 'y'),
+                ({'DF_ENGINE': 'docker'}, 'n'), ({'CONTAINER_DEFAULT_PLATFORM': 'linux/amd64'}, 'n'),
+                ({'DF_LOCALIMG': 'y'}, 'n'), ({'DF_CREATER': 'registry.example/hinoshiba'}, 'n'),
+                ({'DF_CREATER': 'another-user'}, 'n'), ({'DF_TARGET': 'ubuntu'}, 'n')):
+            env = dict(self.env, DF_TARGET='workbench', DF_ENGINE='apple', CONTAINER_DEFAULT_PLATFORM='')
+            with self.subTest(settings=settings), mock.patch.dict(os.environ, {**env, **settings}, clear=True):
+                self.assertEqual(Options().apple_rootfs, expected)
+
+    def test_workbench_auto_uses_local_image_or_falls_back_after_unavailable_delivery(self):
+        for local, error in ((True, None), (False, None), (False, ValueError('invalid release'))):
+            with self.subTest(local=local, error=error), contextlib.ExitStack() as resources:
+                env = dict(self.env, DF_TARGET='workbench', DF_ENGINE='apple', CONTAINER_DEFAULT_PLATFORM='linux/arm64')
+                resources.enter_context(mock.patch.dict(os.environ, env, clear=True))
+                runtime = mock.Mock(engine='apple', new_apple_init=None)
+                runtime.image_exists.return_value = local
+                launcher = Launcher(Options(), runtime)
+                lookup = resources.enter_context(mock.patch('apple_rootfs.Delivery.for_image', return_value=None,
+                                                            side_effect=error))
+                self.assertIsNone(launcher.prepared_root(resources))
+                self.assertEqual(lookup.call_count, 0 if local else 1)
+                self.assertEqual(launcher.ai_prefetch_options(mock.Mock()), (False, False))
+
+    def test_native_workbench_can_load_prepared_helpers_with_the_import_path_restricted(self):
+        import sysconfig
+        stdlib = Path(sysconfig.get_path('stdlib'))
+        env = dict(self.env, DF_TARGET='workbench', DF_ENGINE='apple', CONTAINER_DEFAULT_PLATFORM='linux/arm64')
+        runtime = mock.Mock(engine='apple', binary='container')
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.dict(sys.modules), \
+                mock.patch('native_workbench.Session') as session:
+            for module in ('apple_rootfs', 'apple_rootfs_xz', 'apple_kernel'):
+                sys.modules.pop(module, None)
+            launcher = Launcher(Options(), runtime)
+            session.return_value.open.return_value = contextlib.nullcontext(self.base / 'socket')
+
+            def check_session(**kwargs):
+                self.assertEqual(sys.path, [str(stdlib), str(stdlib / 'lib-dynload')])
+                from apple_kernel import prefetch_init
+                from apple_rootfs import Delivery
+                from apple_rootfs_xz import open_xz
+                self.assertTrue(all(callable(fn) for fn in (prefetch_init, Delivery, open_xz)))
+
+            with mock.patch.object(launcher, 'start', side_effect=check_session) as start:
+                launcher.native_workbench(native_only=True)
+            start.assert_called_once()
 
     def test_package_and_plugin_prefetch_respect_image_capabilities_and_user_state(self):
         env = dict(self.env, DF_TARGET='codex', DF_WORK_DIR=str(self.work), AI_TOOLS='latest')
@@ -417,11 +466,33 @@ elif argv[:1] == ["run"]:
             with mock.patch.object(launcher, "ensure_runtime"), mock.patch.object(launcher, "check_reuse"):
                 launcher.dispatch("start")
                 launcher.dispatch("test")
-                with mock.patch.object(runtime, "container_state", return_value="running"):
+                with mock.patch.object(runtime, "lookup_container", return_value=("running", None)):
                     launcher.dispatch("start")
                 self.assertEqual(runtime.pulls, [(launcher.o.image, True)])
                 launcher.dispatch("pull")
                 self.assertEqual(runtime.pulls[-1], (launcher.o.image, False))
+
+    def test_reuse_validates_the_inspected_guest_and_rechecks_after_a_restart(self):
+        env = dict(self.env, DF_ENGINE="apple", DF_REPO=str(REPO), DF_WORK_DIR=str(self.work),
+                   DF_TARGET="workbench", DF_CNAME="fixture", DF_DOCKER_SOCKET="n", DF_SSH_AGENT="n", DF_SSH_FILES="n")
+        disabled = ["DOCKER_SOCKET_DISABLED=1", "DOCKERFILES_SSH_AGENT_DISABLED=1", "DOCKERFILES_SSH_FILES_DISABLED=1"]
+        def snapshot(state, mounts=()):
+            config = {"initProcess": {"environment": disabled}, "mounts": mounts, "ssh": False}
+            return subprocess.CompletedProcess([], 0, stdout=json.dumps([{"id": "fixture", "status": {"state": state},
+                                                                         "configuration": config}]), stderr="")
+        ok = subprocess.CompletedProcess([], 0)
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch("container_runtime.apple_supported", return_value=True):
+            runtime = Runtime("apple")
+            launcher = Launcher(Options(), runtime)
+            with mock.patch.object(launcher, "ensure_runtime"), mock.patch.object(
+                    runtime, "call", side_effect=[snapshot("running"), ok]) as cli:
+                launcher.dispatch("all")
+                self.assertEqual([args.args[0][0] for args in cli.call_args_list], ["inspect", "exec"])
+            with mock.patch.object(launcher, "ensure_runtime"), mock.patch.object(runtime, "call", side_effect=[
+                    snapshot("stopped"), ok, snapshot("running", [{"destination": "/var/run/docker.sock"}])]) as cli:
+                with self.assertRaisesRegex(RuntimeError, "docker_socket=n"):
+                    launcher.dispatch("all")
+                self.assertEqual([args.args[0][0] for args in cli.call_args_list], ["inspect", "start", "inspect"])
 
     def test_failed_scoped_refresh_requires_a_usable_cached_entrypoint(self):
         runtime = FakeRuntime()

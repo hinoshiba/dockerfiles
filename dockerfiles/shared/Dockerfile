@@ -78,15 +78,15 @@ RUN --mount=type=bind,from=apt-mirrors,source=/build-apt,target=/run/build-apt \
     mkdir /tmp/cpython && cd /tmp/cpython && \
     wget -q "https://www.python.org/ftp/python/${PYTHON_VERSION}/Python-${PYTHON_VERSION}.tgz" && \
     tar -xf "Python-${PYTHON_VERSION}.tgz" --strip-components=1 && \
-    ./configure --enable-optimizations && make -j"$(nproc)" && make install && \
+    ./configure --enable-optimizations && make -j"$(nproc)" && make install COMPILEALL_OPTS="-j0 --hardlink-dupes" && \
     pip${PYTHON_MAJOR} install --no-cache-dir --upgrade pip && \
     pip${PYTHON_MAJOR} install --no-cache-dir --uploaded-prior-to "P${COOLDOWN_DAYS}D" \
         --upgrade pip flake8 pylint mypy black isort xyzservices ruff numpydoc pytest pytest-benchmark && \
     cd / && rm -rf /tmp/cpython /var/lib/apt/lists/* && \
-    library="lib/python${PYTHON_MAJOR}" && mkdir -p /packages/usr/local/lib /layer/usr && \
-    mv "/usr/local/$library" /packages/usr/local/lib/ && mkdir "/usr/local/$library" && \
-    mv "/packages/usr/local/$library/lib-dynload" "/packages/usr/local/$library"/config-* "/usr/local/$library/" && \
-    mv /usr/local /layer/usr/ && find /layer /packages -exec touch -h -d @0 '{}' +
+    library="lib/python${PYTHON_MAJOR}" && mkdir -p /python-packages/usr/local/lib /layer/usr && \
+    mv "/usr/local/$library" /python-packages/usr/local/lib/ && mkdir "/usr/local/$library" && \
+    mv "/python-packages/usr/local/$library/lib-dynload" "/python-packages/usr/local/$library"/config-* "/usr/local/$library/" && \
+    mv /usr/local /layer/usr/ && find /layer /python-packages -exec touch -h -d @0 '{}' +
 
 FROM ubuntu AS common
 LABEL maintainer="s.k.noe@hinoshiba.com"
@@ -114,8 +114,9 @@ RUN ln -s /opt/workbench-tools/cargo /root/.cargo && ln -s /opt/workbench-tools/
 COPY --link --from=rust_builder /layer/ /
 COPY --link --from=go_builder /layer/ /
 COPY --link --from=python_builder /layer/ /
-# Keep the stdlib and installed packages reusable when PGO changes native objects.
-COPY --link --from=python_builder /packages/ /
+# Isolate stdlib/packages from PGO objects. The source path also distinguishes
+# older COPY caches with identical file contents but separate cache inodes.
+COPY --link --from=python_builder /python-packages/ /
 COPY --link --from=node_builder /layer/ /
 RUN python3 -c "import bz2, ctypes, curses, dbm.gnu, lzma, readline, sqlite3, ssl, zlib"
 

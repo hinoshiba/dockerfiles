@@ -80,7 +80,7 @@ help:
 	  'make [all|start|build|pull|attach|stop|test|clean] target=<image>' \
 	  '  engine=auto|apple|docker   auto: Apple silicon/macOS 26+, otherwise Docker' \
 	  '  auto_install=n           Disable automatic installation of missing engines' \
-	  '  apple_rootfs=n|auto|y     Prepared Apple root volume (auto for official latest Claude/Codex, n otherwise)' \
+	  '  apple_rootfs=n|auto|y     Prepared Apple root volume (auto for official Workbench and latest Claude/Codex)' \
 	  '  make target=workbench engine=apple creater=hinoshiba apple_rootfs=y' \
 	  '  localimg=y tag=<tag> creater=<name> cname=<name> cmd="command args"' \
 	  '  root=y daemon=n autorm=n mount=<path> work_dir=<path> port=<port>' \
