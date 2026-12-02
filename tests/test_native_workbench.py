@@ -358,13 +358,14 @@ class DockerSocketMountTests(unittest.TestCase):
                              ['compose', '--project-directory=' + str(project), '-p', 'example', '-f', physical_file,
                               '-frelative.yaml', '--env-file', str(project / 'alternate.env'), 'run', 'service', '-f', file])
             self.assertEqual(os.environ['PWD'], str(project))
-            self.assertEqual(os.environ['COMPOSE_FILE'], physical_file + '|other.yaml')
+            self.assertEqual(os.environ['COMPOSE_FILE'], file + '|other.yaml')
         # Discovery from the shell does not require invoking Docker to read flag metadata.
         self.help_cli.reset_mock()
         with mock.patch.dict(os.environ, base):
             args = ['compose', 'up']
             self.assertEqual(self.client.docker_argv(args), args)
             self.assertEqual(os.environ['PWD'], str(project))
+            self.assertEqual(os.environ['COMPOSE_FILE'], physical_file + '|other.yaml')
             self.help_cli.assert_not_called()
         for argv, env in ((['compose', '-f', file, 'up'], {'DOCKER_CONTEXT': 'remote'}),
                           (['compose', '-f', file, '--host=ssh://remote', 'up'], {})):

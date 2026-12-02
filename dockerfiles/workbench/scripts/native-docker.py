@@ -197,7 +197,7 @@ def docker_argv(argv):
         for index, prefix, _, value in options:
             translated[index] = prefix + workbench_bind_source(value, home_alias)
         compose_files = os.environ.get('COMPOSE_FILE')
-        if compose_files:
+        if compose_files and not any(option in ('-f', '--file') for _, _, option, _ in options):
             separator = os.environ.get('COMPOSE_PATH_SEPARATOR') or os.pathsep
             files = (workbench_bind_source(path, home_alias) for path in compose_files.split(separator))
             os.environ['COMPOSE_FILE'] = separator.join(files)
