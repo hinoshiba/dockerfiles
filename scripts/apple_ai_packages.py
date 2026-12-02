@@ -29,7 +29,7 @@ METADATA_LIMIT = 1024**2
 READY_GRACE = 3.0
 VM_HEAD_START = 0.6
 PROGRESS_INTERVAL = 0.5
-STATES = {'metadata', 'transfer', 'verified', 'timeout', 'cancelled', 'network-or-io',
+STATES = {'metadata', 'transfer', 'verified', 'cache-hit', 'timeout', 'cancelled', 'network-or-io',
           'invalid-metadata', 'invalid-transfer', 'invalid-integrity'}
 
 
@@ -122,7 +122,73 @@ def write_state(directory, tool, state, started, length=0, received=0, rate=0):
         temporary.replace(path)
 
 
-def download(tool, directory, open_url, cancelled=None):
+@contextlib.contextmanager
+def package_store(path):
+    if path is None:
+        yield None
+        return
+    try:
+        path.mkdir(mode=0o700, exist_ok=True)
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        yield None
+        return
+    try:
+        info = os.fstat(fd)
+        private = info.st_uid == os.getuid() and not info.st_mode & 0o077
+        same_volume = info.st_dev == os.stat(tempfile.gettempdir()).st_dev
+        yield fd if private and same_volume else None
+    finally:
+        os.close(fd)
+
+
+def reuse_package(cache, target, expected, limit):
+    """Link a private snapshot, then verify it against this launch's registry metadata."""
+    if cache is None:
+        return 0
+    scratch = target.parent.parent / (target.name + '.check')
+    try:
+        os.link(target.name, scratch, src_dir_fd=cache, follow_symlinks=False)
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        with os.fdopen(os.open(scratch, flags), 'rb') as stream:
+            info = os.fstat(stream.fileno())
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                    or info.st_mode & 0o222 or not 0 < info.st_size <= limit):
+                return 0
+            checksum = hashlib.sha512()
+            remaining = info.st_size
+            while remaining:
+                block = stream.read(min(remaining, 1024**2))
+                if not block:
+                    return 0
+                remaining -= len(block)
+                checksum.update(block)
+            if stream.read(1) or checksum.digest() != expected:
+                return 0
+        scratch.replace(target)
+        return info.st_size
+    except OSError:
+        return 0
+    finally:
+        scratch.unlink(missing_ok=True)
+
+
+def remember_package(cache, source):
+    if cache is None:
+        return
+    # Replacing a name preserves the inode held by every active guest. A
+    # cross-filesystem cache miss must not make a second copy of the package.
+    link = source.parent.parent / (source.name + '.retain')
+    try:
+        os.link(source, link)
+        os.replace(link, source.name, dst_dir_fd=cache)
+    except OSError:
+        pass
+    finally:
+        link.unlink(missing_ok=True)
+
+
+def download(tool, directory, open_url, cancelled=None, *, cache=None):
     started = time.monotonic()
     deadline = started + 30
     state = 'metadata'
@@ -136,6 +202,11 @@ def download(tool, directory, open_url, cancelled=None):
         (url, digest), wrapper = distribution(tool, open_url, deadline, cancelled)
         if cancelled is not None and cancelled.is_set():
             raise InterruptedError('Package handoff completed')
+        target_file = directory / (tool + '.tgz')
+        size = reuse_package(cache, target_file, digest, MAX_TARBALL)
+        if size:
+            write_state(directory, tool, 'cache-hit', started, size, size)
+            return wrapper
         state = 'transfer'
         write_state(directory, tool, state, started)
         with open_url(url, timeout=10) as source, partial.open('xb') as target:
@@ -159,7 +230,8 @@ def download(tool, directory, open_url, cancelled=None):
         if size == 0 or checksum.digest() != digest:
             raise ValueError('npm tarball integrity mismatch')
         partial.chmod(0o444)
-        partial.rename(directory / (tool + '.tgz'))
+        partial.rename(target_file)
+        remember_package(cache, target_file)
         write_state(directory, tool, 'verified', started, length, size)
         return wrapper
     except (OSError, HTTPException, ValueError, KeyError, TypeError) as exc:
@@ -177,10 +249,13 @@ def download(tool, directory, open_url, cancelled=None):
         partial.unlink(missing_ok=True)
 
 
-def download_wrapper(tool, directory, record, open_url, cancelled):
+def download_wrapper(tool, directory, record, open_url, cancelled, *, cache=None):
     if cancelled.is_set():
         return
     url, digest = tarball(record)
+    target_file = directory / (tool + '-wrapper.tgz')
+    if reuse_package(cache, target_file, digest, MAX_WRAPPER):
+        return
     deadline = time.monotonic() + 5
     with open_url(url, timeout=5) as source:
         body = b''.join(chunks(source, MAX_WRAPPER, deadline, cancelled))
@@ -191,21 +266,22 @@ def download_wrapper(tool, directory, record, open_url, cancelled):
         staged.write(body)
         staged.flush()
         os.fchmod(staged.fileno(), 0o444)
-        os.link(staged.name, directory / (tool + '-wrapper.tgz'))
+        os.link(staged.name, target_file)
+    remember_package(cache, target_file)
 
 
-def fetch_one(tool, directory, cancelled, direct=False):
+def fetch_one(tool, directory, cancelled, direct=False, cache=None):
     try:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
-        wrapper = download(tool, directory, opener.open, cancelled)
+        wrapper = download(tool, directory, opener.open, cancelled, cache=cache)
         if direct:
-            download_wrapper(tool, directory, wrapper, opener.open, cancelled)
+            download_wrapper(tool, directory, wrapper, opener.open, cancelled, cache=cache)
     except (OSError, HTTPException, ValueError, KeyError, TypeError):
         # The guest still resolves @latest and installs normally on a miss.
         pass
 
 
-def serve(packages, plugins, direct=False):
+def serve(packages, plugins, direct=False, cache=None, warm=False):
     # Closing the launcher's pipe also releases this staging tree after SIGKILL.
     with tempfile.TemporaryDirectory(prefix='dockerfiles-ai-seeds-') as tmp:
         os.environ['HOME'] = tmp
@@ -223,7 +299,7 @@ def serve(packages, plugins, direct=False):
         try:
             if packages:
                 for tool in TOOLS:
-                    threading.Thread(target=fetch_one, args=(tool, staging / 'packages', stop_packages, direct),
+                    threading.Thread(target=fetch_one, args=(tool, staging / 'packages', stop_packages, direct, cache),
                                      daemon=True).start()
             if plugins:
                 from apple_ai_plugins import prepare
@@ -232,9 +308,10 @@ def serve(packages, plugins, direct=False):
             if sys.stdin.buffer.read(1) == b'H':
                 # The guest tests each fixed name once during startup. Avoid a
                 # second long-running host transfer alongside its npm fallback.
-                timer = threading.Timer(1.0, stop_packages.set)
-                timer.daemon = True
-                timer.start()
+                if not warm:
+                    timer = threading.Timer(1.0, stop_packages.set)
+                    timer.daemon = True
+                    timer.start()
                 sys.stdin.buffer.read(1)
         finally:
             stop_packages.set()
@@ -274,6 +351,7 @@ class Progress:
     total: int = 0
     seconds: float = 0.0
     eta: float = float('inf')
+    reused: bool = False
 
 
 def progress(directory, tool, now):
@@ -290,11 +368,11 @@ def progress(directory, tool, now):
     try:
         published = final.lstat()
         if stat.S_ISREG(published.st_mode):
-            return Progress('verified', published.st_size, total, max(0, changed - started))
+            return Progress('verified', published.st_size, total, max(0, changed - started), reused=state == 'cache-hit')
     except OSError:
         pass
     seconds = max(0, now - started)
-    if state == 'verified':
+    if state in ('verified', 'cache-hit'):
         return Progress('pending', seconds=seconds)
     if state != 'transfer':
         if state not in ('metadata', 'pending'):
@@ -314,7 +392,7 @@ def progress(directory, tool, now):
     return Progress(state, received, total, seconds, eta)
 
 
-def ready_packages(directory):
+def ready_packages(directory, *, warm=False):
     started = time.monotonic()
     while True:
         now = time.monotonic()
@@ -323,7 +401,11 @@ def ready_packages(directory):
         # Only spend startup time on known-length, moving, near-complete
         # transfers. Both packages share one deadline.
         near_completion = any(VM_HEAD_START < item.eta <= remaining + VM_HEAD_START for item in tools.values())
-        if not near_completion or not remaining:
+        # Warm hits need only a metadata request and a local SHA-512 check.
+        # Keep the normal guest path responsive to slow or unavailable metadata.
+        checking_cache = warm and now - started < 1.5 and any(
+            item.state in ('pending', 'metadata') for item in tools.values())
+        if not (checking_cache or near_completion) or not remaining:
             break
         time.sleep(min(0.1, remaining))
     summary = ', '.join(f'{name}={item.state}({item.received}/{item.total}B,{item.seconds:.1f}s)'
@@ -332,12 +414,16 @@ def ready_packages(directory):
     verified = [name for name, item in tools.items() if item.state == 'verified']
     if verified:
         print('[runtime] Verified npm package seeds: ' + ', '.join(verified), file=sys.stderr)
+    reused = [name for name, item in tools.items() if item.reused]
+    if reused:
+        print('[runtime] Reused verified npm archives: ' + ', '.join(reused), file=sys.stderr)
     return bool(verified or any(item.state == 'transfer' and item.received for item in tools.values()))
 
 
 class Pending:
-    def __init__(self, process):
+    def __init__(self, process, *, warm=False):
         self.process = process
+        self.warm = warm
         self.seeds = None
 
     def close(self):
@@ -372,7 +458,7 @@ class Pending:
         if staging is not None:
             directory = staging / 'packages'
             if directory.is_dir():
-                if ready_packages(directory):
+                if ready_packages(directory, warm=self.warm) or self.warm:
                     packages = directory
                 with contextlib.suppress(BrokenPipeError):
                     self.process.stdin.write('H')
@@ -408,7 +494,8 @@ def staging_space(packages, plugins, cache, rootfs_bytes, *, direct=False):
 
 
 @contextlib.contextmanager
-def prefetch(packages=True, plugins=False, *, cache=None, rootfs_bytes=0, direct=False):
+def prefetch(packages=True, plugins=False, *, cache=None, rootfs_bytes=0, direct=False,
+             package_cache=None, warm=False):
     if plugins:
         from apple_ai_plugins import custom_network as custom_git_network
         plugins = not custom_git_network()
@@ -416,17 +503,24 @@ def prefetch(packages=True, plugins=False, *, cache=None, rootfs_bytes=0, direct
     process = None
     if (packages or plugins) and not system_proxy() and staging_space(packages, plugins, cache, rootfs_bytes, direct=direct):
         command = [sys.executable, '-I', str(Path(__file__).resolve())]
+        if warm:
+            command.append('warm')
         if packages:
             command.append('packages')
             if direct:
                 command.append('direct')
         if plugins:
             command.append('plugins')
-        with contextlib.suppress(OSError):
-            process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                       stderr=subprocess.DEVNULL, text=True, start_new_session=True,
-                                       env={'PATH': os.defpath, 'TMPDIR': tempfile.gettempdir()})
-    pending = Pending(process)
+        with package_store(package_cache if packages and direct else None) as fd:
+            worker_env = {'PATH': os.defpath, 'TMPDIR': tempfile.gettempdir()}
+            if fd is not None:
+                worker_env['DF_PACKAGE_CACHE_FD'] = str(fd)
+            if not warm or fd is not None:
+                with contextlib.suppress(OSError):
+                    process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                               stderr=subprocess.DEVNULL, text=True, start_new_session=True,
+                                               env=worker_env, pass_fds=() if fd is None else (fd,))
+    pending = Pending(process, warm=warm)
     try:
         yield pending
     finally:
@@ -436,4 +530,6 @@ def prefetch(packages=True, plugins=False, *, cache=None, rootfs_bytes=0, direct
 if __name__ == '__main__':
     # Isolated Python omits the script directory, including our sibling worker.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    serve('packages' in sys.argv[1:], 'plugins' in sys.argv[1:], 'direct' in sys.argv[1:])
+    cache_fd = os.environ.get('DF_PACKAGE_CACHE_FD')
+    serve('packages' in sys.argv[1:], 'plugins' in sys.argv[1:], 'direct' in sys.argv[1:],
+          int(cache_fd) if cache_fd else None, 'warm' in sys.argv[1:])

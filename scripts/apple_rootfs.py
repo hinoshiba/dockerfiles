@@ -288,9 +288,11 @@ class Delivery:
             targets = ['/etc']
         return ['-ISc', script, domain, ','.join(targets), *argv]
 
+    def image_directory(self, cache):
+        return cache / 'images' / digest(self.layer['digest'])[7:]
+
     def template(self, cache, on_download=None, *, overlap_open=False):
-        key = digest(self.layer['digest'])[7:]
-        directory = cache / 'images' / key
+        directory = self.image_directory(cache)
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         with (directory / 'lock').open('a+b') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)

@@ -52,6 +52,56 @@ class PackageSeedTests(unittest.TestCase):
             return result
         return request
 
+    def test_verified_cache_reuses_current_archives_and_rotates_without_changing_live_mounts(self):
+        tool = 'claude'
+        package = packages.TOOLS[tool]
+        records = self.records(tool)
+        native_url, = [url for url in records if url.endswith('.tgz')]
+        wrapper_url = f"{packages.REGISTRY}/{package}/-/claude-code-1.2.3.tgz"
+        wrapper_record = records[f'{packages.REGISTRY}/{package}/latest']
+        wrapper_record['dist'] = dict(tarball=wrapper_url, integrity=sri(b'wrapper'))
+        records[wrapper_url] = b'wrapper'
+        requests = []
+        def request(url, timeout):
+            requests.append(url)
+            return self.get(records)(url, timeout)
+        with tempfile.TemporaryDirectory() as root, packages.package_store(Path(root) / 'cache') as cache:
+            self.assertIsNotNone(cache)
+            for launch in ('cold', 'warm', 'changed'):
+                directory = Path(root, launch, 'packages')
+                directory.mkdir(parents=True)
+                requests.clear()
+                if launch == 'changed':
+                    records[native_url] = b'updated native'
+                    records[native_url.rsplit('/-/', 1)[0] + '/1.2.3']['dist']['integrity'] = sri(records[native_url])
+                wrapper = packages.download(tool, directory, request, cache=cache)
+                packages.download_wrapper(tool, directory, wrapper, request, threading.Event(), cache=cache)
+                self.assertIn(f'{packages.REGISTRY}/{package}/latest', requests)
+                self.assertEqual(native_url in requests, launch != 'warm')
+                self.assertEqual(wrapper_url in requests, launch == 'cold')
+                self.assertEqual((directory / 'claude.tgz').read_bytes(), records[native_url])
+            self.assertEqual(Path(root, 'warm/packages/claude.tgz').read_bytes(), b'fixture')
+            self.assertEqual(set(os.listdir(cache)), {'claude.tgz', 'claude-wrapper.tgz'})
+
+    def test_cache_checks_digest_owner_mode_and_file_type_before_reusing_bytes(self):
+        with tempfile.TemporaryDirectory() as root, packages.package_store(Path(root) / 'cache') as cache:
+            target = Path(root, 'stage', 'packages', 'codex.tgz')
+            target.parent.mkdir(parents=True)
+            other = Path(root, 'outside')
+            other.write_bytes(b'untouched')
+            slot = Path(root, 'cache', target.name)
+            slot.symlink_to(other)
+            expected = hashlib.sha512(b'untouched').digest()
+            self.assertEqual(packages.reuse_package(cache, target, expected, 9), 0)
+            self.assertFalse(target.exists())
+            slot.unlink()
+            slot.write_bytes(b'bad')
+            slot.chmod(0o444)
+            self.assertEqual(packages.reuse_package(cache, target, expected, 9), 0)
+            slot.chmod(0o600)
+            self.assertEqual(packages.reuse_package(cache, target, hashlib.sha512(b'bad').digest(), 9), 0)
+            self.assertEqual(other.read_bytes(), b'untouched')
+
     def test_official_wrappers_can_resolve_only_their_matching_linux_arm64_payload(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp, 'guest')
@@ -347,7 +397,7 @@ class PackageSeedTests(unittest.TestCase):
 
     def test_handoff_stops_unused_network_work_without_removing_guest_mount(self):
         code = (f'import sys;sys.path.insert(0,{str(ROOT / "scripts")!r});import apple_ai_packages as p;'
-                'p.fetch_one=lambda tool,directory,stop,direct: stop.wait(3) and (directory.parent / tool).touch();'
+                'p.fetch_one=lambda tool,directory,stop,direct,cache: stop.wait(3) and (directory.parent / tool).touch();'
                 'p.serve(True, False)')
         process = subprocess.Popen([sys.executable, '-I', '-c', code], stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, text=True)
