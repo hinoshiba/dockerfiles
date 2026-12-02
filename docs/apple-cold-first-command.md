@@ -429,6 +429,8 @@ python3 tests/benchmark-cold-first-command.py \
 
 公開済みのタグは同じハーネスの `--public` で比較できます。Apple CLI の配布元は専用ループバックですが、リレーは各回の GET を Docker Hub への匿名 HTTPS 要求としてストリーミングし、サイズと SHA-256 を照合します。アプリの blob をローカルに事前取得する処理はありません。比較前にタグを digest に固定し、リレーの HEAD 応答にはそのメタデータを使います。各回の匿名認証、CDN 転送とローカル中継は時間に含まれます。バイト数は成功した OCI オブジェクトとカーネルの応答本文で、HTTP ヘッダー・TLS・認証応答を含みません。カーネルと vminit の配布元は先のローカル条件と共通です。公開レジストリの操作には個人の Docker ログインや Keychain を使用しません。過去の公開リリースを同条件で再計測するには、入力のイメージ参照と完全な index digest を `--public-index IMAGE sha256:…` に指定できます。単一 Make の直接測定では、そのタグが実行前後にも同じ digest を指すことが必要です。
 
+過去の2つの `@sha256:…` を複数回比較する場合は、`--direct-product --public-metadata-cache "$cache_dir"` で計測外の OCI メタデータを再利用できます。専用ディレクトリは `cache_dir=$(mktemp -d)` で作成し、両方の比較に同じ場所を指定します。初回に取得した index と子 manifest の元バイトを保存し、再利用のたびに SHA-256 と descriptor のサイズを照合します。可変タグは毎回レジストリに照会します。各 Make が計測中に使う HOME と Apple ストアは引き続き空から開始します。
+
 ```sh
 release=hinoshiba/workbench:latest
 python3 tests/benchmark-cold-first-command.py \

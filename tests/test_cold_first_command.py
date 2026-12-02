@@ -328,6 +328,7 @@ class PublicSourceTests(unittest.TestCase):
         from cold_public_registry import PublicImage
 
         source = PublicImage.__new__(PublicImage)
+        source.metadata = None
         source.pin = None
         source.client = Mock(tag='weekly')
         body = b'{}'
