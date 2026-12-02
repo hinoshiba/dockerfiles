@@ -31,6 +31,7 @@ def check(home, script):
     installed = plugins()
     settings = json.loads((home / '.claude/settings.json').read_bytes())
     for plugin, repo in PLUGINS.items():
+        assert f'Installed {plugin} with its verified marketplace in user scope.' in first, first
         market = plugin.split('@')[1]
         assert (marketplaces[market]['source'], marketplaces[market]['repo']) == ('github', repo)
         assert settings['extraKnownMarketplaces'][market]['source'] == {'source': 'github', 'repo': repo}

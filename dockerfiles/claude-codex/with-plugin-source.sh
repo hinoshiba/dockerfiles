@@ -41,12 +41,25 @@ origin=$("${git_seed[@]}" config --get remote.origin.url) || without_seed "$@"
 [[ $origin == "$upstream" ]] || without_seed "$@"
 if [[ -n $marketplace ]]; then
     catalog=HEAD:.claude-plugin/marketplace.json
-    length=$("${git_seed[@]}" cat-file -s "$catalog") || exit 1
-    [[ $length =~ ^[0-9]+$ ]] && (( length > 0 && length <= 2 * 1024 * 1024 )) || exit 1
     set -o pipefail
-    "${git_seed[@]}" cat-file blob "$catalog" | jq -es --arg market "$marketplace" --arg plugin "$plugin" \
-        'length == 1 and (.[0] | .name == $market and
-         ([.plugins[] | select(.name == $plugin) | .source] == ["./plugins/" + $plugin]))' >/dev/null || exit 1
+    "${git_seed[@]}" cat-file blob "$catalog" | python3 -ISc '
+import json
+import sys
+
+marketplace, plugin = sys.argv[1:]
+limit = 2 * 1024 * 1024
+raw = sys.stdin.buffer.read(limit + 1)
+if len(raw) > limit:
+    sys.exit(1)
+try:
+    catalog = json.loads(raw)
+    if catalog["name"] != marketplace or not isinstance(catalog["plugins"], list):
+        sys.exit(1)
+    sources = [entry["source"] for entry in catalog["plugins"] if entry["name"] == plugin]
+except (KeyError, TypeError, ValueError, RecursionError):
+    sys.exit(1)
+sys.exit(0 if sources == ["./plugins/" + plugin] else 1)
+' "$marketplace" "$plugin" || exit 1
     # Alternate Git transports must retry through the qualified plugin ID.
     export GIT_ALLOW_PROTOCOL=file
 fi

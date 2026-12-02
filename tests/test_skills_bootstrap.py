@@ -43,7 +43,7 @@ class SkillsBootstrapTests(unittest.TestCase):
         self.assertEqual(result.returncode, status, result.stderr)
         return result
 
-    def stage_sources(self, openai_catalog='openai-codex'):
+    def stage_sources(self, openai_catalog='openai-codex', openai_entries=None):
         mounts = self.root / 'mounts'
         mounts.mkdir()
         for filename in ('setup_skills.sh', 'with-plugin-source.sh'):
@@ -56,7 +56,10 @@ class SkillsBootstrapTests(unittest.TestCase):
             source = self.root / name
             manifest = source / '.claude-plugin/marketplace.json'
             manifest.parent.mkdir(parents=True)
-            manifest.write_text(json.dumps({'name': market, 'plugins': [{'name': plugin, 'source': './plugins/' + plugin}]}))
+            entries = [{'name': plugin, 'source': './plugins/' + plugin}]
+            if name == 'openai' and openai_entries is not None:
+                entries = openai_entries
+            manifest.write_text(json.dumps({'name': market, 'plugins': entries}))
             def git(*args):
                 subprocess.run(['git', '-C', str(source), *args], env=self.env, capture_output=True, check=True)
             git('init', '-q')
@@ -119,6 +122,10 @@ class SkillsBootstrapTests(unittest.TestCase):
 
     def test_empty_user_state_combines_registration_and_user_install(self):
         self.stage_sources()
+        # The published AI stage has Python and does not install jq.
+        jq = self.bin / 'jq'
+        jq.write_text('#!/bin/sh\nexit 127\n')
+        jq.chmod(0o755)
         (self.home / '.claude.json').touch()  # The launcher mounts this empty file on first use.
         self.run_bootstrap('claude')
         self.assertEqual(self.log.read_text().splitlines(), [
@@ -149,6 +156,15 @@ class SkillsBootstrapTests(unittest.TestCase):
 
     def test_renamed_marketplace_keeps_the_expected_plugin_id(self):
         self.stage_sources(openai_catalog='changed-name')
+        self.run_bootstrap('claude')
+        calls = self.log.read_text()
+        self.assertNotIn('plugin install codex --marketplace', calls)
+        self.assertIn('plugin install codex@openai-codex --scope user', calls)
+        self.assertIn('plugin install security-guidance --marketplace', calls)
+
+    def test_duplicate_catalog_plugin_with_external_source_retries_qualified_id(self):
+        self.stage_sources(openai_entries=[{'name': 'codex', 'source': './plugins/codex'},
+                                          {'name': 'codex', 'source': {'source': 'github', 'repo': 'example/other'}}])
         self.run_bootstrap('claude')
         calls = self.log.read_text()
         self.assertNotIn('plugin install codex --marketplace', calls)
