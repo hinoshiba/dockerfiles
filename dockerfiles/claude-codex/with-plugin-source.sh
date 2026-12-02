@@ -45,7 +45,10 @@ if [[ -n $marketplace ]]; then
     [[ $length =~ ^[0-9]+$ ]] && (( length > 0 && length <= 2 * 1024 * 1024 )) || exit 1
     set -o pipefail
     "${git_seed[@]}" cat-file blob "$catalog" | jq -es --arg market "$marketplace" --arg plugin "$plugin" \
-        'length == 1 and (.[0] | .name == $market and ([.plugins[] | select(.name == $plugin)] | length == 1))' >/dev/null || exit 1
+        'length == 1 and (.[0] | .name == $market and
+         ([.plugins[] | select(.name == $plugin) | .source] == ["./plugins/" + $plugin]))' >/dev/null || exit 1
+    # Alternate Git transports must retry through the qualified plugin ID.
+    export GIT_ALLOW_PROTOCOL=file
 fi
 if [[ $name == ecc ]]; then
     pinned=$("${git_seed[@]}" rev-parse --verify 'HEAD^{commit}') || without_seed "$@"

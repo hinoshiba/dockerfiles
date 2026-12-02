@@ -56,7 +56,7 @@ class SkillsBootstrapTests(unittest.TestCase):
             source = self.root / name
             manifest = source / '.claude-plugin/marketplace.json'
             manifest.parent.mkdir(parents=True)
-            manifest.write_text(json.dumps({'name': market, 'plugins': [{'name': plugin}]}))
+            manifest.write_text(json.dumps({'name': market, 'plugins': [{'name': plugin, 'source': './plugins/' + plugin}]}))
             def git(*args):
                 subprocess.run(['git', '-C', str(source), *args], env=self.env, capture_output=True, check=True)
             git('init', '-q')
