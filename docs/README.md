@@ -12,7 +12,7 @@ Apple workbench、子コンテナ、SSH Agent、共有ファイルの検証手�
 
 Apple workbench 内の `docker` は、両エンジンで同じ arm64 イメージを確認できた短いオフラインコマンドを Apple container に振り分けます。Compose や通常のネットワークを使うコマンドは Docker を使います。Mac から `make target=workbench docker_backend=docker` で起動すると、そのセッションの `docker` を Docker に固定できます。開いているシェルでは `WORKBENCH_DOCKER_BACKEND=docker docker run …` で 1 回だけ切り替えられます。[対象コマンドと実行条件](container-runtimes.md#通常の-workbench-で-docker-コマンドの実行先を選ぶ)
 
-Apple silicon Mac で公開イメージを初めて取得して最新版の CLI を使うとき、`make target=claude` と `make target=codex` は利用可能な準備済みディスクを自動で選びます。通常の OCI レイヤーから起動するには `make target=codex apple_rootfs=n` のように指定します。workbench の初回取得で準備済みディスクを使うには `make target=workbench apple_rootfs=auto` を実行します。[両 CLI とプラグインの初回起動時間](apple-cold-first-command.md#公開-ai-の両-cli-とプラグインの実行時間)・[起動オプション](options.md)・[配布と検証](apple-rootfs-publication.md)
+Apple silicon Mac で公式イメージを初めて取得するとき、`make target=workbench` と、最新版 CLI を使う `make target=claude`・`make target=codex` は利用可能な準備済みディスクを自動で選びます。通常の OCI レイヤーから起動するには `make target=codex apple_rootfs=n` のように指定します。通常のイメージを取得済みの場合はそのイメージを使います。[両 CLI とプラグインの初回起動時間](apple-cold-first-command.md#公開-ai-の両-cli-とプラグインの実行時間)・[起動オプション](options.md)・[配布と検証](apple-rootfs-publication.md)
 
 ## 基本的な使い方
 

@@ -115,11 +115,59 @@ elif argv[:1] == ["run"]:
         for target, creator, mode, explicit, expected in (
                 ('claude', 'hinoshiba', '', '', 'auto'), ('codex', 'docker.io/hinoshiba', 'latest', '', 'auto'),
                 ('claude', 'hinoshiba', 'latest', 'n', 'n'), ('codex', 'other/hinoshiba', '', '', 'n'),
-                ('workbench', 'hinoshiba', '', '', 'n'), ('claude', 'hinoshiba', 'cached', '', 'n')):
+                ('claude', 'hinoshiba', 'cached', '', 'n')):
             with self.subTest(target=target, creator=creator, mode=mode, explicit=explicit), mock.patch.dict(
                     os.environ, dict(self.env, DF_TARGET=target, DF_CREATER=creator, AI_TOOLS=mode,
                                      DF_APPLE_ROOTFS=explicit), clear=True):
                 self.assertEqual(Options().apple_rootfs, expected)
+
+    def test_default_workbench_delivery_respects_engine_platform_origin_and_opt_out(self):
+        for settings, expected in (
+                ({}, 'auto'), ({'DF_CREATER': 'docker.io/hinoshiba', 'AI_TOOLS': 'cached'}, 'auto'),
+                ({'DF_APPLE_ROOTFS': 'n'}, 'n'), ({'DF_APPLE_ROOTFS': 'y'}, 'y'),
+                ({'DF_ENGINE': 'docker'}, 'n'), ({'CONTAINER_DEFAULT_PLATFORM': 'linux/amd64'}, 'n'),
+                ({'DF_LOCALIMG': 'y'}, 'n'), ({'DF_CREATER': 'registry.example/hinoshiba'}, 'n'),
+                ({'DF_CREATER': 'another-user'}, 'n'), ({'DF_TARGET': 'ubuntu'}, 'n')):
+            env = dict(self.env, DF_TARGET='workbench', DF_ENGINE='apple', CONTAINER_DEFAULT_PLATFORM='')
+            with self.subTest(settings=settings), mock.patch.dict(os.environ, {**env, **settings}, clear=True):
+                self.assertEqual(Options().apple_rootfs, expected)
+
+    def test_workbench_auto_uses_local_image_or_falls_back_after_unavailable_delivery(self):
+        for local, error in ((True, None), (False, None), (False, ValueError('invalid release'))):
+            with self.subTest(local=local, error=error), contextlib.ExitStack() as resources:
+                env = dict(self.env, DF_TARGET='workbench', DF_ENGINE='apple', CONTAINER_DEFAULT_PLATFORM='linux/arm64')
+                resources.enter_context(mock.patch.dict(os.environ, env, clear=True))
+                runtime = mock.Mock(engine='apple', new_apple_init=None)
+                runtime.image_exists.return_value = local
+                launcher = Launcher(Options(), runtime)
+                lookup = resources.enter_context(mock.patch('apple_rootfs.Delivery.for_image', return_value=None,
+                                                            side_effect=error))
+                self.assertIsNone(launcher.prepared_root(resources))
+                self.assertEqual(lookup.call_count, 0 if local else 1)
+                self.assertEqual(launcher.ai_prefetch_options(mock.Mock()), (False, False))
+
+    def test_native_workbench_can_load_prepared_helpers_with_the_import_path_restricted(self):
+        import sysconfig
+        stdlib = Path(sysconfig.get_path('stdlib'))
+        env = dict(self.env, DF_TARGET='workbench', DF_ENGINE='apple', CONTAINER_DEFAULT_PLATFORM='linux/arm64')
+        runtime = mock.Mock(engine='apple', binary='container')
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.dict(sys.modules), \
+                mock.patch('native_workbench.Session') as session:
+            for module in ('apple_rootfs', 'apple_rootfs_xz', 'apple_kernel'):
+                sys.modules.pop(module, None)
+            launcher = Launcher(Options(), runtime)
+            session.return_value.open.return_value = contextlib.nullcontext(self.base / 'socket')
+
+            def check_session(**kwargs):
+                self.assertEqual(sys.path, [str(stdlib), str(stdlib / 'lib-dynload')])
+                from apple_kernel import prefetch_init
+                from apple_rootfs import Delivery
+                from apple_rootfs_xz import open_xz
+                self.assertTrue(all(callable(fn) for fn in (prefetch_init, Delivery, open_xz)))
+
+            with mock.patch.object(launcher, 'start', side_effect=check_session) as start:
+                launcher.native_workbench(native_only=True)
+            start.assert_called_once()
 
     def test_package_and_plugin_prefetch_respect_image_capabilities_and_user_state(self):
         env = dict(self.env, DF_TARGET='codex', DF_WORK_DIR=str(self.work), AI_TOOLS='latest')
