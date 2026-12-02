@@ -16,7 +16,8 @@ PUBLISH_INPUTS = {
     '.github/workflows/publish_group.yml',
 }
 SCREEN_FIXTURES = {'tests/screen-vim-grid.sh', 'tests/screen-vim-grid.vim'}
-NATIVE_RELEASE = {'scripts/native_composite_release.py', '.github/workflows/publish_native_composites.yml'}
+COMPOSITE_RELEASE_INPUTS = {'scripts/apple_rootfs_xz.py', 'scripts/native_composite_release.py',
+                            '.github/workflows/publish_native_composites.yml'}
 
 
 def plan(repo, paths):
@@ -27,9 +28,7 @@ def plan(repo, paths):
                      if path.startswith(('dockerfiles/', 'version/', APPLE_PUBLISH_ACTION)) or path in PUBLISH_INPUTS]
     validate_all = not {'scripts/plan_image_changes.py', '.github/workflows/publish_selected_group.yml'}.isdisjoint(paths)
     screen_changed = not SCREEN_FIXTURES.isdisjoint(paths)
-    release_targets = set(COMPOSITES) if not NATIVE_RELEASE.isdisjoint(paths) else set()
-    if 'scripts/apple_rootfs_xz.py' in paths:
-        release_targets.add('claude-codex')
+    release_targets = set(COMPOSITES) if not COMPOSITE_RELEASE_INPUTS.isdisjoint(paths) else set()
     validate = [image for image in IMAGES
                 if validate_all or (image == 'workbench' and screen_changed)
                 or image in release_targets or affected(repo, image, paths)]
