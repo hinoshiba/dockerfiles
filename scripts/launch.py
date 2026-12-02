@@ -585,11 +585,10 @@ class Launcher:
                     if not (packages or plugins):
                         return
                     from apple_ai_packages import prefetch
-                    package_cache = delivery.image_directory(cache) / 'packages' if keep_packages else None
                     staging = attempt.enter_context(prefetch(
                         packages=packages, plugins=plugins and not warm, direct=direct,
                         cache=cache, rootfs_bytes=0 if warm else delivery.allocated_size,
-                        package_cache=package_cache, warm=warm))
+                        disk_digest=delivery.layer['digest'] if keep_packages else None, warm=warm))
 
                 def configure_guest(*, downloading=False):
                     nonlocal domain, shim

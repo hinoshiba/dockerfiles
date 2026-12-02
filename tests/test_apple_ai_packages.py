@@ -28,6 +28,30 @@ def sri(data):
 
 
 class PackageSeedTests(unittest.TestCase):
+    @contextlib.contextmanager
+    def cache(self, root):
+        disk = 'a' * 64
+        (Path(root) / 'images' / disk).mkdir(parents=True)
+        with packages.package_store(Path(root), 'sha256:' + disk) as cache:
+            yield cache
+
+    def test_cache_never_traverses_linked_template_or_packages_directories(self):
+        disk = 'a' * 64
+        for component in ('images', disk, 'packages'):
+            with self.subTest(component=component), tempfile.TemporaryDirectory() as root:
+                path = Path(root)
+                outside = path / 'outside'
+                outside.mkdir()
+                for name in ('images', disk, 'packages'):
+                    path = path / name
+                    if name == component:
+                        path.symlink_to(outside, target_is_directory=True)
+                        break
+                    path.mkdir()
+                with packages.package_store(Path(root), 'sha256:' + disk) as cache:
+                    self.assertIsNone(cache)
+                self.assertEqual(list(outside.iterdir()), [])
+
     def records(self, tool):
         package = packages.TOOLS[tool]
         native = package + '-linux-arm64'
@@ -65,7 +89,7 @@ class PackageSeedTests(unittest.TestCase):
         def request(url, timeout):
             requests.append(url)
             return self.get(records)(url, timeout)
-        with tempfile.TemporaryDirectory() as root, packages.package_store(Path(root) / 'cache') as cache:
+        with tempfile.TemporaryDirectory() as root, self.cache(root) as cache:
             self.assertIsNotNone(cache)
             for launch in ('cold', 'warm', 'changed'):
                 directory = Path(root, launch, 'packages')
@@ -83,13 +107,13 @@ class PackageSeedTests(unittest.TestCase):
             self.assertEqual(Path(root, 'warm/packages/claude.tgz').read_bytes(), b'fixture')
             self.assertEqual(set(os.listdir(cache)), {'claude.tgz', 'claude-wrapper.tgz'})
 
-    def test_cache_checks_digest_owner_mode_and_file_type_before_reusing_bytes(self):
-        with tempfile.TemporaryDirectory() as root, packages.package_store(Path(root) / 'cache') as cache:
+    def test_cache_checks_digest_mode_and_file_type_before_reusing_bytes(self):
+        with tempfile.TemporaryDirectory() as root, self.cache(root) as cache:
             target = Path(root, 'stage', 'packages', 'codex.tgz')
             target.parent.mkdir(parents=True)
             other = Path(root, 'outside')
             other.write_bytes(b'untouched')
-            slot = Path(root, 'cache', target.name)
+            slot = Path(root, 'images', 'a' * 64, 'packages', target.name)
             slot.symlink_to(other)
             expected = hashlib.sha512(b'untouched').digest()
             self.assertEqual(packages.reuse_package(cache, target, expected, 9), 0)
@@ -394,6 +418,34 @@ class PackageSeedTests(unittest.TestCase):
                 request.assert_not_called()
             self.assertEqual(packages.progress(directory, 'codex', time.monotonic()).state, 'cancelled')
             self.assertEqual(list(directory.iterdir()), [])
+
+    def test_warm_handoff_waits_for_a_moving_replacement_but_not_a_stalled_object(self):
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root, 'packages')
+            directory.mkdir()
+            (directory.parent / 'claude.done').touch()
+            clock = [0.0]
+            def delay(seconds):
+                clock[0] += seconds
+                if clock[0] >= 4:
+                    (directory.parent / 'codex.done').touch()
+            def current(directory, tool, now):
+                if tool == 'claude':
+                    return packages.Progress('network-or-io')
+                if (directory.parent / 'codex.done').exists():
+                    return packages.Progress('verified')
+                return packages.Progress('transfer', 2, 10, eta=4 - now)
+            with patch.object(packages, 'progress', current), patch.object(packages.time, 'sleep', delay), \
+                    patch.object(packages.time, 'monotonic', lambda: clock[0]), contextlib.redirect_stderr(io.StringIO()):
+                self.assertTrue(packages.ready_packages(directory, warm=True))
+                self.assertGreaterEqual(clock[0], 4)
+            (directory.parent / 'codex.done').unlink()
+            clock[0] = 0.0
+            with patch.object(packages, 'progress', return_value=packages.Progress('transfer', 2, 10)), \
+                    patch.object(packages.time, 'sleep', delay), patch.object(packages.time, 'monotonic', lambda: clock[0]), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                self.assertFalse(packages.ready_packages(directory, warm=True))
+                self.assertLess(clock[0], 4)
 
     def test_handoff_stops_unused_network_work_without_removing_guest_mount(self):
         code = (f'import sys;sys.path.insert(0,{str(ROOT / "scripts")!r});import apple_ai_packages as p;'

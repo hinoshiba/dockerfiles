@@ -180,7 +180,7 @@ elif argv[:1] == ["run"]:
         for cached, bad_shim, retain in [(False, False, 'y'), (True, False, 'y'), (True, False, 'n'), (False, True, 'y')]:
             phases = []
             image = mock.Mock(allocated_size=4096)
-            image.image_directory.return_value = self.base
+            image.layer = {'digest': 'sha256:' + '1' * 64}
             image.network_domain.side_effect = lambda _: phases.append('checked config') or 'example'
             def shim(*args):
                 phases.append('shim')

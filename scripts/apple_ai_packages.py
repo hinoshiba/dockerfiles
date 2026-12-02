@@ -123,23 +123,30 @@ def write_state(directory, tool, state, started, length=0, received=0, rate=0):
 
 
 @contextlib.contextmanager
-def package_store(path):
-    if path is None:
+def package_store(root, disk_digest):
+    if root is None or not disk_digest or not re.fullmatch(r'sha256:[0-9a-f]{64}', disk_digest):
         yield None
         return
-    try:
-        path.mkdir(mode=0o700, exist_ok=True)
-        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    except OSError:
-        yield None
-        return
-    try:
-        info = os.fstat(fd)
-        private = info.st_uid == os.getuid() and not info.st_mode & 0o077
-        same_volume = info.st_dev == os.stat(tempfile.gettempdir()).st_dev
-        yield fd if private and same_volume else None
-    finally:
-        os.close(fd)
+    # Keep every lookup under the same directory handles, even if a concurrent
+    # clean removes the template or a filesystem entry is a symlink.
+    with contextlib.ExitStack() as handles:
+        fd = None
+        try:
+            for name in (root, 'images', disk_digest[7:], 'packages'):
+                if name == 'packages':
+                    with contextlib.suppress(FileExistsError):
+                        os.mkdir(name, mode=0o700, dir_fd=fd)
+                fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+                handles.callback(os.close, fd)
+                info = os.fstat(fd)
+                forbidden = 0o077 if name in (root, 'packages') else 0o022
+                if info.st_uid != os.getuid() or info.st_mode & forbidden:
+                    raise PermissionError('Unsafe package cache directory')
+            if info.st_dev != os.stat(tempfile.gettempdir()).st_dev:
+                fd = None
+        except OSError:
+            fd = None
+        yield fd
 
 
 def reuse_package(cache, target, expected, limit):
@@ -279,6 +286,10 @@ def fetch_one(tool, directory, cancelled, direct=False, cache=None):
     except (OSError, HTTPException, ValueError, KeyError, TypeError):
         # The guest still resolves @latest and installs normally on a miss.
         pass
+    finally:
+        if cache is not None:
+            with contextlib.suppress(OSError):
+                (directory.parent / (tool + '.done')).touch()
 
 
 def serve(packages, plugins, direct=False, cache=None, warm=False):
@@ -308,7 +319,9 @@ def serve(packages, plugins, direct=False, cache=None, warm=False):
             if sys.stdin.buffer.read(1) == b'H':
                 # The guest tests each fixed name once during startup. Avoid a
                 # second long-running host transfer alongside its npm fallback.
-                if not warm:
+                if warm:
+                    stop_packages.set()
+                else:
                     timer = threading.Timer(1.0, stop_packages.set)
                     timer.daemon = True
                     timer.start()
@@ -397,15 +410,16 @@ def ready_packages(directory, *, warm=False):
     while True:
         now = time.monotonic()
         tools = {tool: progress(directory, tool, now) for tool in TOOLS}
-        remaining = max(0, started + READY_GRACE - now)
-        # Only spend startup time on known-length, moving, near-complete
-        # transfers. Both packages share one deadline.
-        near_completion = any(VM_HEAD_START < item.eta <= remaining + VM_HEAD_START for item in tools.values())
-        # Warm hits need only a metadata request and a local SHA-512 check.
-        # Keep the normal guest path responsive to slow or unavailable metadata.
-        checking_cache = warm and now - started < 1.5 and any(
-            item.state in ('pending', 'metadata') for item in tools.values())
-        if not (checking_cache or near_completion) or not remaining:
+        remaining = max(0, started + (30 if warm else READY_GRACE) - now)
+        if warm:
+            pending = [item for name, item in tools.items() if not (directory.parent / (name + '.done')).is_file()]
+            # Finish a healthy replacement once, before the guest starts its
+            # own installer. A slow lookup or a stalled download falls back.
+            should_wait = pending and (now - started < READY_GRACE or
+                                       all(item.state == 'verified' or item.eta <= remaining for item in pending))
+        else:
+            should_wait = any(VM_HEAD_START < item.eta <= remaining + VM_HEAD_START for item in tools.values())
+        if not should_wait or not remaining:
             break
         time.sleep(min(0.1, remaining))
     summary = ', '.join(f'{name}={item.state}({item.received}/{item.total}B,{item.seconds:.1f}s)'
@@ -417,7 +431,7 @@ def ready_packages(directory, *, warm=False):
     reused = [name for name, item in tools.items() if item.reused]
     if reused:
         print('[runtime] Reused verified npm archives: ' + ', '.join(reused), file=sys.stderr)
-    return bool(verified or any(item.state == 'transfer' and item.received for item in tools.values()))
+    return bool(verified or (not warm and any(item.state == 'transfer' and item.received for item in tools.values())))
 
 
 class Pending:
@@ -458,7 +472,7 @@ class Pending:
         if staging is not None:
             directory = staging / 'packages'
             if directory.is_dir():
-                if ready_packages(directory, warm=self.warm) or self.warm:
+                if ready_packages(directory, warm=self.warm):
                     packages = directory
                 with contextlib.suppress(BrokenPipeError):
                     self.process.stdin.write('H')
@@ -495,7 +509,7 @@ def staging_space(packages, plugins, cache, rootfs_bytes, *, direct=False):
 
 @contextlib.contextmanager
 def prefetch(packages=True, plugins=False, *, cache=None, rootfs_bytes=0, direct=False,
-             package_cache=None, warm=False):
+             disk_digest=None, warm=False):
     if plugins:
         from apple_ai_plugins import custom_network as custom_git_network
         plugins = not custom_git_network()
@@ -511,7 +525,7 @@ def prefetch(packages=True, plugins=False, *, cache=None, rootfs_bytes=0, direct
                 command.append('direct')
         if plugins:
             command.append('plugins')
-        with package_store(package_cache if packages and direct else None) as fd:
+        with package_store(cache, disk_digest if packages and direct else None) as fd:
             worker_env = {'PATH': os.defpath, 'TMPDIR': tempfile.gettempdir()}
             if fd is not None:
                 worker_env['DF_PACKAGE_CACHE_FD'] = str(fd)
