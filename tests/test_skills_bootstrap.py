@@ -26,6 +26,7 @@ class SkillsBootstrapTests(unittest.TestCase):
         for name in ('claude', 'codex', 'npx'):
             file = self.bin / name
             file.write_text('#!/bin/bash\necho "$0 $*" >> "$CALL_LOG"\n'
+                            'if [[ -n ${PREFERENCE_LOG:-} ]]; then echo "${CLAUDE_CODE_PLUGIN_PREFER_HTTPS-unset} $*" >> "$PREFERENCE_LOG"; fi\n'
                             'if [[ -n ${REJECT_COMBINED:-} && $* == "plugin install $REJECT_COMBINED --marketplace "* ]]; then exit 2; fi\n'
                             'case "$*" in *"plugin install"*|*"cc-plugin-codex"*) exit "${FAIL_INSTALL:-0}";; esac\n')
             file.chmod(0o755)
@@ -135,12 +136,27 @@ class SkillsBootstrapTests(unittest.TestCase):
 
     def test_only_failed_combined_install_retries_with_explicit_marketplace(self):
         self.stage_sources()
-        self.run_bootstrap('claude', REJECT_COMBINED='security-guidance')
+        preferences = self.root / 'preferences'
+        self.run_bootstrap('claude', REJECT_COMBINED='security-guidance', PREFERENCE_LOG=str(preferences))
+        for line in preferences.read_text().splitlines():
+            self.assertEqual(line.split()[0], '1' if ' --marketplace ' in line else 'unset', line)
         calls = self.log.read_text()
         self.assertIn('plugin marketplace add anthropics/claude-plugins-official', calls)
         self.assertIn('plugin install security-guidance@claude-plugins-official --scope user', calls)
         self.assertNotIn('plugin marketplace add openai/codex-plugin-cc', calls)
         self.assertTrue((self.home / '.claude/.standard-skills.bootstrap').is_file())
+
+    def test_custom_transport_preference_keeps_the_qualified_install(self):
+        self.stage_sources()
+        for value in ('0', '', 'custom'):
+            with self.subTest(value=value), tempfile.TemporaryDirectory(dir=self.root) as home:
+                preferences = Path(home) / 'preferences'
+                self.run_bootstrap('claude', HOME=home, PREFERENCE_LOG=str(preferences),
+                                   CLAUDE_CODE_PLUGIN_PREFER_HTTPS=value)
+                calls = preferences.read_text().splitlines()
+                self.assertIn(value + ' plugin install codex@openai-codex --scope user', calls)
+                self.assertIn(value + ' plugin install security-guidance@claude-plugins-official --scope user', calls)
+                self.assertTrue(all(call.startswith(value + ' ') and ' --marketplace ' not in call for call in calls))
 
     def test_two_launchers_sharing_an_empty_home_register_once(self):
         self.stage_sources()

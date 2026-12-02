@@ -12,8 +12,14 @@ case "$name" in
 esac
 seed=/run/dockerfiles-ai-plugins/"$name".git
 marketplace=""
+git_config_count=2
 if [[ ${1:-} == --install-standard ]]; then
     plugin=$2 marketplace=$3 repository=$4
+    case "$name:$plugin@$marketplace" in
+        openai:codex@openai-codex|official:security-guidance@claude-plugins-official) ;;
+        *) exit 1 ;;
+    esac
+    [[ ${CLAUDE_CODE_PLUGIN_PREFER_HTTPS-1} == 1 ]] || exit 1
     [[ "$upstream" == "https://github.com/$repository.git" ]] || exit 1
     set -- plugin install "$plugin" --marketplace "$repository" --scope user
 fi
@@ -60,14 +66,18 @@ except (KeyError, TypeError, ValueError, RecursionError):
     sys.exit(1)
 sys.exit(0 if sources == ["./plugins/" + plugin] else 1)
 ' "$marketplace" "$plugin" || exit 1
-    # Alternate Git transports must retry through the qualified plugin ID.
-    export GIT_ALLOW_PROTOCOL=file
+    # Claude filters GIT_ALLOW_PROTOCOL from its git subprocesses. Git config
+    # enforces the local transport, and the HTTPS preference skips Claude's SSH probe.
+    git_config_count=4
+    export GIT_CONFIG_KEY_2=protocol.allow GIT_CONFIG_VALUE_2=never
+    export GIT_CONFIG_KEY_3=protocol.file.allow GIT_CONFIG_VALUE_3=always
+    export GIT_ALLOW_PROTOCOL=file CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1
 fi
 if [[ $name == ecc ]]; then
     pinned=$("${git_seed[@]}" rev-parse --verify 'HEAD^{commit}') || without_seed "$@"
     [[ $pinned == c05b2d6614f62f6db0047669aa4eefb223d478f9 ]] || without_seed "$@"
 fi
-if env GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0="url.file://$seed.insteadOf" GIT_CONFIG_VALUE_0="$upstream" \
+if env GIT_CONFIG_COUNT="$git_config_count" GIT_CONFIG_KEY_0="url.file://$seed.insteadOf" GIT_CONFIG_VALUE_0="$upstream" \
         GIT_CONFIG_KEY_1=safe.directory GIT_CONFIG_VALUE_1="$seed" claude "$@"; then
     if [[ -n $marketplace ]]; then
         printf '[skills] Installed %s@%s with its verified marketplace in user scope.\n' "$plugin" "$marketplace"

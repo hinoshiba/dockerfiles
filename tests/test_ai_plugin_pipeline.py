@@ -23,7 +23,7 @@ elif args[:2] in (['-iu', 'fixture'], ['-u', 'fixture']):
 else:
     raise SystemExit('unexpected guest identity: ' + repr(args))
 for name in ('DOCKERFILES_AI_PACKAGE_SEEDS', 'DOCKERFILES_AI_DIRECT_SEEDS',
-             'DOCKERFILES_AI_DEFAULT_RESOLVER', 'DOCKERFILES_AI_PLUGIN_SEEDS'):
+             'DOCKERFILES_AI_DEFAULT_RESOLVER', 'DOCKERFILES_AI_PLUGIN_SEEDS', 'CLAUDE_CODE_PLUGIN_PREFER_HTTPS'):
     os.environ.pop(name, None)
 if args[0] == 'env':
     args.pop(0)
@@ -51,6 +51,7 @@ if args[0] == '/usr/local/libexec/install-latest-ai':
     sys.exit(17 if os.getenv('FAIL_TOOL') == tool else 0)
 if args[:2] == ['bash', '/usr/local/bin/setup_skills.sh']:
     scope = args[2]
+    assert os.getenv('CLAUDE_CODE_PLUGIN_PREFER_HTTPS') == (os.getenv('EXPECTED_HTTPS') if scope == 'claude' else None)
     assert os.environ['DOCKERFILES_AI_PLUGIN_SEEDS'] == '1'
     assert '/run/dockerfiles-codex/bin' in os.environ['PATH'].split(os.pathsep)
     if os.getenv('SKILLS_BOOTSTRAP') == '0':
@@ -123,7 +124,7 @@ exec_usershell /bin/bash
         self.addCleanup(finish)
 
     def check_order(self, first, second):
-        self.start(FAIL_SKILLS=second)
+        self.start(FAIL_SKILLS=second, CLAUDE_CODE_PLUGIN_PREFER_HTTPS='0', EXPECTED_HTTPS='0')
         self.expect('install ' + second)
         self.allow('install-' + first)
         self.expect('skills ' + first)

@@ -53,6 +53,6 @@ class NativeWorkflowTests(unittest.TestCase):
         self.assertEqual(native.count('uses: docker/bake-action'), 1)
         references = [line.strip() for line in native.splitlines() if 'steps.bake.outputs.metadata' in line]
         self.assertCountEqual(references, [
-            "WORKBENCH_DIGEST: ${{ fromJSON(steps.bake.outputs.metadata)['workbench']['containerimage.digest'] }}",
-            "AI_DIGEST: ${{ fromJSON(steps.bake.outputs.metadata)['claude-codex']['containerimage.digest'] }}",
+            "WORKBENCH_DIGEST: ${{ fromJSON(steps.bake.outputs.metadata || '{}')['workbench']['containerimage.digest'] }}",
+            "AI_DIGEST: ${{ fromJSON(steps.bake.outputs.metadata || '{}')['claude-codex']['containerimage.digest'] }}",
         ])

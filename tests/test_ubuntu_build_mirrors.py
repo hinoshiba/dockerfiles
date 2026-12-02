@@ -61,11 +61,25 @@ class UbuntuBuildMirrors(unittest.TestCase):
                 f'http://{host}.ubuntu.com/ubuntu/\tpriority:3'])
         self.assertEqual((output / 'ubuntu.sources').read_text(), expected)
 
-    def test_arm64_keeps_distro_sources_including_ports(self):
-        source = SAMPLE.replace('http://archive.ubuntu.com/ubuntu/', 'http://ports.ubuntu.com/ubuntu-ports/')
-        output = self.generate('arm64', source)
-        self.assertEqual((output / 'ubuntu.sources').read_text(), source)
-        self.assertEqual(len(list(output.iterdir())), 1)
+    def test_arm64_uses_canonical_ports_hosts_only_for_the_shipped_uri(self):
+        upstream = 'http://ports.ubuntu.com/ubuntu-ports/'
+        source = SAMPLE.replace('http://archive.ubuntu.com/ubuntu/', upstream).replace(
+            'http://security.ubuntu.com/ubuntu/', upstream)
+        extra = '\nURIs: https://ports.ubuntu.com/ubuntu-ports/\nURIs: http://archive.ubuntu.com/ubuntu/\n'
+        output = self.generate('arm64', source + extra)
+        self.assertEqual((output / 'ubuntu.sources').read_text(),
+                         source.replace(upstream, 'mirror+file:/run/build-apt/ports.list') + extra)
+        self.assertEqual((output / 'ports.list').read_text().splitlines(), [
+            'http://azure.ports.ubuntu.com/ubuntu-ports/\tpriority:1',
+            'http://ports.ubuntu.com/ubuntu-ports/\tpriority:2',
+            'http://us.ports.ubuntu.com/ubuntu-ports/\tpriority:3'])
+
+    def test_arm64_with_new_archive_uri_keeps_distro_sources(self):
+        self.assertEqual((self.generate('arm64', SAMPLE) / 'ubuntu.sources').read_text(), SAMPLE)
+
+    def test_other_architectures_keep_the_distro_ports(self):
+        source = 'URIs: http://ports.ubuntu.com/ubuntu-ports/\n'
+        self.assertEqual((self.generate('riscv64', source) / 'ubuntu.sources').read_text(), source)
 
     def test_legacy_sources_list_is_left_to_apt(self):
         output = self.generate('amd64', None)
