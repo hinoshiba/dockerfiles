@@ -48,6 +48,15 @@ for proc in Path('/proc').glob('[0-9]*'):
                 with (proc/'fd/0').open('rb', buffering=0) as terminal:
                     item['ttyDimensions']=list(struct.unpack('HHHH', fcntl.ioctl(terminal,termios.TIOCGWINSZ,bytes(8)))[:2])
                 item['waitChannel']=(proc/'wchan').read_text().strip()
+                children=(proc/'task'/proc.name/'children').read_text().split()
+                commands=[]
+                for pid in children[:16]:
+                    try:
+                        command=(Path('/proc')/pid/'comm').read_text().strip()
+                        commands.append(command if command in ('bash','sh','git','curl','vim','screen') else 'other')
+                    except FileNotFoundError:
+                        pass
+                item['children']=commands
                 try:
                     call=(proc/'syscall').read_text().split()[0]
                     item['activeSyscall']=int(call) if call.lstrip('-').isdigit() else None
@@ -152,12 +161,17 @@ def observations(runtime, name, env, home, previous_sizes, process, phase, recor
             detail['windowAfterAction'] = initial_display(guest, screen)
             detail['guestLogsAfterAction'] = parsed(guest('python3', '-I', '-c', LOG_STATE, json.dumps(offset)))
             proof = home / 'work/diagnostic-vim'
-            cmd = '\x1b:call writefile(["ready"], expand("$HOME/work/diagnostic-vim"))\r'
+            cmd = ('\x1b:call writefile(["ready", string(v:vim_did_enter), string(&lines), string(&columns), '
+                   '&term], expand("$HOME/work/diagnostic-vim"))\r')
             if screen('-p', '0', '-X', 'stuff', cmd).returncode == 0:
                 deadline = time.monotonic() + 3
                 while not proof.exists() and time.monotonic() < deadline:
                     time.sleep(.1)
-                detail['vimCommandReachedHost'] = proof.exists() and proof.read_text().strip() == 'ready'
+                contents = proof.read_text().splitlines() if proof.exists() else []
+                detail['vimCommandReachedHost'] = bool(contents) and contents[0] == 'ready'
+                if len(contents) == 5 and all(x.isdigit() for x in contents[1:4]):
+                    detail['vimInternal'] = dict(didEnter=contents[1] == '1', rows=int(contents[2]),
+                                                 columns=int(contents[3]), screenTerm=contents[4] == 'screen-256color')
 
     report = directory / (prefix + '.json')
     with report.open('x') as stream:
