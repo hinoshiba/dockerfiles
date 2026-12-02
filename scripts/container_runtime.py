@@ -233,8 +233,35 @@ class Runtime:
     def pull(self, image: str, *, for_run: bool = False):
         if self.engine == "docker":
             return self.call(["pull", image])
+        if for_run and apple_run_platform() == "linux/arm64":
+            pin = re.fullmatch(r"(?:docker\.io/)?hinoshiba/workbench(?::[\w][\w.-]{0,127})?@(sha256:[0-9a-f]{64})", image, re.ASCII)
+            if pin and self._has_installed_workbench_pin(image, pin[1]):
+                return
         selection = ["--platform", apple_run_platform()] if for_run else []
         return self.call(["image", "pull", *selection, image])
+
+    def _has_installed_workbench_pin(self, image: str, digest: str) -> bool:
+        # Apple's inspect emits a variant only after reading its local manifest
+        # and config. A successful inspect alone can still have zero variants.
+        try:
+            result = self.call(["image", "inspect", image], capture=True, check=False, timeout=10)
+            if result.returncode:
+                return False
+            [record] = json.loads(result.stdout)
+            configuration = record["configuration"]
+            descriptor = configuration["descriptor"]
+            if (configuration["name"] != "docker.io/hinoshiba/workbench@" + digest
+                    or descriptor["mediaType"] != "application/vnd.oci.image.index.v1+json"
+                    or descriptor["digest"] != digest):
+                return False
+            native = {"os": "linux", "architecture": "arm64"}
+            [variant] = [item for item in record["variants"]
+                         if item["platform"] in (native, dict(native, variant="v8"))]
+            config = variant["config"]
+            return (re.fullmatch(r"sha256:[0-9a-f]{64}", variant["digest"]) is not None
+                    and config["os"] == "linux" and config["architecture"] == "arm64")
+        except (KeyError, TypeError, ValueError, subprocess.TimeoutExpired):
+            return False
 
     def build(self, context: str, image: str, build_args: Sequence[str], no_cache: bool, *, dockerfile=None, target=""):
         args = ["build"]
