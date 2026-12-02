@@ -17,7 +17,7 @@ import time
 import uuid
 
 from apple_runtime_smoke import split_image
-from screen_readiness import TITLE, observations
+from screen_readiness import GUEST_STATE, TITLE, initial_display, observations
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -92,10 +92,13 @@ def exercise(home, args, custom, pair, records):
     names = ["userleft", "userright"] if custom else ["vim", "bash", "bash"]
     marker = home / "work" / "invocations"
 
-    def screen(*options):
+    def guest(*options):
         # The entrypoint switches to the same workbench user as normal Make attach.
-        return subprocess.run([runtime, "exec", name, "/usr/local/bin/exec_user.sh", "screen", *options],
+        return subprocess.run([runtime, "exec", name, "/usr/local/bin/exec_user.sh", *options],
                               env=env, capture_output=True, text=True, timeout=12)
+
+    def screen(*options):
+        return guest('screen', *options)
 
     def attached():
         listing = screen("-ls").stdout
@@ -153,6 +156,11 @@ def exercise(home, args, custom, pair, records):
 
                 with terminal(make + command, env, transcript=transcript) as (process, master):
                     observe(ready, process, 'initial')
+                    if args.observe_display and not custom:
+                        record['initialDisplay'] = initial_display(guest, lambda *a: screen('-S', 'profile-check', *a))
+                        state = guest('python3', '-I', '-c', GUEST_STATE)
+                        if state.returncode == 0:
+                            record['vimState'] = [p for p in json.loads(state.stdout) if p['name'] in ('vim','vi')]
                     if marker.read_text().splitlines() != ["run"] * (boot + 1):
                         raise AssertionError("The interactive command ran more than once per launch")
                     os.write(master, b"\x14d")  # Shipped Screen escape key is Ctrl-T.
@@ -179,6 +187,7 @@ if __name__ == "__main__":
     parser.add_argument("--image", default="hinoshiba/workbench:latest")
     parser.add_argument("--pairs", type=int, default=1, help="Fresh default/custom pairs, two boots each")
     parser.add_argument("--diagnostics-dir", type=Path, help="Private directory for passive readiness data and PTY tails on failure")
+    parser.add_argument("--observe-display", action="store_true", help="Capture the untouched initial Vim window and its PTY size on successful boots")
     parser.add_argument("--receipt", type=Path, help="Write a new JSON file with every attempted boot")
     parser.add_argument("--keep-going", action="store_true", help="Continue after a failed boot and exit unsuccessfully at the end")
     options = parser.parse_args()
