@@ -141,5 +141,19 @@
         }
       }
     }
+  },
+  "publicTagsRechecked": {
+    "utc": "2026-12-02T13:10:10.631581+00:00",
+    "method": "HEAD",
+    "tags": {
+      "hinoshiba/workbench": {
+        "latest": "sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+        "202648": "sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918"
+      },
+      "hinoshiba/claude-codex": {
+        "latest": "sha256:0420c25c7471f098a58ad5e33065c1de48f68f5dabab6d605c24afa6740d5263",
+        "202648": "sha256:0420c25c7471f098a58ad5e33065c1de48f68f5dabab6d605c24afa6740d5263"
+      }
+    }
   }
 }
