@@ -1,0 +1,501 @@
+{
+  "hardware": "Apple M1 Pro, 10 cores, 16 GiB",
+  "macOS": "26.5.2",
+  "python": "Apple Python 3.9.6",
+  "protocol": "Each public image used separate new private caches and processes, old/new/new/old. After timing & measuring RSS, SHA-256 of every sparse extent and of the offset/length map was compared across both implementations.",
+  "publicRelease": [
+    {
+      "revision": "26f360e24224141fd7379171db595375065073bc",
+      "image": "hinoshiba/workbench:202648@sha256:0ed0b903111102f5f482f7991aaa77baba308a86f4421d03d75fcad741358116",
+      "archive": "sha256:703a2a4a3c620769e98e12d095a4394d26a5694f5d29cebb5d050185314ced1e",
+      "bytes": 541555888,
+      "seconds": 16.579441,
+      "templateSeconds": 10.961042,
+      "peakRSSBytes": 394264576,
+      "mapSHA256": "f9c4585b18a3353cf304d8806c48597ca4675340606867578361237698bae445",
+      "payloadSHA256": "3bdafa26e71ac280909576106ee536dacef0529e14248232d08d739dc938dbb2",
+      "extents": 277
+    },
+    {
+      "revision": "587977440a5e90032d32fe86a1302b17a8254ada",
+      "image": "hinoshiba/workbench:202648@sha256:0ed0b903111102f5f482f7991aaa77baba308a86f4421d03d75fcad741358116",
+      "archive": "sha256:703a2a4a3c620769e98e12d095a4394d26a5694f5d29cebb5d050185314ced1e",
+      "bytes": 541555888,
+      "seconds": 16.700226,
+      "templateSeconds": 11.08091,
+      "peakRSSBytes": 333709312,
+      "mapSHA256": "f9c4585b18a3353cf304d8806c48597ca4675340606867578361237698bae445",
+      "payloadSHA256": "3bdafa26e71ac280909576106ee536dacef0529e14248232d08d739dc938dbb2",
+      "extents": 277
+    },
+    {
+      "revision": "587977440a5e90032d32fe86a1302b17a8254ada",
+      "image": "hinoshiba/workbench:202648@sha256:0ed0b903111102f5f482f7991aaa77baba308a86f4421d03d75fcad741358116",
+      "archive": "sha256:703a2a4a3c620769e98e12d095a4394d26a5694f5d29cebb5d050185314ced1e",
+      "bytes": 541555888,
+      "seconds": 16.675644,
+      "templateSeconds": 10.935621,
+      "peakRSSBytes": 332873728,
+      "mapSHA256": "f9c4585b18a3353cf304d8806c48597ca4675340606867578361237698bae445",
+      "payloadSHA256": "3bdafa26e71ac280909576106ee536dacef0529e14248232d08d739dc938dbb2",
+      "extents": 277
+    },
+    {
+      "revision": "26f360e24224141fd7379171db595375065073bc",
+      "image": "hinoshiba/workbench:202648@sha256:0ed0b903111102f5f482f7991aaa77baba308a86f4421d03d75fcad741358116",
+      "archive": "sha256:703a2a4a3c620769e98e12d095a4394d26a5694f5d29cebb5d050185314ced1e",
+      "bytes": 541555888,
+      "seconds": 16.139112,
+      "templateSeconds": 10.463645,
+      "peakRSSBytes": 393445376,
+      "mapSHA256": "f9c4585b18a3353cf304d8806c48597ca4675340606867578361237698bae445",
+      "payloadSHA256": "3bdafa26e71ac280909576106ee536dacef0529e14248232d08d739dc938dbb2",
+      "extents": 277
+    },
+    {
+      "revision": "26f360e24224141fd7379171db595375065073bc",
+      "image": "hinoshiba/claude-codex:202648@sha256:69f9d6c835bd8c95c032851135c1d94b4c3b0384f8f97810904fb991b93df07c",
+      "archive": "sha256:6251dddf40d042d8abe5f3a7050226d47177a1e1be3442d56fd8fcc75f380c03",
+      "bytes": 588858396,
+      "seconds": 16.997554,
+      "templateSeconds": 11.419521,
+      "peakRSSBytes": 389922816,
+      "mapSHA256": "39c3522b1233406ed3334c26273420d64bac6d3b9a3e3faceb3bae3b41c79e19",
+      "payloadSHA256": "3d521cd0adba603a31e13533227dd9f0537469e5bde290fadd5b2bf0a0462858",
+      "extents": 276
+    },
+    {
+      "revision": "587977440a5e90032d32fe86a1302b17a8254ada",
+      "image": "hinoshiba/claude-codex:202648@sha256:69f9d6c835bd8c95c032851135c1d94b4c3b0384f8f97810904fb991b93df07c",
+      "archive": "sha256:6251dddf40d042d8abe5f3a7050226d47177a1e1be3442d56fd8fcc75f380c03",
+      "bytes": 588858396,
+      "seconds": 17.282421,
+      "templateSeconds": 11.628868,
+      "peakRSSBytes": 317128704,
+      "mapSHA256": "39c3522b1233406ed3334c26273420d64bac6d3b9a3e3faceb3bae3b41c79e19",
+      "payloadSHA256": "3d521cd0adba603a31e13533227dd9f0537469e5bde290fadd5b2bf0a0462858",
+      "extents": 276
+    },
+    {
+      "revision": "587977440a5e90032d32fe86a1302b17a8254ada",
+      "image": "hinoshiba/claude-codex:202648@sha256:69f9d6c835bd8c95c032851135c1d94b4c3b0384f8f97810904fb991b93df07c",
+      "archive": "sha256:6251dddf40d042d8abe5f3a7050226d47177a1e1be3442d56fd8fcc75f380c03",
+      "bytes": 588858396,
+      "seconds": 17.040043,
+      "templateSeconds": 11.408065,
+      "peakRSSBytes": 320176128,
+      "mapSHA256": "39c3522b1233406ed3334c26273420d64bac6d3b9a3e3faceb3bae3b41c79e19",
+      "payloadSHA256": "3d521cd0adba603a31e13533227dd9f0537469e5bde290fadd5b2bf0a0462858",
+      "extents": 276
+    },
+    {
+      "revision": "26f360e24224141fd7379171db595375065073bc",
+      "image": "hinoshiba/claude-codex:202648@sha256:69f9d6c835bd8c95c032851135c1d94b4c3b0384f8f97810904fb991b93df07c",
+      "archive": "sha256:6251dddf40d042d8abe5f3a7050226d47177a1e1be3442d56fd8fcc75f380c03",
+      "bytes": 588858396,
+      "seconds": 16.934633,
+      "templateSeconds": 11.429394,
+      "peakRSSBytes": 464650240,
+      "mapSHA256": "39c3522b1233406ed3334c26273420d64bac6d3b9a3e3faceb3bae3b41c79e19",
+      "payloadSHA256": "3d521cd0adba603a31e13533227dd9f0537469e5bde290fadd5b2bf0a0462858",
+      "extents": 276
+    }
+  ],
+  "prototypeNotes": "Exploratory component runs on the earlier public AI disk (588811660 bytes). Zero Bps and public=false means unthrottled local HTTP. RSS is bytes and wall/CPU are seconds.",
+  "prototypeRuns": {
+    "readAhead400Mbps": [
+      {
+        "mode": "current",
+        "Bps": 50000000,
+        "wall": 12.77434,
+        "cpu": 34.10018,
+        "rss": 477675520,
+        "physical": 3808444416
+      },
+      {
+        "mode": "ahead",
+        "Bps": 50000000,
+        "wall": 12.24337,
+        "cpu": 33.66632,
+        "rss": 369606656,
+        "physical": 3808444416
+      },
+      {
+        "mode": "ahead",
+        "Bps": 50000000,
+        "wall": 12.35863,
+        "cpu": 33.37218,
+        "rss": 381943808,
+        "physical": 3808444416
+      },
+      {
+        "mode": "current",
+        "Bps": 50000000,
+        "wall": 12.335,
+        "cpu": 33.53951,
+        "rss": 390266880,
+        "physical": 3808444416
+      }
+    ],
+    "otherWorkerCounts400Mbps": [
+      {
+        "mode": "current",
+        "Bps": 50000000,
+        "public": false,
+        "wall": 12.47849,
+        "cpu": 33.74626,
+        "rss": 501809152,
+        "physical": 3808444416
+      },
+      {
+        "mode": "workers4",
+        "Bps": 50000000,
+        "public": false,
+        "wall": 12.08051,
+        "cpu": 32.5544,
+        "rss": 275283968,
+        "physical": 3800088576
+      },
+      {
+        "mode": "workers4",
+        "Bps": 50000000,
+        "public": false,
+        "wall": 12.45445,
+        "cpu": 33.40395,
+        "rss": 261849088,
+        "physical": 3808444416
+      },
+      {
+        "mode": "current",
+        "Bps": 50000000,
+        "public": false,
+        "wall": 12.4703,
+        "cpu": 33.3641,
+        "rss": 385449984,
+        "physical": 3808444416
+      }
+    ],
+    "draining400Mbps": [
+      {
+        "mode": "current",
+        "Bps": 50000000,
+        "public": false,
+        "wall": 12.39789,
+        "cpu": 31.94474,
+        "rss": 389251072,
+        "physical": 3800088576
+      },
+      {
+        "mode": "drain",
+        "Bps": 50000000,
+        "public": false,
+        "wall": 12.37449,
+        "cpu": 33.33447,
+        "rss": 436666368,
+        "physical": 3808444416
+      },
+      {
+        "mode": "chunks-drain",
+        "Bps": 50000000,
+        "public": false,
+        "wall": 12.10283,
+        "cpu": 32.51505,
+        "rss": 399474688,
+        "physical": 3800088576
+      },
+      {
+        "mode": "chunks-drain",
+        "Bps": 50000000,
+        "public": false,
+        "wall": 12.42305,
+        "cpu": 33.61093,
+        "rss": 405405696,
+        "physical": 3808444416
+      },
+      {
+        "mode": "drain",
+        "Bps": 50000000,
+        "public": false,
+        "wall": 12.45958,
+        "cpu": 33.72905,
+        "rss": 455098368,
+        "physical": 3808444416
+      },
+      {
+        "mode": "current",
+        "Bps": 50000000,
+        "public": false,
+        "wall": 12.51003,
+        "cpu": 33.70089,
+        "rss": 405602304,
+        "physical": 3808444416
+      }
+    ],
+    "fourWorkersPublic": [
+      {
+        "mode": "current",
+        "Bps": 0,
+        "public": true,
+        "wall": 11.75278,
+        "cpu": 37.43681,
+        "rss": 396951552,
+        "physical": 3808444416
+      },
+      {
+        "mode": "workers4",
+        "Bps": 0,
+        "public": true,
+        "wall": 12.76264,
+        "cpu": 35.98425,
+        "rss": 304562176,
+        "physical": 3800088576
+      },
+      {
+        "mode": "workers4",
+        "Bps": 0,
+        "public": true,
+        "wall": 13.13814,
+        "cpu": 37.23876,
+        "rss": 266960896,
+        "physical": 3808444416
+      },
+      {
+        "mode": "current",
+        "Bps": 0,
+        "public": true,
+        "wall": 11.31122,
+        "cpu": 35.90656,
+        "rss": 375128064,
+        "physical": 3800088576
+      }
+    ],
+    "localNativePrototype": [
+      {
+        "mode": "current",
+        "Bps": 0,
+        "public": false,
+        "wall": 5.9236,
+        "cpu": 33.85635,
+        "rss": 444678144,
+        "physical": 3808444416
+      },
+      {
+        "mode": "native",
+        "Bps": 0,
+        "public": false,
+        "wall": 5.1428,
+        "cpu": 31.37371,
+        "rss": 345358336,
+        "physical": 3800088576
+      },
+      {
+        "mode": "native",
+        "Bps": 0,
+        "public": false,
+        "wall": 5.6971,
+        "cpu": 32.95855,
+        "rss": 346521600,
+        "physical": 3808444416
+      },
+      {
+        "mode": "current",
+        "Bps": 0,
+        "public": false,
+        "wall": 5.90269,
+        "cpu": 33.89418,
+        "rss": 433799168,
+        "physical": 3808444416
+      }
+    ],
+    "publicNativePrototype": [
+      {
+        "mode": "current",
+        "Bps": 0,
+        "public": true,
+        "wall": 11.46445,
+        "cpu": 36.95091,
+        "rss": 385712128,
+        "physical": 3804266496
+      },
+      {
+        "mode": "native",
+        "Bps": 0,
+        "public": true,
+        "wall": 11.36622,
+        "cpu": 36.39213,
+        "rss": 314720256,
+        "physical": 3808444416
+      },
+      {
+        "mode": "native",
+        "Bps": 0,
+        "public": true,
+        "wall": 11.44881,
+        "cpu": 36.45931,
+        "rss": 315654144,
+        "physical": 3808444416
+      },
+      {
+        "mode": "current",
+        "Bps": 0,
+        "public": true,
+        "wall": 11.44536,
+        "cpu": 37.45999,
+        "rss": 391118848,
+        "physical": 3808444416
+      }
+    ],
+    "localBufferReuse": [
+      {
+        "mode": "slots",
+        "Bps": 0,
+        "public": false,
+        "wall": 5.66403,
+        "cpu": 32.86232,
+        "rss": 331743232,
+        "physical": 3808444416
+      },
+      {
+        "mode": "slots6",
+        "Bps": 0,
+        "public": false,
+        "wall": 6.81586,
+        "cpu": 30.98711,
+        "rss": 262684672,
+        "physical": 3800088576
+      }
+    ],
+    "localStdlibAlternatives": [
+      {
+        "mode": "current",
+        "Bps": 0,
+        "public": false,
+        "wall": 5.55215,
+        "cpu": 32.40329,
+        "rss": 464027648,
+        "physical": 3800088576
+      },
+      {
+        "mode": "workers6",
+        "Bps": 0,
+        "public": false,
+        "wall": 6.99474,
+        "cpu": 33.46724,
+        "rss": 355303424,
+        "physical": 3808444416
+      },
+      {
+        "mode": "chunks",
+        "Bps": 0,
+        "public": false,
+        "wall": 5.87047,
+        "cpu": 33.92439,
+        "rss": 452050944,
+        "physical": 3808444416
+      },
+      {
+        "mode": "stdlib",
+        "Bps": 0,
+        "public": false,
+        "wall": 6.42411,
+        "cpu": 34.69166,
+        "rss": 426868736,
+        "physical": 3808444416
+      },
+      {
+        "mode": "stdlib",
+        "Bps": 0,
+        "public": false,
+        "wall": 5.52996,
+        "cpu": 34.20016,
+        "rss": 438026240,
+        "physical": 3804266496
+      },
+      {
+        "mode": "chunks",
+        "Bps": 0,
+        "public": false,
+        "wall": 6.02325,
+        "cpu": 34.69452,
+        "rss": 493486080,
+        "physical": 3808444416
+      },
+      {
+        "mode": "workers6",
+        "Bps": 0,
+        "public": false,
+        "wall": 7.56543,
+        "cpu": 33.98757,
+        "rss": 349044736,
+        "physical": 3808444416
+      },
+      {
+        "mode": "current",
+        "Bps": 0,
+        "public": false,
+        "wall": 5.99724,
+        "cpu": 34.52678,
+        "rss": 462045184,
+        "physical": 3808444416
+      }
+    ],
+    "publicStdlibAlternatives": [
+      {
+        "mode": "current",
+        "Bps": 0,
+        "public": true,
+        "wall": 11.26326,
+        "cpu": 36.0189,
+        "rss": 392019968,
+        "physical": 3800088576
+      },
+      {
+        "mode": "workers6",
+        "Bps": 0,
+        "public": true,
+        "wall": 11.80438,
+        "cpu": 37.3757,
+        "rss": 338264064,
+        "physical": 3808444416,
+        "expandedSHA256": "622a196d2bb4248561fd3ccff9fca433de343ceda11f149e35fc25f87667937b"
+      },
+      {
+        "mode": "chunks",
+        "Bps": 0,
+        "public": true,
+        "wall": 11.33052,
+        "cpu": 35.92604,
+        "rss": 404062208,
+        "physical": 3800088576,
+        "expandedSHA256": "622a196d2bb4248561fd3ccff9fca433de343ceda11f149e35fc25f87667937b"
+      },
+      {
+        "mode": "chunks",
+        "Bps": 0,
+        "public": true,
+        "wall": 11.56112,
+        "cpu": 37.32023,
+        "rss": 391610368,
+        "physical": 3808444416
+      },
+      {
+        "mode": "workers6",
+        "Bps": 0,
+        "public": true,
+        "wall": 11.83663,
+        "cpu": 35.99575,
+        "rss": 359825408,
+        "physical": 3800088576
+      },
+      {
+        "mode": "current",
+        "Bps": 0,
+        "public": true,
+        "wall": 11.4967,
+        "cpu": 37.46274,
+        "rss": 402669568,
+        "physical": 3808444416
+      }
+    ]
+  }
+}

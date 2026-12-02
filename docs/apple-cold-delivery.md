@@ -104,3 +104,21 @@ zstd -q --long=26 -dc < rootfs.tar.zst | shasum -a 256
 | ARM64 BCJ ＋ LZMA2 | 565,768,788 B | 631.05 | 5.10 秒 |
 
 3.91% の削減は 323.93 Mbps 換算で転送約 0.57 秒に相当します。XZ 5.2.10 の実デコーダーは新フィルターを拒否しました。旧クライアントへの配布を続けると、完全な追加アーカイブには 565.77 MB が必要です。有利な 81 フレームだけを配る場合も追加保存は 296.79 MB、転送短縮の試算は約 0.69 秒でした。この条件では現行形式を継続します。[XZ の BCJ フィルター仕様](https://tukaani.org/xz/man/xz.1.html)
+
+### macOS で公開 XZ ディスクを展開するときのメモリ
+
+M1 Pro（メモリ 16 GiB、macOS 26.5.2、Apple Python 3.9.6）で、同じ公開ディスクを変更前・変更後・変更後・変更前の順に取得しました。各回、新しいホストプロセスと空のテンプレートキャッシュを使っています。各フレームの展開先をあらかじめ確保して macOS の liblzma で CRC64 を検証すると、プロセスの最大常駐メモリ（RSS）の中央値が Workbench で 15.4%、AI で 25.4% 減りました。下表の時間はメタデータ解決後、検証済みテンプレートの確定までです。[各回の時間・RSS・SHA-256](benchmarks/apple-first-command/macos-xz-restore.json)
+
+| 公開イメージ | 変更前の最大 RSS | 変更後の最大 RSS | 変更前の取得・展開 | 変更後の取得・展開 |
+| --- | ---: | ---: | ---: | ---: |
+| Workbench（541,555,888 B） | 375.6 MiB | 317.9 MiB | 10.71 秒 | 11.01 秒 |
+| Claude / Codex（588,858,396 B） | 407.5 MiB | 303.9 MiB | 11.42 秒 | 11.52 秒 |
+
+全 8 回で OCI SHA-256 と EXT4 の形式を検証し、計測後に sparse extent の位置・長さと全データの SHA-256 が新旧で一致することも確認しました。先行試験で並列数を 8 から 6 に減らすと、旧 AI ディスクのローカル取得・展開が 5.77 秒から 7.28 秒になりました。公開回線の 1 フレーム先読みと細分化も、安定した高速化につながりませんでした。製品は従来の並列数と XZ 形式を維持し、システムのデコーダーを利用できない場合は Python 標準の実装を使います。[liblzma の単一ストリーム展開 API](https://tukaani.org/xz/liblzma-api/container_8h.html)
+
+Mac で同じ計測を行うには、比較する checkout のパスと対象の公開 index を指定します。結果の `seconds` は公開メタデータ解決を含み、`templateSeconds` は上表と同じ区間、`peakRSSBytes` はホストプロセスの最大 RSS です。
+
+```sh
+python3 -B docs/benchmarks/apple-first-command/measure-xz-restore.py "$CHECKOUT" \
+  'hinoshiba/workbench:202648@sha256:0ed0b903111102f5f482f7991aaa77baba308a86f4421d03d75fcad741358116'
+```
