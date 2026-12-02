@@ -1,0 +1,34 @@
+# 保存済みの Apple ディスクから新しい VM を起動する
+
+公式の `hinoshiba/workbench` と `hinoshiba/claude-codex` の準備済みディスクを使うと、起動に成功したリリースの OCI index、Linux arm64 manifest、config、補助 manifest の JSON が Mac の利用者専用キャッシュに保存されます。各 JSON の上限は 128 KiB です。キャッシュの外にあるホストファイルや別のレジストリからのイメージにはこの最適化を適用しません。
+
+`latest` や週タグを使うオンライン起動は毎回レジストリから現在の index を取得します。前回と同じ内容であれば、保存した 3 個のオブジェクトを index から順に SHA-256 とバイト数で検証し、arm64 と補助ディスクの対応を確認します。`tag@sha256:…` では、指定した SHA-256 に一致する保存済み index と利用可能なローカル EXT4 があれば、レジストリへの問い合わせも省けます。公開タグが移動した場合や保存データが欠けた場合は改めて取得します。オンラインで認証拒否や 404 が返った場合、`apple_rootfs=y` はエラーを返し、`auto` は従来の通常 OCI 取得を試みます。
+
+## 公開 Workbench での実測
+
+2026 年 12 月 2 日、Apple M1 Pro（16 GiB、macOS 26.5.2、Apple container 1.0.0）で、公開 `hinoshiba/workbench:202648` の index `5daca6296f38…` を使いました。すべての試行で新しい Workbench VM を起動し、一般ユーザーの Cargo、rustfmt と Vim 設定への書き込みを確認しました。取得時刻をそろえるため、各条件で旧→新、新→旧、旧→新の順に実行しました。[全 12 試行の生記録](benchmarks/public-workbench-warm-metadata.json)
+
+| 指定 | 旧版の各起動（秒） | 新版の各起動（秒） | 中央値の変化 | ランチャーの OCI HTTP 試行 |
+|---|---|---|---|---|
+| 週タグ | 8.226 / 8.372 / 8.585 | 4.666 / 4.607 / 4.950 | 8.372 → 4.666 秒（44.27% 短縮） | 6 → 3 |
+| 同じ index の digest を併記 | 8.137 / 8.922 / 8.220 | 2.302 / 2.274 / 2.240 | 8.220 → 2.274 秒（72.33% 短縮） | 6 → 0 |
+
+対象は `make test target=workbench` を実行してゲスト検証が終了するまでです。Mac のランチャーが発行したリクエストのうち、週タグで残った 3 回は認証チャレンジ、トークン取得、トークン付き index 取得でした。料金と TLS の総通信量は測定対象外です。
+
+## 再現手順
+
+Apple silicon の専用ログインで、Apple container サービスが未登録の状態から実行します。最初に公開イメージを実際に起動してキャッシュを作り、比較では同じ Apple サービス上に毎回新しい VM を作ります。テスト完了後に一時サービスとストアを取り除きます。
+
+```sh
+python3 tests/benchmark-warm-apple.py --target workbench \
+  --baseline "$BASELINE" --candidate "$CANDIDATE" --image hinoshiba/workbench:latest \
+  --samples 3 --output warm-workbench.json
+
+python3 tests/benchmark-warm-apple.py --target codex \
+  --baseline "$BASELINE" --candidate "$CANDIDATE" --image hinoshiba/claude-codex:latest \
+  --samples 3 --output warm-ai.json
+```
+
+`BASELINE` と `CANDIDATE` には比較する 2 つの Git checkout の絶対パスを指定します。`--digest sha256:…` で公開 index を固定できます。Workbench はタグ指定と digest 指定それぞれで Cargo と rustfmt を実行します。古いランチャーが参照記録を書き換えるため、Workbench の 2 つの HOME には同じ実ディスクから APFS clone した初期状態を用意します。HTTP 回数には Mac のランチャーで発生した認証要求・再試行も含みます。
+
+AI の場合は 1 つの HOME を使い続け、通常の `make target=codex` または `make target=claude` で両方の CLI を起動し、外部通信を制限したゲストで 4 プラグインを実行します。各回の前後で上流の latest を確認します。JSON にはバイナリが起動した時間、両コマンドが検証を終えた時間、プラグインが使用可能になった時間、ゲストの受信バイト、保持した npm アーカイブのバイト数を記録します。[測定スクリプト](../tests/benchmark-warm-apple.py)

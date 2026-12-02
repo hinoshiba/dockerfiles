@@ -27,6 +27,8 @@ MCP を個別に確認するには、Apple 側に AI イメージがある状態
 python3 tests/ai-mcp-smoke.py --image hinoshiba/claude-codex:202648
 ```
 
+準備済みディスクを再利用する際のタグ更新・digest 確認、および保持済み AI プロファイルでの再起動は、[ウォーム起動の再現手順](apple-warm-delivery.md)で確認できます。
+
 ### Apple silicon での実行
 
 `make check` はエンジンなしで実行できます。`make check-apple` には起動済みの Apple container とローカルの Docker daemon、各エンジンにロードしたイメージが必要です。workbench は検証する checkout の entrypoint を含むものを選んでください。Docker Hub への公開前はローカルの候補タグを指定できます。
