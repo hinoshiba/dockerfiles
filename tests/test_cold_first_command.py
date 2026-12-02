@@ -61,6 +61,21 @@ class PrivateAppleEndpointTests(unittest.TestCase):
 
 
 class GuestReceiptTests(unittest.TestCase):
+    def test_combined_plugin_markers_track_each_success_independently(self):
+        plugins = (
+            ('codex@openai-codex', 'nativeCodexCompanionCombinedInstall'),
+            ('security-guidance@claude-plugins-official', 'nativeSecurityGuidanceCombinedInstall'),
+        )
+        for selected, expected_phase in plugins:
+            with self.subTest(plugin=selected):
+                lines = [f'[skills] + claude plugin install {plugin} --scope user' for plugin, _ in plugins]
+                lines.extend([f'[skills] Installed {selected} with its verified marketplace in user scope.',
+                              'DF_GUEST_RX 0', 'DF_FIRST_OK'])
+                phases = {}
+                benchmark.first_command([sys.executable, '-c', f'print({chr(10).join(lines)!r})'],
+                                        None, None, False, milestones=phases)
+                self.assertEqual({label for _, label in plugins if label in phases}, {expected_phase})
+
     def test_handoff_reports_only_known_tool_states_and_numeric_progress(self):
         line = ('[runtime] npm seed handoff (0.2s): claude=verified(188/188B,12.0s), '
                 'codex=transfer(170/178B,13.4s)')

@@ -278,6 +278,8 @@ GUEST_PHASES = {
     'Setting up standard skills (claude/codex plugins)...': 'guestCliInstallationFinished',
     '[skills] Registering Claude Code plugin marketplaces...': 'claudeMarketplacesStarted',
     '[skills] Installing standard Claude Code plugins...': 'claudePluginsStarted',
+    '[skills] Installed codex@openai-codex with its verified marketplace in user scope.': 'nativeCodexCompanionCombinedInstall',
+    '[skills] Installed security-guidance@claude-plugins-official with its verified marketplace in user scope.': 'nativeSecurityGuidanceCombinedInstall',
     '[skills] Installing cc-plugin-codex (use Claude Code from inside Codex)...': 'codexPluginStarted',
     '[skills] Claude Code plugins ready (codex, security-guidance).': 'claudePluginsReady',
     '[skills] Standard skills bootstrap complete.': 'guestBootstrapFinished',
