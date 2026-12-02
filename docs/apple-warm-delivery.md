@@ -45,3 +45,5 @@ python3 tests/benchmark-warm-apple.py --target codex \
 `BASELINE` と `CANDIDATE` には比較する 2 つの Git checkout の絶対パスを指定します。`--digest sha256:…` で公開 index を固定できます。Workbench はタグ指定と digest 指定それぞれで Cargo と rustfmt を実行します。古いランチャーが参照記録を書き換えるため、Workbench の 2 つの HOME には同じ実ディスクから APFS clone した初期状態を用意します。HTTP 回数には Mac のランチャーで発生した認証要求・再試行も含みます。
 
 AI の場合は 1 つの HOME を使い続け、通常の `make target=codex` または `make target=claude` で両方の CLI を起動し、外部通信を制限したゲストで 4 プラグインを実行します。各回の前後で上流の latest を確認します。JSON にはバイナリが起動した時間、両コマンドが検証を終えた時間、プラグインが使用可能になった時間、ゲストの受信バイト、保持した npm アーカイブのバイト数を記録します。[測定スクリプト](../tests/benchmark-warm-apple.py)
+
+過去の通常 OCI が既定だった Workbench と現在の準備済み Workbench を比較する場合は、上の Workbench コマンドに `--previous-stock-digest "$OLD_INDEX" --digest "$NEW_INDEX"` を加えます。2つの公開 index を固定して、それぞれのバージョンが既定の起動方式で個別の HOME を準備し、同じ専用サービスで毎回新しい VM を起動します。各試行で旧版の通常 OCI スナップショットと新版の準備済みディスクを区別し、Cargo と rustfmt の両方を実行します。
