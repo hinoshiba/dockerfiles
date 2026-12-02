@@ -123,9 +123,9 @@ def exercise(home, args, custom, pair, records):
                 previous_sizes = {path: path.stat().st_size for path in screen_logs.glob("*.log")}
 
                 def ready():
-                    if not marker.exists():
+                    if not marker.exists() or marker.read_text().splitlines().count('run') < boot + 1:
                         return False
-                    if 'markerObservedSeconds' not in record and marker.read_text().splitlines().count('run') >= boot + 1:
+                    if 'markerObservedSeconds' not in record:
                         record['markerObservedSeconds'] = round(time.monotonic() - started, 3)
                     if not attached() or window_titles() != names:
                         return False
