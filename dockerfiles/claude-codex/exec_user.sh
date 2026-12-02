@@ -9,7 +9,7 @@ fi
 function setup_guest_skills() {
 	local scope=$1
 	sudo -iu "${LOCAL_WHOAMI}" env \
-		HOME="$user_home" \
+		HOME="$user_home" WORK_DIR="${WORK_DIR:-}" \
 		PATH="$guest_bins:$PATH" RUSTUP_HOME="$rustup_home" "${tool_env[@]}" \
 		SKILLS_BOOTSTRAP="${SKILLS_BOOTSTRAP:-}" \
 		SKILLS_REFRESH="${SKILLS_REFRESH:-}" \

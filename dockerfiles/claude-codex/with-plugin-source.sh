@@ -11,28 +11,52 @@ case "$name" in
     *) exit 2 ;;
 esac
 seed=/run/dockerfiles-ai-plugins/"$name".git
-if [[ ${DOCKERFILES_AI_PLUGIN_SEEDS:-} != 1 || ! -d $seed || -n ${GIT_CONFIG_COUNT:-} || -e "$HOME/.netrc" || -e "$HOME/.git-credentials" ]]; then
+marketplace=""
+if [[ ${1:-} == --install-standard ]]; then
+    plugin=$2 marketplace=$3 repository=$4
+    [[ "$upstream" == "https://github.com/$repository.git" ]] || exit 1
+    set -- plugin install "$plugin" --marketplace "$repository" --scope user
+fi
+without_seed() {
+    # A live catalog could declare a different name. The caller retries with
+    # the explicit plugin@marketplace command whenever this seed cannot be used.
+    [[ -z $marketplace ]] || exit 1
     exec claude "$@"
+}
+if [[ ${DOCKERFILES_AI_PLUGIN_SEEDS:-} != 1 || ! -d $seed || -n ${GIT_CONFIG_COUNT:-} || -e "$HOME/.netrc" || -e "$HOME/.git-credentials" ]]; then
+    without_seed "$@"
 fi
 for key in ${!GIT_@}; do
-    case "$key" in GIT_TERMINAL_PROMPT|GIT_CONFIG_NOSYSTEM) ;; *) exec claude "$@" ;; esac
+    case "$key" in GIT_TERMINAL_PROMPT|GIT_CONFIG_NOSYSTEM) ;; *) without_seed "$@" ;; esac
 done
 for key in http_proxy https_proxy all_proxy no_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY \
         SSL_CERT_FILE SSL_CERT_DIR CURL_CA_BUNDLE SSH_ASKPASS; do
-    [[ -z ${!key:-} ]] || exec claude "$@"
+    [[ -z ${!key:-} ]] || without_seed "$@"
 done
 # Respect configured credentials, URL rewrites, transport restrictions and proxies.
 git config --name-only --get-regexp '^(http\.|https\.|credential\.|url\.|protocol\.|core\.(gitproxy|sshcommand|askpass)$|remote\..*\.proxy|include(if)?\.)' >/dev/null 2>&1
-[[ $? == 1 ]] || exec claude "$@"
-origin=$(git -c safe.directory="$seed" --git-dir="$seed" config --get remote.origin.url) || exec claude "$@"
-[[ $origin == "$upstream" ]] || exec claude "$@"
+[[ $? == 1 ]] || without_seed "$@"
+git_seed=(git -c safe.directory="$seed" --git-dir="$seed")
+origin=$("${git_seed[@]}" config --get remote.origin.url) || without_seed "$@"
+[[ $origin == "$upstream" ]] || without_seed "$@"
+if [[ -n $marketplace ]]; then
+    catalog=HEAD:.claude-plugin/marketplace.json
+    length=$("${git_seed[@]}" cat-file -s "$catalog") || exit 1
+    [[ $length =~ ^[0-9]+$ ]] && (( length > 0 && length <= 2 * 1024 * 1024 )) || exit 1
+    set -o pipefail
+    "${git_seed[@]}" cat-file blob "$catalog" | jq -es --arg market "$marketplace" --arg plugin "$plugin" \
+        'length == 1 and (.[0] | .name == $market and ([.plugins[] | select(.name == $plugin)] | length == 1))' >/dev/null || exit 1
+fi
 if [[ $name == ecc ]]; then
-    pinned=$(git -c safe.directory="$seed" --git-dir="$seed" rev-parse --verify 'HEAD^{commit}') || exec claude "$@"
-    [[ $pinned == c05b2d6614f62f6db0047669aa4eefb223d478f9 ]] || exec claude "$@"
+    pinned=$("${git_seed[@]}" rev-parse --verify 'HEAD^{commit}') || without_seed "$@"
+    [[ $pinned == c05b2d6614f62f6db0047669aa4eefb223d478f9 ]] || without_seed "$@"
 fi
 if env GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0="url.file://$seed.insteadOf" GIT_CONFIG_VALUE_0="$upstream" \
         GIT_CONFIG_KEY_1=safe.directory GIT_CONFIG_VALUE_1="$seed" claude "$@"; then
+    if [[ -n $marketplace ]]; then
+        printf '[skills] Installed %s@%s with its verified marketplace in user scope.\n' "$plugin" "$marketplace"
+    fi
     exit 0
 fi
 # A transport/version mismatch must leave normal plugin installation available.
-exec claude "$@"
+without_seed "$@"
