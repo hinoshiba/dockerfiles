@@ -30,8 +30,9 @@ def plan(repo, paths):
     release_targets = set(COMPOSITES) if not NATIVE_RELEASE.isdisjoint(paths) else set()
     if 'scripts/apple_rootfs_xz.py' in paths:
         release_targets.add('claude-codex')
+    composite_tests = any(path.startswith('.github/actions/verify-composite-image/') for path in paths)
     validate = [image for image in IMAGES
-                if validate_all or (image == 'workbench' and screen_changed)
+                if validate_all or (composite_tests and image in COMPOSITES) or (image == 'workbench' and screen_changed)
                 or image in release_targets or affected(repo, image, paths)]
     publish = [image for image in IMAGES if image in release_targets
                or (publish_paths and affected(repo, image, publish_paths))]
@@ -45,4 +46,5 @@ if __name__ == '__main__':
     repo = Path(__file__).resolve().parents[1]
     images, groups = plan(repo, changed_paths(repo, options.base))
     print('images=' + json.dumps(images, separators=(',', ':')))
+    print('validation_groups=' + json.dumps(publish_groups(images), separators=(',', ':')))
     print('publish_groups=' + json.dumps(groups, separators=(',', ':')))
