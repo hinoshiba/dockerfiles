@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+import subprocess
 
 from image_build import APPLE_PUBLISH_ACTION, COMPOSITES, IMAGES, affected, changed_paths, publish_groups
 
@@ -18,6 +19,19 @@ PUBLISH_INPUTS = {
 SCREEN_FIXTURES = {'tests/screen-vim-grid.sh', 'tests/screen-vim-grid.vim'}
 COMPOSITE_RELEASE_INPUTS = {'scripts/apple_rootfs_xz.py', 'scripts/native_composite_release.py',
                             '.github/workflows/publish_native_composites.yml'}
+
+
+def pull_request_base(repo, merge, head):
+    # The base branch can advance after the event payload was created. Compare
+    # the trees that actually participated in the checked-out GitHub test merge.
+    result = subprocess.run(['git', 'rev-list', '--parents', '-1', 'HEAD', '--'], cwd=repo,
+                            capture_output=True, text=True)
+    if result.returncode:
+        return None
+    parents = result.stdout.split()
+    if len(parents) == 3 and parents[0] == merge and parents[2] == head:
+        return parents[1]
+    return None
 
 
 def plan(repo, paths):
@@ -40,10 +54,14 @@ def plan(repo, paths):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--base', help='Revision to compare with HEAD; omit to select all images')
+    comparison = parser.add_mutually_exclusive_group()
+    comparison.add_argument('--base', help='Revision to compare with HEAD; omit to select all images')
+    comparison.add_argument('--pr-merge', nargs=2, metavar=('MERGE_SHA', 'PR_HEAD_SHA'),
+                            help='Use the base of this exact checked-out pull request test merge')
     options = parser.parse_args()
     repo = Path(__file__).resolve().parents[1]
-    images, groups = plan(repo, changed_paths(repo, options.base))
+    base = pull_request_base(repo, *options.pr_merge) if options.pr_merge else options.base
+    images, groups = plan(repo, changed_paths(repo, base))
     print('images=' + json.dumps(images, separators=(',', ':')))
     print('validation_groups=' + json.dumps(publish_groups(images), separators=(',', ':')))
     print('publish_groups=' + json.dumps(groups, separators=(',', ':')))

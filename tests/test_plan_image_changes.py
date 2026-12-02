@@ -2,12 +2,13 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'scripts'))
-from image_build import IMAGES, publish_groups
-from plan_image_changes import plan
+from image_build import IMAGES, changed_paths, publish_groups
+from plan_image_changes import plan, pull_request_base
 
 
 class ImageChangePlanTests(unittest.TestCase):
@@ -75,6 +76,55 @@ class ImageChangePlanTests(unittest.TestCase):
         for path, expected in cases.items():
             with self.subTest(path=path):
                 self.assert_plan([path], expected, expected)
+
+    def test_pr_merge_excludes_new_base_changes_and_keeps_every_pr_change(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            checkout = Path(temporary) / 'checkout'
+            checkout.mkdir()
+
+            def git(*args):
+                return subprocess.check_output(['git', '-c', 'user.name=CI', '-c', 'user.email=ci@example.invalid',
+                                                '-c', 'commit.gpgsign=false', '-c', 'advice.detachedHead=false', *args],
+                                               cwd=checkout, text=True).strip()
+
+            def commit_file(path):
+                file = checkout / path
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.touch()
+                git('add', path)
+                git('commit', '-qm', path)
+                return git('rev-parse', 'HEAD')
+
+            git('init', '-q', '-b', 'main')
+            event_base = commit_file('README.md')
+            git('checkout', '-qb', 'feature')
+            docs_head = commit_file('docs/host.md')
+            git('checkout', '-q', 'main')
+            actual_base = commit_file('.github/workflows/build_test.yml')
+            git('checkout', '--detach', '-q', actual_base)
+            git('merge', '-q', '--no-ff', '--no-edit', docs_head)
+            merge = git('rev-parse', 'HEAD')
+            self.assertCountEqual(plan(REPO, changed_paths(checkout, event_base))[0], IMAGES)
+            self.assertEqual(pull_request_base(checkout, merge, docs_head), actual_base)
+            self.assertEqual(plan(REPO, changed_paths(checkout, actual_base))[0], [])
+            for checkout_sha, pr_head in [(event_base, docs_head), (merge, event_base), (merge, '')]:
+                self.assertIsNone(pull_request_base(checkout, checkout_sha, pr_head))
+
+            git('checkout', '-q', 'feature')
+            image_head = commit_file('dockerfiles/node/Dockerfile')
+            self.assertIsNone(pull_request_base(checkout, image_head, image_head))
+            git('checkout', '--detach', '-q', actual_base)
+            git('merge', '-q', '--no-ff', '--no-edit', image_head)
+            new_merge = git('rev-parse', 'HEAD')
+            base = pull_request_base(checkout, new_merge, image_head)
+            self.assertCountEqual(changed_paths(checkout, base), ['docs/host.md', 'dockerfiles/node/Dockerfile'])
+            self.assertEqual(plan(REPO, changed_paths(checkout, base))[0], ['node'])
+
+            shallow = Path(temporary) / 'shallow'
+            git('clone', '--quiet', '--depth=1', checkout.as_uri(), str(shallow))
+            self.assertEqual(subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=shallow, text=True).strip(),
+                             new_merge)
+            self.assertIsNone(pull_request_base(shallow, new_merge, image_head))
 
     def test_workflow_command_emits_empty_and_unconditional_plans(self):
         for base, expected in [('HEAD', []), ('0' * 40, list(IMAGES))]:

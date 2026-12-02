@@ -11,8 +11,6 @@ permissions:
 jobs:
   plan:
     uses: ./.github/workflows/image_plan.yml
-    with:
-      base: ${{ github.event.pull_request.base.sha }}
   builder:
     name: builder (${{ join(matrix.images, ' + ') }})
     needs: plan
