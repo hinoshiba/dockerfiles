@@ -108,7 +108,7 @@ def exercise(args, home, env):
                 if pid is None:
                     pid = current_pid
                     started = time.monotonic()
-                    for binary, option in (('screen','--version'), ('vim','--version'), ('bash','--version')):
+                    for binary, option in (('screen', '-v'), ('vim', '--version'), ('bash', '--version')):
                         version = subprocess.check_output(['container', 'exec', name, binary, option],
                                                           env=env, text=True, timeout=10)
                         versions[binary] = version.splitlines()[0][:160]
