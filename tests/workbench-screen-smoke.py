@@ -2,6 +2,7 @@
 import argparse
 import contextlib
 import fcntl
+import json
 import os
 from pathlib import Path
 import pty
@@ -16,20 +17,21 @@ import time
 import uuid
 
 from apple_runtime_smoke import split_image
+from screen_readiness import GUEST_STATE, TITLE, initial_display, observations, vim_pane_visible
 
 REPO = Path(__file__).resolve().parents[1]
 
 
 @contextlib.contextmanager
-def terminal(command, environment):
+def terminal(command, environment, *, rows=38, columns=116, transcript=None):
     master, slave = pty.openpty()
-    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 38, 116, 0, 0))
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
     try:
         process = subprocess.Popen(command, env=environment, stdin=slave, stdout=slave, stderr=slave,
                                    start_new_session=True)
     finally:
         os.close(slave)
-    output = bytearray()
+    output = transcript if transcript is not None else bytearray()
 
     def read_display():
         while True:
@@ -71,7 +73,7 @@ def wait_for(probe, process):
     raise TimeoutError("Screen did not reach the expected session and window state")
 
 
-def exercise(home, args, custom):
+def exercise(home, args, custom, pair, records):
     creator, target, tag = split_image(args.image)
     if target != "workbench":
         raise ValueError("Supply a workbench image with an explicit tag")
@@ -90,10 +92,13 @@ def exercise(home, args, custom):
     names = ["userleft", "userright"] if custom else ["vim", "bash", "bash"]
     marker = home / "work" / "invocations"
 
-    def screen(*options):
+    def guest(*options):
         # The entrypoint switches to the same workbench user as normal Make attach.
-        return subprocess.run([runtime, "exec", name, "/usr/local/bin/exec_user.sh", "screen", *options],
+        return subprocess.run([runtime, "exec", name, "/usr/local/bin/exec_user.sh", *options],
                               env=env, capture_output=True, text=True, timeout=12)
+
+    def screen(*options):
+        return guest('screen', *options)
 
     def attached():
         listing = screen("-ls").stdout
@@ -109,32 +114,73 @@ def exercise(home, args, custom):
 
     try:
         for boot in range(2):
-            if boot:
-                subprocess.run([runtime, "stop", name], env=env, check=True, capture_output=True, timeout=45)
-            previous_sizes = {path: path.stat().st_size for path in screen_logs.glob("*.log")}
+            record = dict(pair=pair, layout='custom' if custom else 'default', boot=boot+1)
+            records.append(record)
+            started = time.monotonic()
+            try:
+                if boot:
+                    subprocess.run([runtime, "stop", name], env=env, check=True, capture_output=True, timeout=45)
+                previous_sizes = {path: path.stat().st_size for path in screen_logs.glob("*.log")}
 
-            def ready():
-                if not marker.exists() or not attached() or window_titles() != names:
-                    return False
-                if custom:
-                    return True
-                # The initial layout also says vim. Require Vim's own title from this boot.
-                for path in screen_logs.glob("*.log"):
-                    with path.open("rb") as log:
-                        log.seek(previous_sizes.get(path, 0))
-                        if b"\x1bkvim\x1b\\" in log.read():
-                            return True
-                return False
+                def ready():
+                    if not marker.exists() or marker.read_text().splitlines().count('run') < boot + 1:
+                        return False
+                    if 'markerObservedSeconds' not in record:
+                        record['markerObservedSeconds'] = round(time.monotonic() - started, 3)
+                    if not custom:
+                        # Repeated -Q windows displays a status message; during it
+                        # Screen 4.9 can stop reading the selected window's PTY.
+                        for path in screen_logs.glob("*.log"):
+                            with path.open("rb") as log:
+                                log.seek(previous_sizes.get(path, 0))
+                                if TITLE in log.read():
+                                    break
+                        else:
+                            return False
+                        display = initial_display(guest, lambda *a: screen('-S', 'profile-check', *a))
+                        if not vim_pane_visible(display):
+                            return False
+                        record['initialDisplay'] = display
+                    return attached() and window_titles() == names
 
-            with terminal(make + ['cmd=cd /tmp && echo run >> "$HOME/work/invocations" && exec screen -S profile-check'], env) as (process, master):
-                wait_for(ready, process)
-                if marker.read_text().splitlines() != ["run"] * (boot + 1):
-                    raise AssertionError("The interactive command ran more than once per launch")
-                os.write(master, b"\x14d")  # Shipped Screen escape key is Ctrl-T.
-            with terminal(make + ["attach", "cmd=exec screen -r profile-check"], env) as (process, _):
-                wait_for(attached, process)
-                screen("-S", "profile-check", "-X", "quit").check_returncode()
-            subprocess.run([runtime, "exec", name, "true"], env=env, check=True, timeout=10)
+                command = ['cmd=cd /tmp && echo run >> "$HOME/work/invocations" && exec screen -S profile-check']
+                transcript = bytearray()
+
+                def observe(probe, process, phase):
+                    try:
+                        wait_for(probe, process)
+                    except (TimeoutError, RuntimeError, subprocess.TimeoutExpired):
+                        if args.diagnostics_dir:
+                            try:
+                                record['diagnostic'] = observations(runtime, name, env, home, previous_sizes, process,
+                                                                    phase, record, transcript, args.diagnostics_dir,
+                                                                    args.diagnostic_action)
+                            except (OSError, ValueError, subprocess.SubprocessError) as diagnostic_error:
+                                record['diagnosticError'] = type(diagnostic_error).__name__
+                        raise
+
+                with terminal(make + command, env, transcript=transcript) as (process, master):
+                    observe(ready, process, 'initial')
+                    if args.observe_display and not custom:
+                        state = guest('python3', '-I', '-c', GUEST_STATE)
+                        if state.returncode == 0:
+                            record['vimState'] = [p for p in json.loads(state.stdout) if p['name'] in ('vim','vi')]
+                    if marker.read_text().splitlines() != ["run"] * (boot + 1):
+                        raise AssertionError("The interactive command ran more than once per launch")
+                    os.write(master, b"\x14d")  # Shipped Screen escape key is Ctrl-T.
+                transcript.clear()
+                with terminal(make + ["attach", "cmd=exec screen -r profile-check"], env, transcript=transcript) as (process, _):
+                    observe(attached, process, 'reattach')
+                    screen("-S", "profile-check", "-X", "quit").check_returncode()
+                subprocess.run([runtime, "exec", name, "true"], env=env, check=True, timeout=10)
+                record['status'] = 'passed'
+            except (AssertionError, OSError, RuntimeError, subprocess.SubprocessError) as error:
+                record.update(status='failed', error=type(error).__name__)
+                if not args.keep_going:
+                    raise
+            finally:
+                record['seconds'] = round(time.monotonic() - started, 3)
+                print(f"pair {pair}, {record['layout']}, boot {boot+1}: {record.get('status','interrupted')}", flush=True)
     finally:
         subprocess.run(make + ["stop"], env=env, check=True, capture_output=True, timeout=60)
 
@@ -144,11 +190,27 @@ if __name__ == "__main__":
     parser.add_argument("--engine", choices=("apple", "docker"), default="apple")
     parser.add_argument("--image", default="hinoshiba/workbench:latest")
     parser.add_argument("--pairs", type=int, default=1, help="Fresh default/custom pairs, two boots each")
+    parser.add_argument("--diagnostics-dir", type=Path, help="Private directory for passive readiness data and PTY tails on failure")
+    parser.add_argument("--diagnostic-action", choices=('resize', 'redraw'), default='redraw',
+                        help="After a failure capture, retry only the outer PTY resize or the guest Vim redraw")
+    parser.add_argument("--observe-display", action="store_true", help="Capture the untouched initial Vim window and its PTY size on successful boots")
+    parser.add_argument("--receipt", type=Path, help="Write a new JSON file with every attempted boot")
+    parser.add_argument("--keep-going", action="store_true", help="Continue after a failed boot and exit unsuccessfully at the end")
     options = parser.parse_args()
     if options.pairs < 1:
         parser.error("--pairs must be positive")
-    for pair in range(options.pairs):
-        for custom_layout in (False, True):
-            with tempfile.TemporaryDirectory(prefix="screen home ") as directory:
-                exercise(Path(directory).resolve(), options, custom_layout)
-            print(f"pair {pair + 1}, custom={custom_layout}: fresh and retained boots passed", flush=True)
+    records = []
+    receipt = options.receipt.open('x') if options.receipt else None
+    try:
+        for pair in range(1, options.pairs + 1):
+            for custom_layout in (False, True):
+                with tempfile.TemporaryDirectory(prefix="screen home ") as directory:
+                    exercise(Path(directory).resolve(), options, custom_layout, pair, records)
+    finally:
+        if receipt:
+            with receipt:
+                json.dump(dict(image=options.image, engine=options.engine, requestedPairs=options.pairs,
+                               boots=records), receipt, indent=2)
+                receipt.write('\n')
+    if any(row.get('status') != 'passed' for row in records):
+        raise SystemExit(1)

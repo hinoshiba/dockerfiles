@@ -194,3 +194,43 @@ python3 tests/apple-iterm-redraw-smoke.py --image "$WORKBENCH_IMAGE" \
 ```
 
 日本語ファイルと NERDTree を並べ、ファイル側にフォーカスした実際の Screen/Vim の端末出力を、ネットワークを切った使い捨てのゲストから採取します。91×28 と 40×24 のそれぞれで、強制再描画の前後を iTerm2 の Metal と従来レンダラーで比較します。成功時は 4 通りすべてで異なるピクセル数が 0 です。iTerm2 のバンドル ID、Developer ID Application 署名、配布元チームを検証してから、一時ホームとテスト専用の設定ドメインで起動します。JSON にはイメージの digest、iTerm2 のバージョン、端末出力の SHA-256 と比較結果が残ります。 [公開 Workbench の実行記録](benchmarks/public-workbench-iterm-cjk-redraw.json)・[iTerm2 の公開ビルド設定](https://github.com/gnachman/iTerm2/blob/c9b64756bb9968d2e6404961153e9f26634c8c70/iTerm2.xcodeproj/project.pbxproj)
+
+## Screen の再起動と長時間の再接続
+
+最終公開 Workbench の同一 OCI バイトを専用サービス内のローカルタグで起動した最初の 16 対では、旧来の監視方法で 64 起動中 63 件が成功しました。標準レイアウトの保持済みゲスト 1 件は、Vim 本体が応答していても準備確認が 90 秒以内に完了しませんでした。別途、同じ公開 digest への直接指定でも計測前に同種の失敗を 1 回記録しています。[64 起動の個別成績と失敗時の状態](benchmarks/retained-screen-diagnostics.json)
+
+専用の Apple サービスに対象イメージを取得し、明示的なタグを含む参照を `WORKBENCH_IMAGE` に設定します。各ペアは標準と独自レイアウトをそれぞれ新規・保持済みで起動し、通常の Make コマンドで切断・再接続・終了を検証します。16 ペアで 64 起動です。
+
+```sh
+python3 tests/workbench-screen-smoke.py --image "$WORKBENCH_IMAGE" --pairs 16 \
+  --keep-going --diagnostics-dir ./screen-failure --receipt screen-boots.json
+python3 tests/workbench-screen-soak.py --image "$WORKBENCH_IMAGE" \
+  --seconds 1800 --interval 300 --output screen-reconnects.json
+```
+
+タイムアウト時は選択した非公開ディレクトリに、該当ペア・起動番号、Make とゲストの有無、ウィンドウのタイトル、ゲストとホストのログ位置を保存します。取得した PTY 末尾は別ファイルに保存します。実際の Vim が生存する場合は、画面の状態を採取したあとにテスト用ファイルへの書き込みを確認します。90 秒以内の起動準備と初期のタイトル出力は従来どおり必須で、診断後もプロセスは失敗を返します。
+
+長時間試験は同じ一般ユーザーのシェルを動かし続け、再接続するたびにプロセス ID とシェル変数を照合します。端末を 116×38、91×28、40×24 に変更し、ゲスト内でも `stty size` を確認します。最後にシェルの終了とテスト用ゲストの削除を確認します。
+
+### GNU Screen 4.9.1 の起動中にウィンドウ一覧を照会する対照試験
+
+`screen -Q windows` は選択中のウィンドウに一時メッセージを出します。メッセージ表示中に繰り返すと、Screen が Vim の PTY を読むタイミングまで変わります。起動試験では、新しい Vim のタイトルがログに届き、未操作のウィンドウに初期バッファが描画されたことを先に確認してから、セッション状態と 3 窓の名前を確認します。
+
+専用の Apple サービスに Workbench を取得して、通常ユーザーのテスト HOME から次のコマンドを実行できます。制御試験は同じ Screen・Vim・初期サイズ・レイアウトを使い、Vim 起動の直前にゲートを設けて、5 秒間の連続照会と受動観察を交互に 3 対実行します。各試行の後半はキー入力もリサイズも行わず 7 秒間待ちます。
+
+```sh
+fixture=$(mktemp -d)
+mkdir -m 700 "$fixture/home" "$fixture/work"
+cp tests/screen-readiness-control.py "$fixture/work/control.py"
+HOME="$fixture/home" make test engine=apple target=workbench apple_rootfs=n \
+  tag=202648@sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918 \
+  auto_install=n ssh_agent=n ssh_files=n docker_socket=n \
+  work_dir="$fixture/work" mount="$fixture/work" \
+  cmd="python3 '$fixture/work/control.py' --output '$fixture/work/result.json'"
+```
+
+公開 arm64 Workbench 上の GNU Screen 4.9.1 / Vim 9.1 では、連続照会した 3 回はいずれも最初の Vim ログが 0 バイトで、最初の 5 秒に Vim の本文も描かれませんでした。照会を止めて 7 秒待つと、全回でタイトルと 22 行の初期画面が出ました。受動観察した 3 回では初回からタイトルと 22 行が確認できました。通常ランチャーにはこの定期照会がありません。外部ターミナルで別に発生した表示症状は、そのときの操作・端末出力を使って検証します。[交互に実行した 6 件とバージョン](benchmarks/public-screen-startup-query.json)・[検証対象の GNU Screen 4.9.1 ソース](https://ftp.gnu.org/gnu/screen/screen-4.9.1.tar.gz)
+
+この制御試験の実 PTY を、署名を確認した iTerm2 3.7.9 の Metal と従来レンダラーの両方で描画しました。116×38 端末の左上 Vim ペイン内部 872×520 ピクセルで、連続照会中と照会停止 7 秒後では両レンダラーとも 453,440 ピクセルが変わりました。受動観察では両レンダラーとも変化は 0 でした。これは起動中の連続照会に対する出力で、日本語ファイルや NERDTree の再描画は上の独立したグリッド試験・実画面試験で検証します。[端末出力 SHA-256、比較範囲、ピクセル数](benchmarks/public-screen-query-iterm.json)
+
+修正後の監視で 16 対 64 起動がすべて成功しました。標準レイアウトの 32 起動すべてで、操作前の Vim の新しいタイトルと初期バッファ、3 窓の名前と順序を確認しました。比較用のランチャーは `7f96549` と同一の実装です。1 対は公開タグと digest を直接渡し、15 対は同じ公開 index を指す専用サービス内のローカルタグを使いました。`make` の実装に #488 を含む `da2db4e` からも、公開タグと digest を直接指定した標準・独自の新規・保持済み 4 起動を別途確認しました。[64 起動と別枠 4 起動の成績、ランチャーと試験コードの SHA](benchmarks/public-screen-passive-boots.json)

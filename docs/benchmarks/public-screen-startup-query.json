@@ -1,0 +1,150 @@
+{
+  "screen": "Screen version 4.09.01 (GNU) 20-Aug-23",
+  "vim": "VIM - Vi IMproved 9.1 (2024 Jan 02, compiled Aug 24 2026 22:13:04)",
+  "runnerSHA256": "2f5ec3630fa7bc194494a30c9bb2cf98a7018f00b0a5f1246d37dcbb79a5680c",
+  "trials": [
+    {
+      "policy": "poll",
+      "queriesDuringFirstFiveSeconds": 33,
+      "during": {
+        "vimLogBytes": 0,
+        "vimTitle": false,
+        "nonemptyLines": 1,
+        "welcome": false,
+        "emptyBuffer": false
+      },
+      "afterSevenQuietSeconds": {
+        "vimLogBytes": 2596,
+        "vimTitle": true,
+        "nonemptyLines": 22,
+        "welcome": true,
+        "emptyBuffer": true
+      },
+      "windowTitles": [
+        "vim",
+        "bash",
+        "bash"
+      ]
+    },
+    {
+      "policy": "passive",
+      "queriesDuringFirstFiveSeconds": 0,
+      "during": {
+        "vimLogBytes": 2611,
+        "vimTitle": true,
+        "nonemptyLines": 22,
+        "welcome": true,
+        "emptyBuffer": true
+      },
+      "afterSevenQuietSeconds": {
+        "vimLogBytes": 2611,
+        "vimTitle": true,
+        "nonemptyLines": 22,
+        "welcome": true,
+        "emptyBuffer": true
+      },
+      "windowTitles": [
+        "vim",
+        "bash",
+        "bash"
+      ]
+    },
+    {
+      "policy": "passive",
+      "queriesDuringFirstFiveSeconds": 0,
+      "during": {
+        "vimLogBytes": 2611,
+        "vimTitle": true,
+        "nonemptyLines": 22,
+        "welcome": true,
+        "emptyBuffer": true
+      },
+      "afterSevenQuietSeconds": {
+        "vimLogBytes": 2611,
+        "vimTitle": true,
+        "nonemptyLines": 22,
+        "welcome": true,
+        "emptyBuffer": true
+      },
+      "windowTitles": [
+        "vim",
+        "bash",
+        "bash"
+      ]
+    },
+    {
+      "policy": "poll",
+      "queriesDuringFirstFiveSeconds": 33,
+      "during": {
+        "vimLogBytes": 0,
+        "vimTitle": false,
+        "nonemptyLines": 1,
+        "welcome": false,
+        "emptyBuffer": false
+      },
+      "afterSevenQuietSeconds": {
+        "vimLogBytes": 2596,
+        "vimTitle": true,
+        "nonemptyLines": 22,
+        "welcome": true,
+        "emptyBuffer": true
+      },
+      "windowTitles": [
+        "vim",
+        "bash",
+        "bash"
+      ]
+    },
+    {
+      "policy": "poll",
+      "queriesDuringFirstFiveSeconds": 33,
+      "during": {
+        "vimLogBytes": 0,
+        "vimTitle": false,
+        "nonemptyLines": 1,
+        "welcome": false,
+        "emptyBuffer": false
+      },
+      "afterSevenQuietSeconds": {
+        "vimLogBytes": 2611,
+        "vimTitle": true,
+        "nonemptyLines": 22,
+        "welcome": true,
+        "emptyBuffer": true
+      },
+      "windowTitles": [
+        "vim",
+        "bash",
+        "bash"
+      ]
+    },
+    {
+      "policy": "passive",
+      "queriesDuringFirstFiveSeconds": 0,
+      "during": {
+        "vimLogBytes": 2611,
+        "vimTitle": true,
+        "nonemptyLines": 22,
+        "welcome": true,
+        "emptyBuffer": true
+      },
+      "afterSevenQuietSeconds": {
+        "vimLogBytes": 2611,
+        "vimTitle": true,
+        "nonemptyLines": 22,
+        "welcome": true,
+        "emptyBuffer": true
+      },
+      "windowTitles": [
+        "vim",
+        "bash",
+        "bash"
+      ]
+    }
+  ],
+  "workbenchIndex": "sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+  "workbenchArm64": "sha256:817b80e1149dc5ce1d6eb9c41f98fd5182928b37b2941214f83c1ace8976a9ce",
+  "product": "7f9654989af61f1bd113e1924abaf82bb66e6646",
+  "appleCLI": "1.0.0",
+  "macOS": "26.5.2"
+}
