@@ -71,12 +71,15 @@ ARG COOLDOWN_DAYS=14
 ENV SOURCE_DATE_EPOCH=0
 RUN --mount=type=bind,from=apt-mirrors,source=/build-apt,target=/run/build-apt \
     --mount=type=bind,from=apt-mirrors,source=/build-apt/ubuntu.sources,target=/etc/apt/sources.list.d/ubuntu.sources \
+    --mount=type=bind,source=shared/cpython-source.sha256,target=/run/cpython-source.sha256 \
     apt-get -o APT::Update::Error-Mode=any update && \
     apt-get install -y --no-install-recommends ca-certificates wget build-essential zlib1g-dev \
         libncurses5-dev libgdbm-dev libnss3-dev libssl-dev libreadline-dev libffi-dev \
         libbz2-dev liblzma-dev libsqlite3-dev && \
     mkdir /tmp/cpython && cd /tmp/cpython && \
     wget -q "https://www.python.org/ftp/python/${PYTHON_VERSION}/Python-${PYTHON_VERSION}.tgz" && \
+    sha256sum "Python-${PYTHON_VERSION}.tgz" > actual.sha256 && \
+    diff -u /run/cpython-source.sha256 actual.sha256 && \
     tar -xf "Python-${PYTHON_VERSION}.tgz" --strip-components=1 && \
     ./configure --enable-optimizations && make -j"$(nproc)" && make install COMPILEALL_OPTS="-j0 --hardlink-dupes" && \
     pip${PYTHON_MAJOR} install --no-cache-dir --upgrade pip && \

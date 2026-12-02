@@ -107,7 +107,9 @@ jobs:
             Workbench and claude-codex were built and smoke-tested on linux/amd64 using these checkout pins.
           commit-message: "chore: update ${{ matrix.product }} to ${{ steps.lifecycle.outputs.version }}"
           branch: Update/${{ matrix.product }}/${{ steps.lifecycle.outputs.version }}
-          add-paths: version/${{ matrix.product }}/strict
+          add-paths: |
+            version/${{ matrix.product }}/strict
+            ${{ matrix.product == 'python' && 'dockerfiles/shared/cpython-source.sha256' || '' }}
         if: steps.lifecycle.outputs.changed == 'true'
       - name: Report end of life
         uses: JasonEtco/create-an-issue@v2
