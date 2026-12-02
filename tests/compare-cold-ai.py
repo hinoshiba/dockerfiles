@@ -34,6 +34,12 @@ def compare(report, old, new):
         if (row['condition'] != order[index % 2] or row['sample'] != sample
                 or row['appleRootfsArgument'] is not None or row['publisher'] != 'direct-public-docker-hub'):
             raise ValueError('Expected alternating old/new default launches in matched pairs')
+        if row['aiMode'] != 'latest':
+            raise ValueError('A launch overrode latest mode')
+        image = report['images'][row['image']]
+        if (row['confirmedIndex'] != image['index']['digest']
+                or row['imageManifest'] != image['manifest']['digest']):
+            raise ValueError('The launch does not match the recorded public image')
         if not all(row.get(flag) is True for flag in COLD_STATE):
             raise ValueError('Missing empty-store or cleanup confirmation')
         if any(row[field] != reference[field] for field in ('target', 'makeTarget', 'aiVersions', 'offlinePlugins')):

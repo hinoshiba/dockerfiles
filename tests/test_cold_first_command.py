@@ -116,6 +116,20 @@ class GuestReceiptTests(unittest.TestCase):
             partial.write_text(json.dumps(data))
             self.assertEqual(score(partial, 0).returncode, 2)
 
+    def test_public_score_rejects_case_mode_or_public_image_mismatches(self):
+        score = Path(__file__).with_name('compare-cold-ai.py')
+        receipt = score.parents[1] / 'docs/benchmarks/apple-first-command/public-ai-guest-claude.json'
+        with tempfile.TemporaryDirectory() as directory:
+            changed = Path(directory, 'receipt.json')
+            for field, value in (('aiMode', 'cached'), ('imageManifest', 'sha256:' + '0' * 64),
+                                 ('confirmedIndex', 'sha256:' + '0' * 64)):
+                with self.subTest(field=field):
+                    data = json.loads(receipt.read_bytes())
+                    data['trials'][0][field] = value
+                    changed.write_text(json.dumps(data))
+                    result = subprocess.run([sys.executable, str(score), str(changed)], capture_output=True)
+                    self.assertEqual(result.returncode, 2)
+
     def test_failed_attempts_keep_checks_and_http_status_without_capturing_output(self):
         from urllib.error import HTTPError
         with tempfile.TemporaryDirectory() as directory:
