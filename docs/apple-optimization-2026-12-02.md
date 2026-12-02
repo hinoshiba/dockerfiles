@@ -108,6 +108,8 @@ Apple ディスクのジョブだけが失敗した場合は、元の Actions �
 
 ## 操作・セキュリティの回帰
 
+公開 arm64 の Workbench と AI を同じ Mac でそれぞれネットワーク無効・ホストマウントなしで起動し、Rust 1.100.0、Go 1.27.4（cgo を含む）、C++、C からの CPython 3.12.16 の組み込みを実際にコンパイルして実行しました。両イメージで Node 26.13.1 と Python 拡張、圧縮と SQLite も検査しました。Workbench では日常コマンドと 4 言語のプロジェクト生成・`make help` を追加で確認し、各ゲストは終了時に削除しました。[読み取った版、試験スクリプトの SHA-256、実行結果](benchmarks/apple-optimization-2026-12-02/public-toolchains.json)
+
 - 公式の CPython ソースは展開前にチェックアウト内の版別 SHA-256 と照合します。更新用ジョブは PSF 公式メタデータから版と対応するハッシュを同じ PR に入れます。3.12.16 では実際の配布署名の検証と、アーカイブの 1 バイト変更を拒否する確認も行いました。[ソース検証](https://github.com/hinoshiba/dockerfiles/pull/466)
 - Apple ブローカーで子コンテナの大量の標準出力と標準エラーが重なったとき、Mac 標準 Python 3.9 で完了前に接続が切れる不具合を修正しました。公開 Workbench で両チャネルのバイト列・バイナリ入力・終了コード 17・切断後の回収を確認しています。[修正と回帰試験](https://github.com/hinoshiba/dockerfiles/pull/473)
 - 使い捨て SSH Agent からの署名、読み取り専用・書き込み可能なマウント、Docker socket の無効化、ネストした Apple / Docker 実行、Compose・Dev Container、Claude / Codex のローカル MCP を実機で検査しました。個人の 1Password の鍵・承認画面は対話手順で確認できます。[Mac の受け入れテスト](apple-acceptance.md)
