@@ -1,0 +1,924 @@
+{
+  "scope": "Diagnostic with two guest script overlays on the same published Apple disk",
+  "source": {
+    "publishedSource": "91c7e94809713d0c504a815787b96e994593f056",
+    "platformIndex": "sha256:d2d01b0dffa66ebdb692476797740206a1cbecbc9ede197d67505bc30313e6de",
+    "xz": "sha256:d81be625d11e91f2a91d26b210e9e8576e55614b6c9fd8d1db1ca32246ce37ee",
+    "modifiedGuestFiles": {
+      "default": {
+        "install-latest-ai.sh": "a9199afa1fed6b9763564cba2185bf0377d2433eb1e6e4c1b83c4b59bd9c23eb",
+        "install-current-ai.py": "10d91eb1171c73c2fd8b2f4ed5d315be04ff9e1c2686276f16de172d16a64b19"
+      },
+      "short-retry": {
+        "install-latest-ai.sh": "e978f2c97495c3e20d118fb3a0c450fdf62a873829dc22f551eaad159f13dbab",
+        "install-current-ai.py": "10d91eb1171c73c2fd8b2f4ed5d315be04ff9e1c2686276f16de172d16a64b19"
+      }
+    },
+    "caseCommits": {
+      "default": "d971ec29afab0351196e02865dea364ca607cf4a",
+      "short-retry": "f380bd096cb817db14a5ec7c7217cc15d0f8d02b"
+    }
+  },
+  "hardware": {
+    "macOS": "26.5.2",
+    "arch": "arm64",
+    "chip": "Apple M1 Pro",
+    "ramBytes": 17179869184,
+    "appleCLI": "container CLI version 1.0.0 (build: release, commit: ee848e3)"
+  },
+  "benchmarkSources": {
+    "benchmark-cold-first-command.py": "sha256:58c242505d7abba4ac02b38cb7f974302e08cd5bba7f5de780ba96c739b8b8f9",
+    "benchmark-cold-oci.py": "sha256:ccc0afa9bac9eff91501c74ab04ab81f4d2ae522c375d143643491d196556c51",
+    "cold_public_registry.py": "sha256:84babff5e88f5878132ab690953a114cab5a88365866e7706b2ef043018ed27c",
+    "cold_phase_trace.py": "sha256:19a895704cf9c25a74b87bb20367908b3eaf863d61bec10551d3dc2152399d43",
+    "ai-plugin-probe.py": "sha256:d2cbc0b3bb9eaedac07bc9b14eb76ddad28deec9c1890f3f3839d086dfc8add5"
+  },
+  "offlinePlugins": {
+    "cc@sendbird": {
+      "manifestSHA256": "3fe56636b8bd76b0dc1763d5a5c4e59f052306e6f4d4fe425fdb91e035ef2f71",
+      "version": "1.5.0"
+    },
+    "codex@openai-codex": {
+      "gitCommit": "db52e28f4d9ded852ab3942cea316258ae4ef346",
+      "manifestSHA256": "1ada392c8329978654fff2d65eb3a3e5c9c36a22d8b58eca8560dfffb2475642",
+      "version": "1.0.6"
+    },
+    "ecc@dockerfiles-ecc": {
+      "gitCommit": "c05b2d6614f62f6db0047669aa4eefb223d478f9",
+      "manifestSHA256": "6f05156aa6d7e5db31aff7411c00dbd89b4723dafc3f9eaab0897e79b3546eed",
+      "version": "2.2.3"
+    },
+    "security-guidance@claude-plugins-official": {
+      "gitCommit": "9555ab2ea7f859f614e6302923fc9a4b559c3f99",
+      "manifestSHA256": "a2c4c1f433da9103c1ccae9c8c111902cefe776c743ba71919b19e85131a760b",
+      "version": "2.0.21"
+    }
+  },
+  "originalReceiptSHA256": "d0936aae3fc5e716394eb076c725b2fb89ada6f449ad198d31c13466ae105410",
+  "trials": [
+    {
+      "sample": 1,
+      "condition": "default",
+      "startedAtUTC": "2026-12-02T04:57:57.456585+00:00",
+      "aiVersions": {
+        "codex": "codex-cli 0.173.0",
+        "claude": "2.1.334 (Claude Code)"
+      },
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "confirmedIndex": "sha256:d2d01b0dffa66ebdb692476797740206a1cbecbc9ede197d67505bc30313e6de",
+      "diskDigest": "sha256:d81be625d11e91f2a91d26b210e9e8576e55614b6c9fd8d1db1ca32246ce37ee",
+      "bothCommandsFromEmptySeconds": 46.874148,
+      "pluginsReadyFromEmptySeconds": 47.42975,
+      "bothGuestReceivedBytes": 40782592,
+      "guestDirectProfile": {
+        "claude": {
+          "latest": {
+            "wallMicros": 5244351,
+            "selfCpuMicros": 9165,
+            "childCpuMicros": 0,
+            "inputBlocks": 1480,
+            "outputBlocks": 0,
+            "payloadBytes": 3503,
+            "dnsMicros": 5049620,
+            "tlsMicros": 29981
+          },
+          "native-metadata": {
+            "wallMicros": 398481,
+            "selfCpuMicros": 6679,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 2548,
+            "dnsMicros": 5509,
+            "tlsMicros": 25873
+          },
+          "wrapper-hash": {
+            "wallMicros": 865,
+            "selfCpuMicros": 246,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 32707,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "native-hash": {
+            "wallMicros": 272174,
+            "selfCpuMicros": 211955,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 189789904,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "npm": {
+            "wallMicros": 3238577,
+            "selfCpuMicros": 3595,
+            "childCpuMicros": 3181199,
+            "inputBlocks": 3536,
+            "outputBlocks": 1152888,
+            "payloadBytes": 0,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "publish": {
+            "wallMicros": 742,
+            "selfCpuMicros": 742,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 48,
+            "payloadBytes": 0,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "total": {
+            "wallMicros": 9171609,
+            "selfCpuMicros": 248184,
+            "childCpuMicros": 3181199,
+            "inputBlocks": 5320,
+            "outputBlocks": 1152984,
+            "payloadBytes": 0,
+            "dnsMicros": 5055129,
+            "tlsMicros": 55854
+          }
+        },
+        "codex": {
+          "latest": {
+            "wallMicros": 5310697,
+            "selfCpuMicros": 11037,
+            "childCpuMicros": 0,
+            "inputBlocks": 1192,
+            "outputBlocks": 0,
+            "payloadBytes": 3514,
+            "dnsMicros": 5046225,
+            "tlsMicros": 29514
+          },
+          "native-metadata": {
+            "wallMicros": 202392,
+            "selfCpuMicros": 12452,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 3384,
+            "dnsMicros": 4792,
+            "tlsMicros": 34213
+          },
+          "wrapper-hash": {
+            "wallMicros": 2762,
+            "selfCpuMicros": 635,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 4805,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "native-hash": {
+            "wallMicros": 233272,
+            "selfCpuMicros": 170868,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 159893168,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "npm": {
+            "wallMicros": 3393715,
+            "selfCpuMicros": 4170,
+            "childCpuMicros": 3190858,
+            "inputBlocks": 237584,
+            "outputBlocks": 1140640,
+            "payloadBytes": 0,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "publish": {
+            "wallMicros": 633,
+            "selfCpuMicros": 635,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 72,
+            "payloadBytes": 0,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "total": {
+            "wallMicros": 9162758,
+            "selfCpuMicros": 218442,
+            "childCpuMicros": 3190858,
+            "inputBlocks": 238824,
+            "outputBlocks": 1140752,
+            "payloadBytes": 0,
+            "dnsMicros": 5051017,
+            "tlsMicros": 63727
+          }
+        }
+      },
+      "guestNpmProfileMillis": {
+        "codex": {
+          "ideal-tree": 23,
+          "unpack": 2936,
+          "build": 3,
+          "reify": 2969,
+          "install": 2987,
+          "native": 2936
+        },
+        "claude": {
+          "ideal-tree": 24,
+          "unpack": 2845,
+          "build": 118,
+          "reify": 2993,
+          "install": 3012,
+          "native": 2844
+        }
+      },
+      "stagesFromEmptySeconds": {
+        "launcherInterpreterStarted": 0.122849,
+        "systemStartCalled": 0.547708,
+        "diskStagingCreated": 3.377179,
+        "xzArchiveRequested": 3.377682,
+        "nativeImagePullCalled": 3.432844,
+        "shimImageLoadCalled": 4.124336,
+        "sparseDiskOpened": 7.377646,
+        "verifiedTemplatePublished": 23.936841,
+        "nativeInitReady": 23.938343,
+        "privateVolumeCreateCalled": 24.040424,
+        "privateCloneInstalled": 24.845238,
+        "hostNpmSeedHandoff": 24.912182,
+        "hostNpmSeedsAvailable": 24.912186,
+        "hostPluginSeedsAvailable": 24.912218,
+        "nativeRunCalled": 24.913589,
+        "guestCliInstallationStarted": 25.86153,
+        "guestCodexDirectInstall": 35.106644,
+        "guestClaudeDirectInstall": 35.115492,
+        "guestCodexInstallationFinished": 35.122022,
+        "guestClaudeInstallationFinished": 35.130175,
+        "guestCliInstallationFinished": 35.130175,
+        "codexPluginStarted": 35.132384,
+        "claudeMarketplacesStarted": 35.134552,
+        "codexPluginReady": 37.884105,
+        "claudePluginsStarted": 39.032947,
+        "claudePluginsReady": 40.003459,
+        "eccStagedDependenciesInstalled": 46.77776,
+        "eccDependenciesReady": 46.779199,
+        "guestBootstrapFinished": 46.80869,
+        "firstCommandVerified": 46.84652,
+        "bothCommandsVerified": 46.874146,
+        "offlinePluginsVerified": 47.429746
+      }
+    },
+    {
+      "sample": 1,
+      "condition": "short-retry",
+      "startedAtUTC": "2026-12-02T04:58:50.519380+00:00",
+      "aiVersions": {
+        "codex": "codex-cli 0.173.0",
+        "claude": "2.1.334 (Claude Code)"
+      },
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "confirmedIndex": "sha256:d2d01b0dffa66ebdb692476797740206a1cbecbc9ede197d67505bc30313e6de",
+      "diskDigest": "sha256:d81be625d11e91f2a91d26b210e9e8576e55614b6c9fd8d1db1ca32246ce37ee",
+      "bothCommandsFromEmptySeconds": 41.358407,
+      "pluginsReadyFromEmptySeconds": 41.928941,
+      "bothGuestReceivedBytes": 40743118,
+      "guestDirectProfile": {
+        "claude": {
+          "latest": {
+            "wallMicros": 201220,
+            "selfCpuMicros": 10720,
+            "childCpuMicros": 0,
+            "inputBlocks": 440,
+            "outputBlocks": 0,
+            "payloadBytes": 3503,
+            "dnsMicros": 11547,
+            "tlsMicros": 27362
+          },
+          "native-metadata": {
+            "wallMicros": 197779,
+            "selfCpuMicros": 7454,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 2548,
+            "dnsMicros": 2647,
+            "tlsMicros": 27052
+          },
+          "wrapper-hash": {
+            "wallMicros": 2959,
+            "selfCpuMicros": 721,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 32707,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "native-hash": {
+            "wallMicros": 312337,
+            "selfCpuMicros": 232222,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 189789904,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "npm": {
+            "wallMicros": 3294246,
+            "selfCpuMicros": 3832,
+            "childCpuMicros": 3174309,
+            "inputBlocks": 25920,
+            "outputBlocks": 1152856,
+            "payloadBytes": 0,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "publish": {
+            "wallMicros": 409,
+            "selfCpuMicros": 408,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 64,
+            "payloadBytes": 0,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "total": {
+            "wallMicros": 4043565,
+            "selfCpuMicros": 284934,
+            "childCpuMicros": 3174309,
+            "inputBlocks": 26368,
+            "outputBlocks": 1152968,
+            "payloadBytes": 0,
+            "dnsMicros": 14194,
+            "tlsMicros": 54414
+          }
+        },
+        "codex": {
+          "latest": {
+            "wallMicros": 209062,
+            "selfCpuMicros": 9203,
+            "childCpuMicros": 0,
+            "inputBlocks": 2232,
+            "outputBlocks": 0,
+            "payloadBytes": 3514,
+            "dnsMicros": 12445,
+            "tlsMicros": 27362
+          },
+          "native-metadata": {
+            "wallMicros": 216192,
+            "selfCpuMicros": 7139,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 3384,
+            "dnsMicros": 1893,
+            "tlsMicros": 29701
+          },
+          "wrapper-hash": {
+            "wallMicros": 1783,
+            "selfCpuMicros": 411,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 4805,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "native-hash": {
+            "wallMicros": 247361,
+            "selfCpuMicros": 177571,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 159893168,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "npm": {
+            "wallMicros": 3349935,
+            "selfCpuMicros": 3892,
+            "childCpuMicros": 3078639,
+            "inputBlocks": 214080,
+            "outputBlocks": 1140672,
+            "payloadBytes": 0,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "publish": {
+            "wallMicros": 344,
+            "selfCpuMicros": 346,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 64,
+            "payloadBytes": 0,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "total": {
+            "wallMicros": 4058894,
+            "selfCpuMicros": 227528,
+            "childCpuMicros": 3078639,
+            "inputBlocks": 216656,
+            "outputBlocks": 1140768,
+            "payloadBytes": 0,
+            "dnsMicros": 14338,
+            "tlsMicros": 57063
+          }
+        }
+      },
+      "guestNpmProfileMillis": {
+        "claude": {
+          "ideal-tree": 17,
+          "unpack": 2754,
+          "build": 167,
+          "reify": 2951,
+          "install": 2968,
+          "native": 2754
+        },
+        "codex": {
+          "ideal-tree": 22,
+          "unpack": 2924,
+          "build": 3,
+          "reify": 2955,
+          "install": 2970,
+          "native": 2924
+        }
+      },
+      "stagesFromEmptySeconds": {
+        "launcherInterpreterStarted": 0.186857,
+        "systemStartCalled": 0.633076,
+        "diskStagingCreated": 3.005639,
+        "xzArchiveRequested": 3.006025,
+        "nativeImagePullCalled": 3.065382,
+        "shimImageLoadCalled": 4.132558,
+        "sparseDiskOpened": 6.476416,
+        "verifiedTemplatePublished": 23.991669,
+        "nativeInitReady": 23.99229,
+        "privateVolumeCreateCalled": 24.064197,
+        "privateCloneInstalled": 24.948736,
+        "hostNpmSeedHandoff": 25.009992,
+        "hostNpmSeedsAvailable": 25.009995,
+        "hostPluginSeedsAvailable": 25.010008,
+        "nativeRunCalled": 25.011584,
+        "guestCliInstallationStarted": 25.921547,
+        "guestClaudeDirectInstall": 30.046785,
+        "guestClaudeInstallationFinished": 30.055144,
+        "guestCodexDirectInstall": 30.062285,
+        "claudeMarketplacesStarted": 30.063875,
+        "guestCodexInstallationFinished": 30.0722,
+        "guestCliInstallationFinished": 30.0722,
+        "codexPluginStarted": 30.077434,
+        "codexPluginReady": 31.980361,
+        "claudePluginsStarted": 33.451599,
+        "claudePluginsReady": 34.464832,
+        "eccStagedDependenciesInstalled": 41.275825,
+        "eccDependenciesReady": 41.275829,
+        "guestBootstrapFinished": 41.300606,
+        "firstCommandVerified": 41.335389,
+        "bothCommandsVerified": 41.358405,
+        "offlinePluginsVerified": 41.928938
+      }
+    },
+    {
+      "sample": 2,
+      "condition": "short-retry",
+      "startedAtUTC": "2026-12-02T04:59:38.095601+00:00",
+      "aiVersions": {
+        "codex": "codex-cli 0.173.0",
+        "claude": "2.1.334 (Claude Code)"
+      },
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "confirmedIndex": "sha256:d2d01b0dffa66ebdb692476797740206a1cbecbc9ede197d67505bc30313e6de",
+      "diskDigest": "sha256:d81be625d11e91f2a91d26b210e9e8576e55614b6c9fd8d1db1ca32246ce37ee",
+      "bothCommandsFromEmptySeconds": 46.370854,
+      "pluginsReadyFromEmptySeconds": 47.083897,
+      "bothGuestReceivedBytes": 13098344,
+      "guestDirectProfile": {
+        "claude": {
+          "latest": {
+            "wallMicros": 228161,
+            "selfCpuMicros": 6020,
+            "childCpuMicros": 0,
+            "inputBlocks": 1496,
+            "outputBlocks": 0,
+            "payloadBytes": 3503,
+            "dnsMicros": 9141,
+            "tlsMicros": 26468
+          },
+          "native-metadata": {
+            "wallMicros": 342204,
+            "selfCpuMicros": 8964,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 2548,
+            "dnsMicros": 4088,
+            "tlsMicros": 30711
+          },
+          "wrapper-hash": {
+            "wallMicros": 1027,
+            "selfCpuMicros": 335,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 32707,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "native-hash": {
+            "wallMicros": 259917,
+            "selfCpuMicros": 216571,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 189789904,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "npm": {
+            "wallMicros": 3246785,
+            "selfCpuMicros": 3009,
+            "childCpuMicros": 3129070,
+            "inputBlocks": 8736,
+            "outputBlocks": 1152856,
+            "payloadBytes": 0,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "publish": {
+            "wallMicros": 330,
+            "selfCpuMicros": 331,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 56,
+            "payloadBytes": 0,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "total": {
+            "wallMicros": 4093054,
+            "selfCpuMicros": 249385,
+            "childCpuMicros": 3129070,
+            "inputBlocks": 10544,
+            "outputBlocks": 1152960,
+            "payloadBytes": 0,
+            "dnsMicros": 13229,
+            "tlsMicros": 57179
+          }
+        },
+        "codex": {
+          "latest": {
+            "wallMicros": 233392,
+            "selfCpuMicros": 5355,
+            "childCpuMicros": 0,
+            "inputBlocks": 1176,
+            "outputBlocks": 0,
+            "payloadBytes": 3514,
+            "dnsMicros": 8871,
+            "tlsMicros": 28268
+          },
+          "native-metadata": {
+            "wallMicros": 203451,
+            "selfCpuMicros": 5137,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 3384,
+            "dnsMicros": 3276,
+            "tlsMicros": 34296
+          },
+          "wrapper-hash": {
+            "wallMicros": 1778,
+            "selfCpuMicros": 721,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 4805,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "native-hash": {
+            "wallMicros": 239435,
+            "selfCpuMicros": 194307,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 159893168,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "npm": {
+            "wallMicros": 3392640,
+            "selfCpuMicros": 3414,
+            "childCpuMicros": 3146293,
+            "inputBlocks": 232392,
+            "outputBlocks": 1140640,
+            "payloadBytes": 0,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "publish": {
+            "wallMicros": 317,
+            "selfCpuMicros": 317,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 64,
+            "payloadBytes": 0,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "total": {
+            "wallMicros": 4086305,
+            "selfCpuMicros": 224093,
+            "childCpuMicros": 3146293,
+            "inputBlocks": 233608,
+            "outputBlocks": 1140744,
+            "payloadBytes": 0,
+            "dnsMicros": 12147,
+            "tlsMicros": 62564
+          }
+        }
+      },
+      "guestNpmProfileMillis": {
+        "codex": {
+          "ideal-tree": 20,
+          "unpack": 2989,
+          "build": 2,
+          "reify": 3018,
+          "install": 3039,
+          "native": 2989
+        },
+        "claude": {
+          "ideal-tree": 22,
+          "unpack": 2803,
+          "build": 181,
+          "reify": 3014,
+          "install": 3032,
+          "native": 2802
+        }
+      },
+      "stagesFromEmptySeconds": {
+        "launcherInterpreterStarted": 0.165432,
+        "systemStartCalled": 0.626332,
+        "diskStagingCreated": 2.9369,
+        "xzArchiveRequested": 2.937246,
+        "nativeImagePullCalled": 2.990149,
+        "shimImageLoadCalled": 4.118095,
+        "sparseDiskOpened": 7.079726,
+        "verifiedTemplatePublished": 24.619291,
+        "nativeInitReady": 24.623846,
+        "privateVolumeCreateCalled": 24.693352,
+        "privateCloneInstalled": 25.466637,
+        "hostNpmSeedHandoff": 25.538079,
+        "hostNpmSeedsAvailable": 25.538089,
+        "hostPluginSeedsAvailable": 25.538096,
+        "nativeRunCalled": 25.539267,
+        "guestCliInstallationStarted": 26.431459,
+        "guestCodexDirectInstall": 30.600125,
+        "guestClaudeDirectInstall": 30.606878,
+        "guestCodexInstallationFinished": 30.608564,
+        "guestClaudeInstallationFinished": 30.613781,
+        "guestCliInstallationFinished": 30.613781,
+        "codexPluginStarted": 30.620778,
+        "claudeMarketplacesStarted": 30.620788,
+        "codexPluginReady": 32.724957,
+        "claudePluginsStarted": 33.9265,
+        "claudePluginsReady": 35.047661,
+        "eccStagedDependenciesInstalled": 46.243577,
+        "eccDependenciesReady": 46.245625,
+        "guestBootstrapFinished": 46.291158,
+        "firstCommandVerified": 46.336744,
+        "bothCommandsVerified": 46.370852,
+        "offlinePluginsVerified": 47.083895
+      }
+    },
+    {
+      "sample": 2,
+      "condition": "default",
+      "startedAtUTC": "2026-12-02T05:00:31.466895+00:00",
+      "aiVersions": {
+        "codex": "codex-cli 0.173.0",
+        "claude": "2.1.334 (Claude Code)"
+      },
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "confirmedIndex": "sha256:d2d01b0dffa66ebdb692476797740206a1cbecbc9ede197d67505bc30313e6de",
+      "diskDigest": "sha256:d81be625d11e91f2a91d26b210e9e8576e55614b6c9fd8d1db1ca32246ce37ee",
+      "bothCommandsFromEmptySeconds": 48.985639,
+      "pluginsReadyFromEmptySeconds": 49.570098,
+      "bothGuestReceivedBytes": 40763406,
+      "guestDirectProfile": {
+        "claude": {
+          "latest": {
+            "wallMicros": 200989,
+            "selfCpuMicros": 5763,
+            "childCpuMicros": 0,
+            "inputBlocks": 1296,
+            "outputBlocks": 0,
+            "payloadBytes": 3503,
+            "dnsMicros": 7096,
+            "tlsMicros": 25433
+          },
+          "native-metadata": {
+            "wallMicros": 194483,
+            "selfCpuMicros": 7730,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 2548,
+            "dnsMicros": 2283,
+            "tlsMicros": 29183
+          },
+          "wrapper-hash": {
+            "wallMicros": 3093,
+            "selfCpuMicros": 895,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 32707,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "native-hash": {
+            "wallMicros": 326409,
+            "selfCpuMicros": 249968,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 189789904,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "npm": {
+            "wallMicros": 3506518,
+            "selfCpuMicros": 4056,
+            "childCpuMicros": 3440369,
+            "inputBlocks": 22752,
+            "outputBlocks": 1152840,
+            "payloadBytes": 0,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "publish": {
+            "wallMicros": 340,
+            "selfCpuMicros": 342,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 56,
+            "payloadBytes": 0,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "total": {
+            "wallMicros": 4248306,
+            "selfCpuMicros": 284478,
+            "childCpuMicros": 3440369,
+            "inputBlocks": 24352,
+            "outputBlocks": 1152936,
+            "payloadBytes": 0,
+            "dnsMicros": 9379,
+            "tlsMicros": 54616
+          }
+        },
+        "codex": {
+          "latest": {
+            "wallMicros": 204852,
+            "selfCpuMicros": 5516,
+            "childCpuMicros": 0,
+            "inputBlocks": 1376,
+            "outputBlocks": 0,
+            "payloadBytes": 3514,
+            "dnsMicros": 6794,
+            "tlsMicros": 27832
+          },
+          "native-metadata": {
+            "wallMicros": 207409,
+            "selfCpuMicros": 9287,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 3384,
+            "dnsMicros": 9599,
+            "tlsMicros": 33507
+          },
+          "wrapper-hash": {
+            "wallMicros": 2267,
+            "selfCpuMicros": 609,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 4805,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "native-hash": {
+            "wallMicros": 226889,
+            "selfCpuMicros": 187334,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 0,
+            "payloadBytes": 159893168,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "npm": {
+            "wallMicros": 3503998,
+            "selfCpuMicros": 4574,
+            "childCpuMicros": 3382006,
+            "inputBlocks": 218376,
+            "outputBlocks": 1140664,
+            "payloadBytes": 0,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "publish": {
+            "wallMicros": 668,
+            "selfCpuMicros": 669,
+            "childCpuMicros": 0,
+            "inputBlocks": 0,
+            "outputBlocks": 64,
+            "payloadBytes": 0,
+            "dnsMicros": 0,
+            "tlsMicros": 0
+          },
+          "total": {
+            "wallMicros": 4165919,
+            "selfCpuMicros": 227150,
+            "childCpuMicros": 3382006,
+            "inputBlocks": 219800,
+            "outputBlocks": 1140768,
+            "payloadBytes": 0,
+            "dnsMicros": 16393,
+            "tlsMicros": 61339
+          }
+        }
+      },
+      "guestNpmProfileMillis": {
+        "codex": {
+          "ideal-tree": 22,
+          "unpack": 3025,
+          "build": 4,
+          "reify": 3059,
+          "install": 3077,
+          "native": 3025
+        },
+        "claude": {
+          "ideal-tree": 23,
+          "unpack": 2998,
+          "build": 110,
+          "reify": 3138,
+          "install": 3161,
+          "native": 2997
+        }
+      },
+      "stagesFromEmptySeconds": {
+        "launcherInterpreterStarted": 0.138531,
+        "systemStartCalled": 0.6803,
+        "diskStagingCreated": 10.853136,
+        "xzArchiveRequested": 10.853477,
+        "nativeImagePullCalled": 10.904673,
+        "shimImageLoadCalled": 11.087189,
+        "sparseDiskOpened": 13.187663,
+        "verifiedTemplatePublished": 29.97909,
+        "nativeInitReady": 29.979627,
+        "privateVolumeCreateCalled": 30.08055,
+        "privateCloneInstalled": 31.159657,
+        "hostNpmSeedHandoff": 31.234093,
+        "hostNpmSeedsAvailable": 31.234101,
+        "hostPluginSeedsAvailable": 31.234108,
+        "nativeRunCalled": 31.235873,
+        "guestCliInstallationStarted": 32.244798,
+        "guestCodexDirectInstall": 36.49786,
+        "guestCodexInstallationFinished": 36.511261,
+        "codexPluginStarted": 36.530043,
+        "guestClaudeDirectInstall": 36.579966,
+        "guestClaudeInstallationFinished": 36.587532,
+        "guestCliInstallationFinished": 36.587532,
+        "claudeMarketplacesStarted": 36.593016,
+        "codexPluginReady": 39.528308,
+        "claudePluginsStarted": 40.629019,
+        "claudePluginsReady": 41.697269,
+        "eccStagedDependenciesInstalled": 48.888709,
+        "eccDependenciesReady": 48.890039,
+        "guestBootstrapFinished": 48.922164,
+        "firstCommandVerified": 48.957523,
+        "bothCommandsVerified": 48.985638,
+        "offlinePluginsVerified": 49.570097
+      }
+    }
+  ]
+}

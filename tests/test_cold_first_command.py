@@ -61,6 +61,21 @@ class PrivateAppleEndpointTests(unittest.TestCase):
 
 
 class GuestReceiptTests(unittest.TestCase):
+    def test_combined_plugin_markers_track_each_success_independently(self):
+        plugins = (
+            ('codex@openai-codex', 'nativeCodexCompanionCombinedInstall'),
+            ('security-guidance@claude-plugins-official', 'nativeSecurityGuidanceCombinedInstall'),
+        )
+        for selected, expected_phase in plugins:
+            with self.subTest(plugin=selected):
+                lines = [f'[skills] + claude plugin install {plugin} --scope user' for plugin, _ in plugins]
+                lines.extend([f'[skills] Installed {selected} with its verified marketplace in user scope.',
+                              'DF_GUEST_RX 0', 'DF_FIRST_OK'])
+                phases = {}
+                benchmark.first_command([sys.executable, '-c', f'print({chr(10).join(lines)!r})'],
+                                        None, None, False, milestones=phases)
+                self.assertEqual({label for _, label in plugins if label in phases}, {expected_phase})
+
     def test_handoff_reports_only_known_tool_states_and_numeric_progress(self):
         line = ('[runtime] npm seed handoff (0.2s): claude=verified(188/188B,12.0s), '
                 'codex=transfer(170/178B,13.4s)')
@@ -115,6 +130,30 @@ class GuestReceiptTests(unittest.TestCase):
             data['trials'].pop()
             partial.write_text(json.dumps(data))
             self.assertEqual(score(partial, 0).returncode, 2)
+
+    def test_current_public_ai_receipts_meet_all_three_fifty_percent_gates(self):
+        score = Path(__file__).with_name('compare-cold-ai.py')
+        directory = score.parents[1] / 'docs/benchmarks/apple-first-command'
+        release = json.loads((directory / 'public-ai-current-release.json').read_bytes())
+        baselines_and_probes = set()
+        for target, make_target in [('codex', 'test'), ('claude', 'all')]:
+            with self.subTest(target=target):
+                path = directory / f'public-ai-current-{target}.json'
+                report = json.loads(path.read_bytes())
+                result = subprocess.run([sys.executable, str(score), str(path), '--minimum-percent', '50'],
+                                        text=True, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                for milestone in ('Both binaries', 'Both commands', 'All plugins'):
+                    self.assertIn(milestone, result.stdout)
+                self.assertEqual((report['trials'][0]['target'], report['trials'][0]['makeTarget']),
+                                 (target, make_target))
+                self.assertEqual(report['checkout'], release['productCommit'])
+                indices = {row['confirmedIndex'] for row in report['trials'] if row['condition'] == 'new-default'}
+                self.assertEqual(indices, {release['index']})
+                baselines_and_probes.add((report['caseCheckouts']['old-default']['commit'],
+                                          report['trials'][0]['confirmedIndex'],
+                                          report['benchmarkSources']['ai-plugin-probe.py']))
+        self.assertEqual(len(baselines_and_probes), 1)
 
     def test_public_score_rejects_case_mode_or_public_image_mismatches(self):
         score = Path(__file__).with_name('compare-cold-ai.py')

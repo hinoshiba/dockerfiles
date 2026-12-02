@@ -1,0 +1,43 @@
+{
+  "index": "sha256:5773f2c95b1dc7771950d0c387c8e35ab75ee934b9ad4c62941307dd14c75627",
+  "arm64": "sha256:cd0f14101edc48528e297bd6b1f37f6b9d1e77c05dd27c84f99dce5f9fff04ba",
+  "config": "sha256:6f6081a60f4d1965f35cb79f6e6aa65756aca0f018f0d32050c7a52fa958157d",
+  "prefetchLabels": {
+    "io.hinoshiba.apple-ai-package-prefetch": "1",
+    "io.hinoshiba.apple-ai-plugin-prefetch": "1",
+    "io.hinoshiba.apple-ai-direct-seeds": "1"
+  },
+  "variantAliases": [
+    "latest",
+    "202648"
+  ],
+  "platforms": {
+    "arm64": {
+      "manifest": "sha256:cd0f14101edc48528e297bd6b1f37f6b9d1e77c05dd27c84f99dce5f9fff04ba",
+      "config": "sha256:6f6081a60f4d1965f35cb79f6e6aa65756aca0f018f0d32050c7a52fa958157d",
+      "source": "https://github.com/hinoshiba/dockerfiles",
+      "revision": "5f65dbfd36ee64219ff1608a0ff9b54b0801b2bf",
+      "attestationManifest": "sha256:9313966caa80d1081b26116d5a2bf53bdf1bbbf0aa40275c20b66ce7bbb9ce28"
+    },
+    "amd64": {
+      "manifest": "sha256:df429ae0458dae929722ec92af4f43414d3be973e9522727d071ed3723293e3b",
+      "config": "sha256:ebdb44ccb04a419234ec49f045ca583bd07efc9c1b6f6da8a0cf0ab604a7e817",
+      "source": "https://github.com/hinoshiba/dockerfiles",
+      "revision": "5f65dbfd36ee64219ff1608a0ff9b54b0801b2bf",
+      "attestationManifest": "sha256:2372f21a64f3100b47939f0c88f1006f70d6ba445a9f074a0dcfba1f1dd30684"
+    }
+  },
+  "gzip": {
+    "digest": "sha256:7484266a9cc477cc1067efec48991f3288efb8d126446f6f0b50600cbadebb62",
+    "bytes": 984446550
+  },
+  "xz": {
+    "digest": "sha256:df3057277ab03f086c92ce857358dff136a7584dec4e6520dfd82b566de0e7c2",
+    "bytes": 588811660,
+    "frames": 226
+  },
+  "workflowRun": "46821758802",
+  "workflowAttempt": 1,
+  "productCommit": "5f65dbfd36ee64219ff1608a0ff9b54b0801b2bf",
+  "observedAtUTC": "2026-12-02T06:20:29.307751+00:00"
+}
