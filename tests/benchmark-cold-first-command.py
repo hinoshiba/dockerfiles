@@ -861,6 +861,8 @@ def main():
                    help='let the official CLI fetch its recommended upstream kernel and GHCR vminit directly')
     p.add_argument('--direct-product', action='store_true',
                    help='call normal Make on official Docker Hub tags, with real upstream service bootstrap and no relay')
+    p.add_argument('--public-metadata-cache', type=Path, metavar='DIR',
+                   help='rehash immutable untimed OCI metadata in a private directory for direct @sha256 cases')
     p.add_argument('--scratch', type=Path, default=Path('/private/tmp'))
     p.add_argument('--checkout', type=Path, default=REPO)
     p.add_argument('--case-checkout', action='append', nargs=2, default=[], metavar=('LABEL', 'CHECKOUT'),
@@ -909,6 +911,8 @@ def measure(opts, p, progress):
     if opts.exercise_plugins and (not opts.verify_both or opts.skills != 'full'
                                   or any(target == 'workbench' for _, target, _ in opts.case)):
         p.error('--exercise-plugins requires AI targets, --verify-both and --skills full')
+    if opts.public_metadata_cache and not opts.direct_product:
+        p.error('--public-metadata-cache requires --direct-product')
     if opts.direct_product:
         opts.official_bootstrap = True
         if opts.publisher_mbps or any(label not in opts.public for label, _, _ in opts.case):
@@ -961,7 +965,7 @@ def measure(opts, p, progress):
     public = {}
     if public_refs:
         from cold_public_registry import PublicImage
-        public = {ref: PublicImage(opts.checkout, ref) for ref in public_refs}
+        public = {ref: PublicImage(opts.checkout, ref, metadata_cache=opts.public_metadata_cache) for ref in public_refs}
     images = {}
     for ref in refs:
         if ref in public:
@@ -1016,6 +1020,8 @@ def measure(opts, p, progress):
             report['requestedPublicIndexes'] = pinned
         if opts.official_bootstrap:
             report['bootstrapSource'] = 'upstream-apple-cli-defaults'
+        if opts.public_metadata_cache:
+            report['publicPreflightMetadata'] = 'rehash-pinned-bytes'
         if opts.direct_product:
             report['bootstrapSource'] = 'direct-product-selected-kernel'
             report['metricsOrigin'] = 'immediately before the public image make command recorded by makeTarget'
