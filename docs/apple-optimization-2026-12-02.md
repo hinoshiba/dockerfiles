@@ -14,7 +14,7 @@ Apple M1 Pro（10コア、16 GiB）、macOS 26.5.2、Apple container 1.0.0 で�
 
 Workbench の旧版は OCI、新版は準備済み XZ を自動選択し、どちらも Cargo 1.100.0、rustfmt 1.11.0 を確認しました。AI の開始時点はすでに準備済みディスクを使用していました。両 CLI では Codex 0.173.0 と Claude Code 2.1.334 を実行し、`cc@sendbird`、`codex@openai-codex`、`security-guidance@claude-plugins-official`、`ecc@dockerfiles-ecc` の各機能をオフラインで検査しました。課金対象のモデル呼び出しは行っていません。
 
-AI の全機能までの 3 対は 43.064 → 48.935、40.929 → 40.534、40.763 → 40.378 秒で、今回の開始時点に対するコールド 50% 短縮には届きませんでした。新旧とも中央値に当たる第 2 対の新版では、開始から検証済みディスクの完成まで 22.546 秒かかっています。両コマンドまでのゲスト受信量は中央値 13.02 → 40.36 MB で、差の原因は特定できていません。準備済みディスクの取得要求から検証完了までを仮にゼロとしても、他の段階を固定すると両 CLI まで 20.98 秒残り、開始時の半分に相当する 20.19 秒を上回ります。[重複を除いた時間内訳](https://github.com/hinoshiba/dockerfiles/issues/445#issuecomment-7343697737)・[端末・ディスク・プラグインの時刻記録](benchmarks/apple-optimization-2026-12-02/cold-codex.json)
+AI の全機能までの 3 対は 43.064 → 48.935、40.929 → 40.534、40.763 → 40.378 秒で、今回の開始時点に対するコールド 50% 短縮には届きませんでした。新旧とも中央値に当たる第 2 対の新版では、開始から検証済みディスクの完成まで 22.546 秒かかっています。両コマンドまでのゲスト受信量は中央値 13.02 → 40.36 MB で、差の原因は特定できていません。準備済みディスクの取得要求から検証完了までを仮にゼロとしても、他の段階を固定すると両 CLI まで 20.98 秒残り、開始時の半分に相当する 20.19 秒を上回ります。取得とゲスト初期化の両方を対象とする次の実験を追跡しています。[残るコールド短縮の課題](https://github.com/hinoshiba/dockerfiles/issues/487) [重複を除いた時間内訳](https://github.com/hinoshiba/dockerfiles/issues/445#issuecomment-7343697737)・[端末・ディスク・プラグインの時刻記録](benchmarks/apple-optimization-2026-12-02/cold-codex.json)
 
 同じ最終公開版で通常のフォアグラウンド起動 `make target=claude` も 1 回計測しました。Claude は 40.597 秒、続く Codex の完了は 40.626 秒、全プラグインの操作完了は 41.174 秒でした。[通常起動の各時刻](benchmarks/apple-optimization-2026-12-02/cold-claude-foreground.json)
 
@@ -25,6 +25,9 @@ AI の全機能までの 3 対は 43.064 → 48.935、40.929 → 40.534、40.763
 | 最初に起動するコマンド | 両 CLI 完了（秒） | 短縮率 | 全プラグイン操作完了（秒） | 短縮率 | 各試行 |
 | --- | ---: | ---: | ---: | ---: | --- |
 | `make target=codex` | 105.523 → 39.339 | 62.72% | 106.120 → 39.886 | 62.41% | [全 6 回](benchmarks/apple-optimization-2026-12-02/historical-codex.json) |
+| `make target=claude` | 99.283 → 40.257 | 59.45% | 99.834 → 40.812 | 59.12% | [全 6 回](benchmarks/apple-optimization-2026-12-02/historical-claude.json) |
+
+Claude 比較の最初の試行は、時間計測前の公開メタデータ取得で Docker Hub が HTTP 429 を返して終了しました。匿名枠が回復してから同じハーネスと配布経路で全 6 回を実行しました。後続のハーネスでは、明示的な digest の検証用メタデータを計測外で再利用するオプションを追加しています。ローカル HTTP で 2 回の事前検査・同一 pin 確認の GET が 18 → 3 件になり、改ざんしたバイトは拒否しました。[計測開始前の記録](benchmarks/apple-optimization-2026-12-02/registry-preflight.json)・[取得と検証の回帰試験](https://github.com/hinoshiba/dockerfiles/pull/486)・[Docker Hub の制限](https://docs.docker.com/docker-hub/usage/pulls/)
 
 ## イメージとホームを再利用した場合
 
