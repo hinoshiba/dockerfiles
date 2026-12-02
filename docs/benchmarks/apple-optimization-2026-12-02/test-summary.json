@@ -1,0 +1,26 @@
+{
+  "macOS": {
+    "entrypoint": "make check",
+    "tests": 453,
+    "passed": 450,
+    "skipped": [
+      "test_bad_primary_uses_verified_secondary_and_fails_if_all_corrupt",
+      "test_npm_reuses_matching_seed_and_downloads_when_latest_changes",
+      "test_real_offline_install_scoped_alias_lifecycle_global_bin_and_uninstall"
+    ],
+    "failed": 0,
+    "productBase": "bfa7ad75420c2c890d46fccd66066a8e962536d1",
+    "checkout": "c524fde7243dab3197da20e9aee896c662742367"
+  },
+  "offlineLinux": {
+    "entrypoint": "unittest",
+    "uid": 65534,
+    "network": "none",
+    "passed": [
+      "test_bad_primary_uses_verified_secondary_and_fails_if_all_corrupt",
+      "test_npm_reuses_matching_seed_and_downloads_when_latest_changes",
+      "test_real_offline_install_scoped_alias_lifecycle_global_bin_and_uninstall"
+    ],
+    "failed": 0
+  }
+}
