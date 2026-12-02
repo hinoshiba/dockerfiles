@@ -158,7 +158,7 @@ class Runtime:
             timeout=timeout,
         )
 
-    def ensure(self, compact_kernel=False):
+    def ensure(self, compact_kernel=False, *, on_new_store=None):
         if shutil.which(self.binary) is None:
             if self.engine != "apple":
                 raise RuntimeError("docker is not installed; install Docker Engine/Docker Desktop, or select engine=apple on a supported Mac")
@@ -187,7 +187,7 @@ class Runtime:
                     raise RuntimeError('The active Apple service uses a different application root')
             if compact_kernel:
                 from apple_kernel import prepare
-                if prepare(self, available, app_root):
+                if prepare(self, available, app_root, on_new_store=on_new_store):
                     return
             if not available:
                 options = ['--app-root', str(app_root)] if app_root else []
