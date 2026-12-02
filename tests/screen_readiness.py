@@ -142,6 +142,12 @@ def observations(runtime, name, env, home, previous_sizes, process, phase, recor
     detail['containerPresent'] = run([runtime, 'inspect', name]).returncode == 0
     detail['hostLogs'] = parsed(run(['python3', '-I', '-c', LOG_STATE, json.dumps(offset)]))
     if detail['containerPresent']:
+        if phase == 'initial' and record['layout'] == 'default':
+            # Querying the windows list itself can display a timed Screen message.
+            # Use only the mounted files before the first session command.
+            time.sleep(7)
+            detail['hostLogsAfterQuerySilence'] = parsed(run(['python3', '-I', '-c', LOG_STATE, json.dumps(offset)]))
+            detail['windowAfterQuerySilence'] = initial_display(guest, screen)
         listing = guest('screen', '-ls')
         detail['attachedSessions'] = listing.stdout.count('(Attached)')
         detail['detachedSessions'] = listing.stdout.count('(Detached)')
