@@ -220,7 +220,8 @@ python3 tests/workbench-screen-soak.py --image "$WORKBENCH_IMAGE" \
 fixture=$(mktemp -d)
 mkdir -m 700 "$fixture/home" "$fixture/work"
 cp tests/screen-readiness-control.py "$fixture/work/control.py"
-HOME="$fixture/home" make test engine=apple target=workbench \
+HOME="$fixture/home" make test engine=apple target=workbench apple_rootfs=n \
+  tag=202648@sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918 \
   auto_install=n ssh_agent=n ssh_files=n docker_socket=n \
   work_dir="$fixture/work" mount="$fixture/work" \
   cmd="python3 '$fixture/work/control.py' --output '$fixture/work/result.json'"
