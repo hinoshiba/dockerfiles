@@ -1,0 +1,266 @@
+{
+  "sources": {
+    "old": "edb3734f23ffa934803479e2f337ab9a712af48c",
+    "new": "810f66187aa877f0cb2693c933f2c68ebd7684a8"
+  },
+  "refs": {
+    "workbench": "hinoshiba/workbench:202648@sha256:0ed0b903111102f5f482f7991aaa77baba308a86f4421d03d75fcad741358116",
+    "claude-codex": "hinoshiba/claude-codex:202648@sha256:69f9d6c835bd8c95c032851135c1d94b4c3b0384f8f97810904fb991b93df07c"
+  },
+  "samples": [
+    {
+      "mode": "uncontended",
+      "label": "old",
+      "workbench": {
+        "target": "workbench",
+        "commands": [
+          "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+          "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+        ],
+        "seconds": 2.436588,
+        "stages": {
+          "launcherInterpreterStarted": 0.049688,
+          "privateVolumeCreateCalled": 0.45215,
+          "privateCloneInstalled": 1.327745,
+          "nativeRunCalled": 1.39766
+        }
+      }
+    },
+    {
+      "mode": "uncontended",
+      "label": "new",
+      "workbench": {
+        "target": "workbench",
+        "commands": [
+          "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+          "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+        ],
+        "seconds": 2.433189,
+        "stages": {
+          "launcherInterpreterStarted": 0.049723,
+          "privateVolumeCreateCalled": 0.436894,
+          "privateCloneInstalled": 1.346656,
+          "nativeRunCalled": 1.418757
+        }
+      }
+    },
+    {
+      "mode": "during-ai-download",
+      "pair": 1,
+      "label": "old",
+      "workbench": {
+        "target": "workbench",
+        "commands": [
+          "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+          "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+        ],
+        "seconds": 14.883733,
+        "stages": {
+          "launcherInterpreterStarted": 0.052068,
+          "privateVolumeCreateCalled": 0.437838,
+          "privateCloneInstalled": 1.270049,
+          "nativeRunCalled": 13.137707
+        }
+      },
+      "ai": {
+        "target": "claude-codex",
+        "commands": [
+          "codex-cli 0.169.1"
+        ],
+        "seconds": 21.254594,
+        "stages": {
+          "launcherInterpreterStarted": 0.050889,
+          "diskStagingCreated": 6.084668,
+          "xzArchiveRequested": 6.084993,
+          "sparseDiskOpened": 7.694352,
+          "verifiedTemplatePublished": 17.733607,
+          "privateVolumeCreateCalled": 17.801162,
+          "privateCloneInstalled": 19.163824,
+          "nativeRunCalled": 19.231305
+        }
+      }
+    },
+    {
+      "mode": "during-ai-download",
+      "pair": 1,
+      "label": "new",
+      "workbench": {
+        "target": "workbench",
+        "commands": [
+          "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+          "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+        ],
+        "seconds": 2.438731,
+        "stages": {
+          "launcherInterpreterStarted": 0.048701,
+          "privateVolumeCreateCalled": 0.440626,
+          "privateCloneInstalled": 1.260789,
+          "nativeRunCalled": 1.357175
+        }
+      },
+      "ai": {
+        "target": "claude-codex",
+        "commands": [
+          "codex-cli 0.169.1"
+        ],
+        "seconds": 19.566495,
+        "stages": {
+          "launcherInterpreterStarted": 0.052114,
+          "diskStagingCreated": 6.097478,
+          "xzArchiveRequested": 6.097688,
+          "sparseDiskOpened": 7.662179,
+          "verifiedTemplatePublished": 17.461449,
+          "privateVolumeCreateCalled": 17.532311,
+          "privateCloneInstalled": 18.403896,
+          "nativeRunCalled": 18.481808
+        }
+      }
+    },
+    {
+      "mode": "during-ai-download",
+      "pair": 2,
+      "label": "new",
+      "workbench": {
+        "target": "workbench",
+        "commands": [
+          "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+          "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+        ],
+        "seconds": 2.593452,
+        "stages": {
+          "launcherInterpreterStarted": 0.049807,
+          "privateVolumeCreateCalled": 0.4323,
+          "privateCloneInstalled": 1.248357,
+          "nativeRunCalled": 1.313336
+        }
+      },
+      "ai": {
+        "target": "claude-codex",
+        "commands": [
+          "codex-cli 0.169.1"
+        ],
+        "seconds": 21.725036,
+        "stages": {
+          "launcherInterpreterStarted": 0.047567,
+          "diskStagingCreated": 6.179531,
+          "xzArchiveRequested": 6.17977,
+          "sparseDiskOpened": 7.811831,
+          "verifiedTemplatePublished": 17.969587,
+          "privateVolumeCreateCalled": 18.036496,
+          "privateCloneInstalled": 19.0429,
+          "nativeRunCalled": 19.046327
+        }
+      }
+    },
+    {
+      "mode": "during-ai-download",
+      "pair": 2,
+      "label": "old",
+      "workbench": {
+        "target": "workbench",
+        "commands": [
+          "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+          "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+        ],
+        "seconds": 15.871768,
+        "stages": {
+          "launcherInterpreterStarted": 0.049243,
+          "privateVolumeCreateCalled": 0.507233,
+          "privateCloneInstalled": 1.35034,
+          "nativeRunCalled": 12.766365
+        }
+      },
+      "ai": {
+        "target": "claude-codex",
+        "commands": [
+          "codex-cli 0.169.1"
+        ],
+        "seconds": 21.761574,
+        "stages": {
+          "launcherInterpreterStarted": 0.055437,
+          "diskStagingCreated": 5.997863,
+          "xzArchiveRequested": 5.998114,
+          "sparseDiskOpened": 7.531892,
+          "verifiedTemplatePublished": 17.353702,
+          "privateVolumeCreateCalled": 17.414978,
+          "privateCloneInstalled": 18.724018,
+          "nativeRunCalled": 18.789211
+        }
+      }
+    },
+    {
+      "mode": "during-ai-download",
+      "pair": 3,
+      "label": "old",
+      "workbench": {
+        "target": "workbench",
+        "commands": [
+          "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+          "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+        ],
+        "seconds": 15.659202,
+        "stages": {
+          "launcherInterpreterStarted": 0.050096,
+          "privateVolumeCreateCalled": 0.452207,
+          "privateCloneInstalled": 1.272394,
+          "nativeRunCalled": 13.702283
+        }
+      },
+      "ai": {
+        "target": "claude-codex",
+        "commands": [
+          "codex-cli 0.169.1"
+        ],
+        "seconds": 21.600588,
+        "stages": {
+          "launcherInterpreterStarted": 0.050981,
+          "diskStagingCreated": 6.009944,
+          "xzArchiveRequested": 6.010208,
+          "sparseDiskOpened": 7.606032,
+          "verifiedTemplatePublished": 18.048742,
+          "privateVolumeCreateCalled": 18.1089,
+          "privateCloneInstalled": 19.662291,
+          "nativeRunCalled": 19.740015
+        }
+      }
+    },
+    {
+      "mode": "during-ai-download",
+      "pair": 3,
+      "label": "new",
+      "workbench": {
+        "target": "workbench",
+        "commands": [
+          "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+          "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+        ],
+        "seconds": 2.576039,
+        "stages": {
+          "launcherInterpreterStarted": 0.048716,
+          "privateVolumeCreateCalled": 0.442533,
+          "privateCloneInstalled": 1.266857,
+          "nativeRunCalled": 1.3362
+        }
+      },
+      "ai": {
+        "target": "claude-codex",
+        "commands": [
+          "codex-cli 0.169.1"
+        ],
+        "seconds": 19.532357,
+        "stages": {
+          "launcherInterpreterStarted": 0.05037,
+          "diskStagingCreated": 6.037199,
+          "xzArchiveRequested": 6.037426,
+          "sparseDiskOpened": 7.556135,
+          "verifiedTemplatePublished": 17.456856,
+          "privateVolumeCreateCalled": 17.515555,
+          "privateCloneInstalled": 18.370656,
+          "nativeRunCalled": 18.447616
+        }
+      }
+    }
+  ],
+  "emptyPrivateStoreRemoved": true,
+  "serviceUnregistered": true
+}

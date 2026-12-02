@@ -611,22 +611,31 @@ def cache_path(home):
 
 
 @contextlib.contextmanager
-def cache_lock(cache, exclusive=False):
+def cache_lock(cache, exclusive=False, *, wait=True):
     cache.mkdir(mode=0o700, parents=True, exist_ok=True)
     st = cache.lstat()
     if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077:
         raise ValueError('The prepared root filesystem cache must be private to this user')
     with (cache / 'index.lock').open('a+b') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
-        yield
+        mode = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
+        try:
+            fcntl.flock(lock, mode if wait else mode | fcntl.LOCK_NB)
+        except BlockingIOError:
+            if wait:
+                raise
+            yield False
+            return
+        yield True
 
 
-def reclaim(cache, repository=None, *, all_images=False):
+def reclaim(cache, repository=None, *, all_images=False, wait=True):
     if not cache.is_dir():
         return
     # At this point every in-flight consumer holds an independent volume clone.
     # During acquisition/clone consumers instead take a shared cache lock.
-    with cache_lock(cache, exclusive=True):
+    with cache_lock(cache, exclusive=True, wait=wait) as acquired:
+        if not acquired:
+            return
         references, images = cache / 'references', cache / 'images'
         for parent in (references, images):
             if parent.is_symlink() or (parent.exists() and not parent.is_dir()):

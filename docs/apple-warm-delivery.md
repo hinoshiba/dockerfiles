@@ -45,3 +45,23 @@ python3 tests/benchmark-warm-apple.py --target codex \
 `BASELINE` と `CANDIDATE` には比較する 2 つの Git checkout の絶対パスを指定します。`--digest sha256:…` で公開 index を固定できます。Workbench はタグ指定と digest 指定それぞれで Cargo と rustfmt を実行します。古いランチャーが参照記録を書き換えるため、Workbench の 2 つの HOME には同じ実ディスクから APFS clone した初期状態を用意します。HTTP 回数には Mac のランチャーで発生した認証要求・再試行も含みます。
 
 AI の場合は 1 つの HOME を使い続け、通常の `make target=codex` または `make target=claude` で両方の CLI を起動し、外部通信を制限したゲストで 4 プラグインを実行します。各回の前後で上流の latest を確認します。JSON にはバイナリが起動した時間、両コマンドが検証を終えた時間、プラグインが使用可能になった時間、ゲストの受信バイト、保持した npm アーカイブのバイト数を記録します。[測定スクリプト](../tests/benchmark-warm-apple.py)
+
+## AI ディスク取得中の Workbench
+
+同じ Mac・同じ HOME で、新しい AI ディスクを取得している間に、すでに準備済みの Workbench で Cargo と rustfmt を起動しました。両方とも実際の Apple VM です。AI の XZ を要求した時点で Workbench を開始し、毎回 Codex のコマンド終了とゲスト・ボリュームの回収も確認しました。比較には 202648 の固定した公開 index と M1 Pro を使っています。[各回のコマンド、時間、起動段階](benchmarks/public-apple-concurrent-workbench.json)
+
+| Workbench の起動条件 | 変更前 | 変更後 |
+| --- | ---: | ---: |
+| 単独起動（各 1 回） | 2.437 秒 | 2.433 秒 |
+| 同じ HOME で AI を取得中（交互 3 対の中央値） | 15.659 秒 | 2.576 秒 |
+
+短縮率は同時起動時に 83.55% でした。Workbench のディスクのクローンが完成してから Apple に起動を要求するまでが、中央値で 11.868 秒から 0.069 秒になりました。起動後の自動キャッシュ掃除は、別のダウンロードが進んでいる場合に次の起動へ延期します。`make clean` など明示的に依頼した掃除は、ダウンロードが終わるまで待ちます。ほかの起動も中断した場合、不要なテンプレートは次の掃除まで残ります。
+
+専用の Apple サービスを使える Mac で次のコマンドを実行できます。`BASELINE` と `CANDIDATE` に比較元と比較先の checkout の絶対パスを指定してください。各条件の AI CLI は `AI_TOOLS=cached` で、バックグラウンド取得と Workbench の競合を測ります。
+
+```sh
+python3 tests/benchmark-concurrent-apple.py --baseline "$BASELINE" --candidate "$CANDIDATE" \
+  --workbench 'hinoshiba/workbench:202648@sha256:0ed0b903111102f5f482f7991aaa77baba308a86f4421d03d75fcad741358116' \
+  --ai 'hinoshiba/claude-codex:202648@sha256:69f9d6c835bd8c95c032851135c1d94b4c3b0384f8f97810904fb991b93df07c' \
+  --samples 3 --output concurrent.json
+```
