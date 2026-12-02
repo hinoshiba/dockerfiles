@@ -24,6 +24,7 @@ function install_latest_tool_and_plugins() {
 	sudo -H -u "${LOCAL_WHOAMI}" env \
 		DOCKERFILES_AI_PACKAGE_SEEDS="${DOCKERFILES_AI_PACKAGE_SEEDS:-}" \
 		DOCKERFILES_AI_DIRECT_SEEDS="${DOCKERFILES_AI_DIRECT_SEEDS:-}" \
+		DOCKERFILES_AI_DEFAULT_RESOLVER="${DOCKERFILES_AI_DEFAULT_RESOLVER:-}" \
 		/usr/local/libexec/install-latest-ai "$tool" "$prefix" || return $?
 	echo "[ai] $tool CLI installation finished."
 	setup_guest_skills "$tool"
