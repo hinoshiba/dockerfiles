@@ -105,6 +105,62 @@ python3 tests/benchmark-cold-first-command.py --direct-product \
 
 ## 公開 AI の両 CLI とプラグインの実行時間
 
+### ゲストの最新版インストールを並行化した第 3 回
+
+Apple M1 Pro（16 GiB、macOS 26.5.2、Apple container 1.0.0）で、旧版 `d758670` と新版 `91c7e94` の公開イメージを計 13 回起動しました。各回とも未登録の Apple サービスと空のイメージストア、カーネル、HOME、npm・AI キャッシュから始めました。2 種類の起動順を事前に分け、イメージ取得から両 CLI の初回コマンド完了までと、さらに全プラグインの実行確認までを計時しました。短縮率は各条件の中央値を比較しています。[事前に固定した条件](https://github.com/hinoshiba/dockerfiles/issues/415#issuecomment-7320147309)・[公開イメージとディスクの digest](benchmarks/apple-first-command/public-ai-guest-release.json)
+
+| 起動順・実行順 | 両 CLI の初回コマンド（旧 → 新） | 全プラグインの確認完了（旧 → 新） |
+|---|---:|---:|
+| Codex 先行 1（旧→新） | 98.08 → 47.32 秒 | 98.60 → 47.80 秒 |
+| Codex 先行 2（新→旧） | 86.34 → 43.85 秒 | 86.86 → 44.35 秒 |
+| Codex 先行 3（旧→新） | 86.35 → 44.56 秒 | 86.89 → 45.04 秒 |
+| **Codex 先行の中央値** | **86.35 → 44.56 秒（48.40% 短縮）** | **86.89 → 45.04 秒（48.16% 短縮）** |
+| Claude 先行 1（旧→新） | 81.66 → 39.07 秒 | 82.22 → 39.54 秒 |
+| Claude 先行 2（新→旧） | 83.51 → 44.57 秒 | 84.02 → 45.05 秒 |
+| Claude 先行 3（旧→新） | 78.75 → 40.10 秒 | 79.26 → 40.60 秒 |
+| **Claude 先行の中央値** | **81.66 → 40.10 秒（50.90% 短縮）** | **82.22 → 40.60 秒（50.62% 短縮）** |
+
+Codex 先行は `make test target=codex`、Claude 先行は通常の `make target=claude` です。別に通常の `make target=codex` から新版を 1 回起動し、両 CLI を 39.61 秒、全プラグインを 40.09 秒で確認しました。各組ごとの全プラグイン短縮率の中央値は Codex 先行で 48.94%、Claude 先行で 48.78% です。旧版で手動選択できた高速設定の過去の中央値 59.07 秒と比べると、今回の両経路の中央値はそれぞれ 23.76%、31.28% 短くなりました。この手動設定の数値は別の試行です。[Codex 先行の全 6 回](benchmarks/apple-first-command/public-ai-guest-codex.json)・[Claude 先行の全 6 回](benchmarks/apple-first-command/public-ai-guest-claude.json)・[通常の Codex 起動 1 回](benchmarks/apple-first-command/public-ai-guest-normal-codex.json)
+
+全 13 回で Codex 0.172.0 と Claude Code 2.1.333 が各時点の公式 npm の最新版と一致しました。一般ユーザーで外部通信を遮断した検査を実行し、両方向の companion、security-guidance の実フック、ECC の依存 4 件、同梱スキル 2 件を確認しました。新版の全 7 回でホストが用意した両方の公式パッケージと 3 件の Git ミラーを使用し、固定版 ECC の依存導入も確認しました。Codex 先行の両 CLI までのゲスト受信量は中央値 453.91 MB から 13.11 MB に減少しました。ホストを含む総転送量、有料モデル応答、請求額は計測していません。
+
+新版の Codex 先行 3 回では、検証済み EXT4 の準備に 31.12 / 22.62 / 22.87 秒、ゲストで両 CLI の導入に 3.79 / 8.83 / 8.85 秒かかりました。Codex 先行は全プラグインまでの半減にあと 1.59 秒を要します。[次の改善 Issue](https://github.com/hinoshiba/dockerfiles/issues/422)
+
+再現するには、`old_checkout` を `d758670`、`new_checkout` を `91c7e94` のチェックアウト先に設定し、計測スクリプトのあるリポジトリで次を実行します。両条件とも Make に `apple_rootfs` を渡さず、各リビジョンの公開時の既定値を使います。
+
+```bash
+old=hinoshiba/claude-codex:202648@sha256:ccc7dc9ef0830f9f7f44ff6ba6c35329ff98cf7e48d3cdc021edf6951bfc30ba
+new=hinoshiba/claude-codex:202648@sha256:d2d01b0dffa66ebdb692476797740206a1cbecbc9ede197d67505bc30313e6de
+for target in codex claude; do
+  foreground=()
+  if [[ "$target" == claude ]]; then
+    foreground=(--foreground old-default --foreground new-default)
+  fi
+  python3 tests/benchmark-cold-first-command.py --direct-product \
+    --case old-default "$target" "$old" --public old-default --default-delivery old-default \
+    --case-checkout old-default "$old_checkout" --checkout "$new_checkout" \
+    --case new-default "$target" "$new" --public new-default --default-delivery new-default \
+    --prepared new-default --expect-xz new-default "${foreground[@]}" \
+    --mode latest --skills full --verify-both --exercise-plugins --trace-stages \
+    --samples 3 --output "public-ai-guest-$target.json" || exit 1
+done
+python3 tests/compare-cold-ai.py --minimum-percent 50 public-ai-guest-codex.json
+python3 tests/compare-cold-ai.py --minimum-percent 50 public-ai-guest-claude.json
+```
+
+### Apple ゲストの初回 DNS を切り分けた測定
+
+公開イメージ `c811bbf3` に開発中のゲストスクリプトを読み取り専用で渡し、各 CLI の名前解決、TLS 接続、SHA-512 照合、npm、インストール先への反映を個別に計時しました。M1 Pro 上に毎回新しいストアと HOME を作り、同じ両バイナリと 4 プラグインの動作を確認しました。[各工程の実測値](benchmarks/apple-first-command/public-ai-first-dns-profile.json)
+
+| ゲストインストーラーの DNS 設定 | Claude の初回名前解決 | Codex の初回名前解決 | 全プラグインまで |
+|---|---:|---:|---:|
+| 標準・1 回目 | 5,021 ms | 5,021 ms | 46.65 秒 |
+| 標準・2 回目 | 6.1 ms | 5.9 ms | 41.43 秒 |
+| `single-request-reopen`・1 回目 | 6.5 ms | 6.5 ms | 41.19 秒 |
+| `single-request-reopen`・2 回目 | 6.1 ms | 6.2 ms | 40.72 秒 |
+
+遅かった回でも、TLS は約 0.03 秒、各 CLI のネイティブアーカイブのハッシュ照合は約 0.3 秒、npm は各 3 秒前後でした。変更後は、対象のインストーラー内で glibc が A と AAAA の照会を別々のソケットから送信します。別に行った Linux の試験では IPv4・IPv6 両方の回答を確認しました。上の各 2 回は原因を切り分けるための診断で、公開版の短縮率は新旧の公開版を対にした試行で算出します。[実装と IPv4・IPv6 の検証](https://github.com/hinoshiba/dockerfiles/pull/419)
+
 ### ホストの起動順とパッケージ引き渡しを変更した第 2 回
 
 2026 年 12 月 2 日（日本時間）、同じ M1 Pro・16 GiB の Mac で、新旧の既定設定を再度 3 組測定しました。Apple container 1.0.0 の未登録サービス、空のストア・HOME・AI キャッシュから毎回始め、`make test target=codex` に配布方法を指定せず、公開イメージの digest を固定しました。両 CLI と全プラグインまでの中央値は **82.31 秒から 42.32 秒へ、48.59% 短縮**しました。今回の旧版中央値の半分は 41.15 秒で、目標まで 1.16 秒を残しました。[各回のハッシュ・時間・先読みの状態](benchmarks/apple-first-command/public-ai-handoff-matched.json)
