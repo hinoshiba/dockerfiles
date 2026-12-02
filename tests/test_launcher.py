@@ -153,7 +153,7 @@ elif argv[:1] == ["run"]:
         runtime = mock.Mock(engine='apple', binary='container')
         with mock.patch.dict(os.environ, env, clear=True), mock.patch.dict(sys.modules), \
                 mock.patch('native_workbench.Session') as session:
-            for module in ('apple_rootfs', 'apple_rootfs_xz', 'apple_kernel'):
+            for module in ('apple_rootfs', 'apple_rootfs_macos_xz', 'apple_rootfs_xz', 'apple_kernel'):
                 sys.modules.pop(module, None)
             launcher = Launcher(Options(), runtime)
             session.return_value.open.return_value = contextlib.nullcontext(self.base / 'socket')
@@ -162,7 +162,7 @@ elif argv[:1] == ["run"]:
                 self.assertEqual(sys.path, [str(stdlib), str(stdlib / 'lib-dynload')])
                 from apple_kernel import prefetch_init
                 from apple_rootfs import Delivery
-                from apple_rootfs_xz import open_xz
+                from apple_rootfs_macos_xz import open_xz
                 self.assertTrue(all(callable(fn) for fn in (prefetch_init, Delivery, open_xz)))
 
             with mock.patch.object(launcher, 'start', side_effect=check_session) as start:

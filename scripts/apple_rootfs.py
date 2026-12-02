@@ -423,7 +423,7 @@ class Delivery:
                     else:
                         compressed = transfer.enter_context(response)
                     if self.layer['mediaType'] == XZ_LAYER:
-                        from apple_rootfs_xz import open_xz
+                        from apple_rootfs_macos_xz import open_xz
                         frames = json.loads(self.layer['annotations'][XZ_FRAMES])
                         archive = open_xz(compressed, frames, xz_raw_limit(self.allocated_size))
                     else:
