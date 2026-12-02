@@ -21,8 +21,10 @@ def build(layout, output):
         snapshot = staging / 'snapshot'
         with snapshot.open('xb') as disk:
             disk.truncate(512 * 1024**3)
+        # A successful hole punch on this new regular file lets mke2fs mark
+        # inode tables zeroed, sparing each writable guest a background wipe.
         subprocess.run(['mke2fs', '-F', '-q', '-t', 'ext4', '-b', '4096', '-i', '16384', '-I', '256', '-m', '0', '-O', '^has_journal',
-                        '-E', 'nodiscard,lazy_itable_init=1,lazy_journal_init=1',
+                        '-E', 'discard,lazy_itable_init=1,lazy_journal_init=1',
                         '-d', str(bundle / 'rootfs'), str(snapshot)], check=True)
         if not os.path.lexists(bundle / 'rootfs/lost+found'):
             subprocess.run(['debugfs', '-w', '-R', 'rmdir /lost+found', str(snapshot)], check=True)
