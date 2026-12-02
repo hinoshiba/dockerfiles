@@ -223,3 +223,5 @@ HOME="$fixture/home" make test engine=apple target=workbench \
   work_dir="$fixture/work" mount="$fixture/work" \
   cmd="python3 '$fixture/work/control.py' --output '$fixture/work/result.json'"
 ```
+
+公開 arm64 Workbench 上の GNU Screen 4.9.1 / Vim 9.1 では、連続照会した 3 回はいずれも最初の Vim ログが 0 バイトで、最初の 5 秒に Vim の本文も描かれませんでした。照会を止めて 7 秒待つと、全回でタイトルと 22 行の初期画面が出ました。受動観察した 3 回では初回からタイトルと 22 行が確認できました。通常ランチャーにはこの定期照会がありません。外部ターミナルで別に発生した表示症状は、そのときの操作・端末出力を使って検証します。[交互に実行した 6 件とバージョン](benchmarks/public-screen-startup-query.json)・[検証対象の GNU Screen 4.9.1 ソース](https://ftp.gnu.org/gnu/screen/screen-4.9.1.tar.gz)
