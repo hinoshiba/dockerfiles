@@ -83,9 +83,12 @@ def benchmark(options):
     image = public.inventory(digest)
     previous = public.inventory(options.previous_stock_digest) if options.previous_stock_digest else None
     references = {'pin': options.image + '@' + digest}
-    if not ai and previous is None:
+    if options.steady_mutable:
+        references = {'tag': options.image}
+    elif not ai and previous is None:
         references = {'tag': options.image, **references}
-    sources = {'old': options.baseline.resolve(), 'new': options.candidate.resolve()}
+    sources = {'new': options.candidate.resolve()} if options.steady_mutable else {
+        'old': options.baseline.resolve(), 'new': options.candidate.resolve()}
     revisions = {name: cold.run(['git', '-C', str(path), 'rev-parse', 'HEAD']).strip()
                  for name, path in sources.items()}
     rows = []
@@ -133,17 +136,20 @@ def benchmark(options):
                     baseline_priming.append(warmup)
         for pair in range(1, options.samples + 1):
             for mode in references:
-                for label in (('old', 'new') if pair % 2 else ('new', 'old')):
+                order = list(sources) if pair % 2 else list(reversed(sources))
+                for label in order:
                     result = launch(label, mode)
                     rows.append(dict(pair=pair, source=label, reference=mode, **result))
                     print(pair, label, mode, result['commandSeconds'], result['launcherHTTPRequestAttempts'], flush=True)
-        if not ai and public.current_index()[0] != digest:
+        if 'tag' in references and public.current_index()[0] != digest:
             raise RuntimeError('The final public tag differs from the initial tag')
     if ai and len({tuple(sorted(row['aiVersions'].items())) for row in rows}) != 1:
         raise RuntimeError('The two vendors changed versions between compared samples')
     report = dict(image=options.image, publicIndex=digest, arm64=image['manifest']['digest'], sources=revisions,
                   target=options.target, samples=rows, candidatePriming=priming, sharedHome=ai,
                   foreground=ai, privateServiceStopped=True, privateStoreRemoved=not directory.exists())
+    if options.steady_mutable:
+        report['steadyMutable'] = True
     if previous is not None:
         report['baselinePriming'] = baseline_priming
     return report
@@ -155,7 +161,10 @@ if __name__ == '__main__':
     parser.add_argument('--image', help='Official mutable repository and tag, defaulting to latest')
     parser.add_argument('--digest', help='Immutable index expected for this comparison')
     parser.add_argument('--previous-stock-digest', help='Compare a previous pinned default OCI Workbench against the prepared candidate')
-    parser.add_argument('--baseline', required=True, type=Path)
+    series = parser.add_mutually_exclusive_group(required=True)
+    series.add_argument('--baseline', type=Path)
+    series.add_argument('--steady-mutable', action='store_true',
+                        help='Run only the candidate AI launcher repeatedly with the same mutable public tag and HOME')
     parser.add_argument('--candidate', required=True, type=Path)
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--scratch', default=Path('/private/tmp'), type=Path)
@@ -167,6 +176,8 @@ if __name__ == '__main__':
     opts.image = opts.image or repository + ':latest'
     if opts.samples < 1 or '@' in opts.image or cold.public_product_reference(opts.image)[0] != repository:
         parser.error('Use the target’s official public tag and a positive sample count')
+    if opts.steady_mutable and opts.target == 'workbench':
+        parser.error('--steady-mutable is for a full AI profile')
     if opts.previous_stock_digest:
         if (opts.target != 'workbench' or not opts.digest or opts.previous_stock_digest == opts.digest):
             parser.error('--previous-stock-digest needs two distinct Workbench indexes and --digest')

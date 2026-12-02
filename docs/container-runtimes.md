@@ -27,6 +27,10 @@ macOS の `pkgutil --check-signature` が成功した package だけを `install
 
 `make start target=workbench engine=apple` と通常の `make target=workbench` は、新しいコンテナを作成する前に、実行用の Linux arm64 イメージを取得します。名前付きコンテナを再利用するときは再取得しません。`CONTAINER_DEFAULT_PLATFORM` を指定すると、起動前の取得と実行の両方に同じ指定が適用されます。amd64 専用イメージは Mac の Rosetta を利用できる環境で `CONTAINER_DEFAULT_PLATFORM=linux/amd64 make start target=<image> engine=apple` として起動してください。レジストリの取得に失敗した場合は、指定プラットフォームのキャッシュがある場合に限り続行します。[Apple 1.0.0 の pull・run の選択順](https://github.com/apple/container/blob/1.0.0/Sources/Services/ContainerAPIService/Client/DefaultPlatform.swift)・[実行時のイメージ取得](https://github.com/apple/container/blob/1.0.0/Sources/Services/ContainerAPIService/Client/Utility.swift)
 
+公開 Workbench のタグに完全な index digest を付けると、通常の Linux arm64 起動はローカルの同一 index、arm64 マニフェスト、および設定を照合して再利用します。例は `make target=workbench engine=apple tag='<週タグ>@sha256:<64桁のindex digest>'` です。可変タグや未取得のプラットフォームはこれまで通り取得します。ストアの破損などで展開に失敗したときは、`CONTAINER_DEFAULT_PLATFORM=linux/arm64 make pull target=workbench engine=apple tag='<週タグ>@sha256:<64桁のindex digest>'` の成功を確認し、必要に応じて起動してください。
+
+同じ公開 index を取得済みの M1 Pro で、新しい名前のゲストを毎回起動し、非 root の Cargo と rustfmt が終了するまでを交互に3組測定しました。通常の foreground Make の中央値は 3.169 秒から 1.440 秒へ短縮し、レジストリを照会する起動前の `container image pull` は各回1回から0回になりました。計測用 HOME では SSH と Docker の連携を無効にしました。[6回のコマンド・測定記録](benchmarks/apple-first-command/public-workbench-installed-pin.json)
+
 全プラットフォームを保存するには、`CONTAINER_DEFAULT_PLATFORM` を設定せずに `make pull target=workbench engine=apple` を実行してください。Docker は従来の `docker pull` を呼び出します。
 
 Apple M1 Pro、macOS 26.5.2、Apple container 1.0.0 で、公開 `hinoshiba/workbench:202648` を旧→新→新→旧の順で 2 組計測しました。各回ともサービス未登録、空の HOME・ストアから通常の `make start` で名前付きゲストを起動し、`make attach` で非 root の `cargo --version` と `rustfmt --version` を確認しました。各回の前後で同じ公開 index `sha256:b44cafb962403e9b455254d8d16e1ca4a28159090774f0c98c4d18501ad87dc6` を照合し、実行した arm64 マニフェストは `sha256:dde72b4c0119a9019aa8a6a4a0a4238b8a194a8cb9744379d731eac88945c069` でした。計測用ホームでは SSH・Docker ソケット・ホスト SSH ファイルを明示的に無効にしました。
