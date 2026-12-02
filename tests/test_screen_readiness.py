@@ -32,6 +32,14 @@ class ScreenReadinessTests(unittest.TestCase):
             self.assertNotIn('vimCommandReachedHost', detail)
             self.assertEqual(next(diagnostics.glob('*.pty')).read_bytes(), b'synthetic output')
 
+    def test_startup_banner_and_blank_window_do_not_verify_vim(self):
+        rendered = dict(nonemptyLines=22, containsScreenStart=False, containsVim=True, containsEmptyBuffer=True)
+        self.assertTrue(screen_readiness.vim_pane_visible(rendered))
+        self.assertFalse(screen_readiness.vim_pane_visible(None))
+        self.assertFalse(screen_readiness.vim_pane_visible(dict(rendered, nonemptyLines=0)))
+        self.assertFalse(screen_readiness.vim_pane_visible(dict(rendered, containsScreenStart=True)))
+        self.assertFalse(screen_readiness.vim_pane_visible(dict(rendered, containsVim=False, containsEmptyBuffer=False)))
+
     def test_unsuccessful_hardcopy_removes_only_its_temporary_file(self):
         screen = Mock(return_value=subprocess.CompletedProcess([], 1, '', ''))
         guest = Mock()

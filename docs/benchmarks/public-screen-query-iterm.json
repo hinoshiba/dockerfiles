@@ -1,0 +1,71 @@
+{
+  "iTerm2": "3.7.9",
+  "columns": 116,
+  "rows": 38,
+  "appleCLI": "1.0.0",
+  "image": "sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+  "cases": [
+    {
+      "policy": "poll",
+      "beforeTapeSHA256": "ebb924872138c76da3831578afc5424c8fd3d6bf309c3f4302f9de3467d9399f",
+      "afterTapeSHA256": "f4c68a984c3157add1f1d7beb54ae5c765b813c3931ab23742e481a2bfda5dba",
+      "gpu": {
+        "fullFrame": [
+          1644,
+          1300
+        ],
+        "cropLeftTopRightBottom": [
+          32,
+          78,
+          904,
+          598
+        ],
+        "changedPixels": 453440
+      },
+      "legacy": {
+        "fullFrame": [
+          1644,
+          1300
+        ],
+        "cropLeftTopRightBottom": [
+          32,
+          78,
+          904,
+          598
+        ],
+        "changedPixels": 453440
+      }
+    },
+    {
+      "policy": "passive",
+      "beforeTapeSHA256": "ebeff67632781f33196a31caece24dbfab66638fa9edeac53b42574432912409",
+      "afterTapeSHA256": "ebeff67632781f33196a31caece24dbfab66638fa9edeac53b42574432912409",
+      "gpu": {
+        "fullFrame": [
+          1644,
+          1300
+        ],
+        "cropLeftTopRightBottom": [
+          32,
+          78,
+          904,
+          598
+        ],
+        "changedPixels": 0
+      },
+      "legacy": {
+        "fullFrame": [
+          1644,
+          1300
+        ],
+        "cropLeftTopRightBottom": [
+          32,
+          78,
+          904,
+          598
+        ],
+        "changedPixels": 0
+      }
+    }
+  ]
+}
