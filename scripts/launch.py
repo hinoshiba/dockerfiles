@@ -580,14 +580,20 @@ class Launcher:
                 domain = shim = None
                 staging = None
 
-                def start_ai_downloads():
+                def start_ai_downloads(*, warm=False):
                     nonlocal staging
                     packages, plugins = self.ai_prefetch_options(delivery)
-                    if packages or plugins:
-                        from apple_ai_packages import prefetch
-                        staging = attempt.enter_context(prefetch(packages=packages, plugins=plugins,
-                                                                cache=cache, rootfs_bytes=delivery.allocated_size,
-                                                                direct=packages and delivery.supports_direct_ai_seeds))
+                    direct = packages and delivery.supports_direct_ai_seeds
+                    keep_packages = direct and os.environ.get('DF_APPLE_AI_CACHE') != 'n'
+                    if warm and not keep_packages:
+                        return
+                    if not (packages or plugins):
+                        return
+                    from apple_ai_packages import prefetch
+                    staging = attempt.enter_context(prefetch(
+                        packages=packages, plugins=plugins and not warm, direct=direct,
+                        cache=cache, rootfs_bytes=0 if warm else delivery.allocated_size,
+                        disk_digest=delivery.layer['digest'] if keep_packages else None, warm=warm))
 
                 def configure_guest(*, downloading=False):
                     nonlocal domain, shim
@@ -603,6 +609,8 @@ class Launcher:
                     configure_guest()
                     guest = guest_volume(self.runtime, cache, delivery, on_download=start_ai_downloads)
                 volume = attempt.enter_context(guest)
+                if staging is None:
+                    start_ai_downloads(warm=True)
                 delivery.remember(self.o.image, cache)
             reclaim(cache)
             packages, plugins = staging.ready() if staging else (None, None)

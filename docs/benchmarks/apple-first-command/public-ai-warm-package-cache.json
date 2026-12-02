@@ -1,0 +1,839 @@
+{
+  "method": "Same initialized private HOME, same isolated Apple service; new foreground Make VM for every sample; AB/BA/AB. Public tags pinned, vendor latest verified before and after each sample.",
+  "hostWireBytes": null,
+  "coldCandidate": {
+    "hostNpmWireBytes": null,
+    "retainedFilesBefore": [],
+    "retainedFilesAfter": [
+      [
+        "claude-wrapper.tgz",
+        32707
+      ],
+      [
+        "claude.tgz",
+        189789904
+      ],
+      [
+        "codex-wrapper.tgz",
+        4805
+      ],
+      [
+        "codex.tgz",
+        159893168
+      ]
+    ],
+    "case": "cold",
+    "startedUTC": "2026-12-02T09:09:23.002675+00:00",
+    "checkout": "606d22f89c8da907ecce892251cef35611ef468d",
+    "image": "hinoshiba/claude-codex:202648@sha256:5773f2c95b1dc7771950d0c387c8e35ab75ee934b9ad4c62941307dd14c75627",
+    "imageManifest": "sha256:cd0f14101edc48528e297bd6b1f37f6b9d1e77c05dd27c84f99dce5f9fff04ba",
+    "zeroExistingGuests": true,
+    "emptyHome": true,
+    "emptyService": true,
+    "mode": "latest",
+    "skills": "full",
+    "foreground": true,
+    "verifiedLatest": {
+      "codex": "0.173.0",
+      "claude": "2.1.334"
+    },
+    "templateAllocatedBytes": 3800088576,
+    "stages": {
+      "launcherInterpreterStarted": 0.230833,
+      "systemStartCalled": 0.484753,
+      "diskStagingCreated": 3.34883,
+      "xzArchiveRequested": 3.349148,
+      "nativeImagePullCalled": 3.38666,
+      "shimImageLoadCalled": 4.207737,
+      "sparseDiskOpened": 5.9411,
+      "verifiedTemplatePublished": 22.74371,
+      "nativeInitReady": 22.744351,
+      "privateVolumeCreateCalled": 22.792468,
+      "privateCloneInstalled": 23.557544,
+      "hostNpmSeedHandoff": 23.625512,
+      "hostNpmSeedsAvailable": 23.625515,
+      "hostPluginSeedsAvailable": 23.62553,
+      "nativeRunCalled": 23.626477,
+      "guestCliInstallationStarted": 24.708821,
+      "guestClaudeDirectInstall": 29.547311,
+      "guestClaudeInstallationFinished": 29.554459,
+      "claudeMarketplacesStarted": 29.573463,
+      "claudePluginsStarted": 29.576136,
+      "guestCodexDirectInstall": 29.597514,
+      "guestCodexInstallationFinished": 29.604688,
+      "guestCliInstallationFinished": 29.604688,
+      "codexPluginStarted": 29.609537,
+      "nativeCodexCompanionCombinedInstall": 30.274204,
+      "nativeSecurityGuidanceCombinedInstall": 31.887785,
+      "claudePluginsReady": 31.888436,
+      "codexPluginReady": 32.329861,
+      "eccStagedDependenciesInstalled": 38.069394,
+      "eccDependenciesReady": 38.070831,
+      "guestBootstrapFinished": 38.097592,
+      "firstCommandVerified": 38.130336,
+      "bothCommandsVerified": 38.152364,
+      "offlinePluginsVerified": 38.649983
+    },
+    "guestReceivedBytes": 13040031,
+    "commandSeconds": 38.13033,
+    "vmExitSeconds": 39.358711,
+    "versions": [
+      "codex-cli 0.173.0"
+    ],
+    "aiVersions": {
+      "codex": "codex-cli 0.173.0",
+      "claude": "2.1.334 (Claude Code)"
+    },
+    "bothBinariesSeconds": 38.134847,
+    "bothGuestReceivedBytes": 13040031,
+    "bothCommandsSeconds": 38.152358,
+    "pluginsReadySeconds": 38.649988,
+    "offlinePlugins": {
+      "cc@sendbird": {
+        "manifestSHA256": "3fe56636b8bd76b0dc1763d5a5c4e59f052306e6f4d4fe425fdb91e035ef2f71",
+        "version": "1.5.0"
+      },
+      "codex@openai-codex": {
+        "gitCommit": "db52e28f4d9ded852ab3942cea316258ae4ef346",
+        "manifestSHA256": "1ada392c8329978654fff2d65eb3a3e5c9c36a22d8b58eca8560dfffb2475642",
+        "version": "1.0.6"
+      },
+      "ecc@dockerfiles-ecc": {
+        "gitCommit": "c05b2d6614f62f6db0047669aa4eefb223d478f9",
+        "manifestSHA256": "6f05156aa6d7e5db31aff7411c00dbd89b4723dafc3f9eaab0897e79b3546eed",
+        "version": "2.2.3"
+      },
+      "security-guidance@claude-plugins-official": {
+        "gitCommit": "9555ab2ea7f859f614e6302923fc9a4b559c3f99",
+        "manifestSHA256": "a2c4c1f433da9103c1ccae9c8c111902cefe776c743ba71919b19e85131a760b",
+        "version": "2.0.21"
+      }
+    },
+    "verifiedCompactKernel": true,
+    "systemBootstrapSeconds": 3.30355,
+    "npmSeedHandoff": {
+      "graceSeconds": 0.0,
+      "claude": {
+        "state": "verified",
+        "receivedBytes": 189789904,
+        "expectedBytes": 189789904,
+        "elapsedSeconds": 12.3
+      },
+      "codex": {
+        "state": "verified",
+        "receivedBytes": 159893168,
+        "expectedBytes": 159893168,
+        "elapsedSeconds": 9.6
+      }
+    },
+    "hostPreparedPluginSources": [
+      "openai",
+      "official",
+      "ecc"
+    ]
+  },
+  "trials": [
+    {
+      "hostNpmWireBytes": null,
+      "retainedFilesBefore": [
+        [
+          "claude-wrapper.tgz",
+          32707
+        ],
+        [
+          "claude.tgz",
+          189789904
+        ],
+        [
+          "codex-wrapper.tgz",
+          4805
+        ],
+        [
+          "codex.tgz",
+          159893168
+        ]
+      ],
+      "retainedFilesAfter": [
+        [
+          "claude-wrapper.tgz",
+          32707
+        ],
+        [
+          "claude.tgz",
+          189789904
+        ],
+        [
+          "codex-wrapper.tgz",
+          4805
+        ],
+        [
+          "codex.tgz",
+          159893168
+        ]
+      ],
+      "case": "final1-stock",
+      "startedUTC": "2026-12-02T09:06:45.470289+00:00",
+      "checkout": "ba9fc316cf81260b2f340c8190872afcacad688d",
+      "image": "hinoshiba/claude-codex:202648@sha256:5773f2c95b1dc7771950d0c387c8e35ab75ee934b9ad4c62941307dd14c75627",
+      "imageManifest": "sha256:cd0f14101edc48528e297bd6b1f37f6b9d1e77c05dd27c84f99dce5f9fff04ba",
+      "zeroExistingGuests": true,
+      "emptyHome": false,
+      "emptyService": false,
+      "mode": "latest",
+      "skills": "full",
+      "foreground": true,
+      "verifiedLatest": {
+        "codex": "0.173.0",
+        "claude": "2.1.334"
+      },
+      "templateAllocatedBytes": 3825172480,
+      "stages": {
+        "launcherInterpreterStarted": 0.030115,
+        "privateVolumeCreateCalled": 6.296182,
+        "privateCloneInstalled": 6.998372,
+        "nativeRunCalled": 7.062181,
+        "guestCliInstallationStarted": 8.397092,
+        "guestClaudeInstallationFinished": 18.853261,
+        "guestCodexInstallationFinished": 21.253201,
+        "guestCliInstallationFinished": 21.253201,
+        "guestBootstrapFinished": 21.275076,
+        "firstCommandVerified": 21.318056,
+        "bothCommandsVerified": 21.346745,
+        "offlinePluginsVerified": 21.935684
+      },
+      "guestReceivedBytes": 374184718,
+      "commandSeconds": 21.318049,
+      "vmExitSeconds": 22.836853,
+      "versions": [
+        "codex-cli 0.173.0"
+      ],
+      "aiVersions": {
+        "codex": "codex-cli 0.173.0",
+        "claude": "2.1.334 (Claude Code)"
+      },
+      "bothBinariesSeconds": 21.330161,
+      "bothGuestReceivedBytes": 374184718,
+      "bothCommandsSeconds": 21.346751,
+      "pluginsReadySeconds": 21.935679,
+      "offlinePlugins": {
+        "cc@sendbird": {
+          "manifestSHA256": "3fe56636b8bd76b0dc1763d5a5c4e59f052306e6f4d4fe425fdb91e035ef2f71",
+          "version": "1.5.0"
+        },
+        "codex@openai-codex": {
+          "gitCommit": "db52e28f4d9ded852ab3942cea316258ae4ef346",
+          "manifestSHA256": "1ada392c8329978654fff2d65eb3a3e5c9c36a22d8b58eca8560dfffb2475642",
+          "version": "1.0.6"
+        },
+        "ecc@dockerfiles-ecc": {
+          "gitCommit": "c05b2d6614f62f6db0047669aa4eefb223d478f9",
+          "manifestSHA256": "6f05156aa6d7e5db31aff7411c00dbd89b4723dafc3f9eaab0897e79b3546eed",
+          "version": "2.2.3"
+        },
+        "security-guidance@claude-plugins-official": {
+          "gitCommit": "9555ab2ea7f859f614e6302923fc9a4b559c3f99",
+          "manifestSHA256": "a2c4c1f433da9103c1ccae9c8c111902cefe776c743ba71919b19e85131a760b",
+          "version": "2.0.21"
+        }
+      }
+    },
+    {
+      "hostNpmWireBytes": null,
+      "retainedFilesBefore": [
+        [
+          "claude-wrapper.tgz",
+          32707
+        ],
+        [
+          "claude.tgz",
+          189789904
+        ],
+        [
+          "codex-wrapper.tgz",
+          4805
+        ],
+        [
+          "codex.tgz",
+          159893168
+        ]
+      ],
+      "retainedFilesAfter": [
+        [
+          "claude-wrapper.tgz",
+          32707
+        ],
+        [
+          "claude.tgz",
+          189789904
+        ],
+        [
+          "codex-wrapper.tgz",
+          4805
+        ],
+        [
+          "codex.tgz",
+          159893168
+        ]
+      ],
+      "case": "final1-cache",
+      "startedUTC": "2026-12-02T09:07:14.484244+00:00",
+      "checkout": "606d22f89c8da907ecce892251cef35611ef468d",
+      "image": "hinoshiba/claude-codex:202648@sha256:5773f2c95b1dc7771950d0c387c8e35ab75ee934b9ad4c62941307dd14c75627",
+      "imageManifest": "sha256:cd0f14101edc48528e297bd6b1f37f6b9d1e77c05dd27c84f99dce5f9fff04ba",
+      "zeroExistingGuests": true,
+      "emptyHome": false,
+      "emptyService": false,
+      "mode": "latest",
+      "skills": "full",
+      "foreground": true,
+      "verifiedLatest": {
+        "codex": "0.173.0",
+        "claude": "2.1.334"
+      },
+      "templateAllocatedBytes": 3825172480,
+      "stages": {
+        "launcherInterpreterStarted": 0.036105,
+        "privateVolumeCreateCalled": 6.918113,
+        "privateCloneInstalled": 7.610878,
+        "hostNpmSeedHandoff": 8.77969,
+        "hostNpmSeedsAvailable": 8.779693,
+        "hostBothArchivesReused": 8.779695,
+        "nativeRunCalled": 8.781294,
+        "guestCliInstallationStarted": 9.787827,
+        "guestCodexDirectInstall": 14.726096,
+        "guestCodexInstallationFinished": 14.732275,
+        "guestClaudeDirectInstall": 14.767326,
+        "guestClaudeInstallationFinished": 14.77344,
+        "guestCliInstallationFinished": 14.77344,
+        "guestBootstrapFinished": 14.826928,
+        "firstCommandVerified": 14.867345,
+        "bothCommandsVerified": 14.89294,
+        "offlinePluginsVerified": 15.455442
+      },
+      "guestReceivedBytes": 712649,
+      "commandSeconds": 14.867336,
+      "vmExitSeconds": 16.247168,
+      "versions": [
+        "codex-cli 0.173.0"
+      ],
+      "aiVersions": {
+        "codex": "codex-cli 0.173.0",
+        "claude": "2.1.334 (Claude Code)"
+      },
+      "bothBinariesSeconds": 14.877681,
+      "bothGuestReceivedBytes": 713541,
+      "bothCommandsSeconds": 14.892934,
+      "pluginsReadySeconds": 15.455436,
+      "offlinePlugins": {
+        "cc@sendbird": {
+          "manifestSHA256": "3fe56636b8bd76b0dc1763d5a5c4e59f052306e6f4d4fe425fdb91e035ef2f71",
+          "version": "1.5.0"
+        },
+        "codex@openai-codex": {
+          "gitCommit": "db52e28f4d9ded852ab3942cea316258ae4ef346",
+          "manifestSHA256": "1ada392c8329978654fff2d65eb3a3e5c9c36a22d8b58eca8560dfffb2475642",
+          "version": "1.0.6"
+        },
+        "ecc@dockerfiles-ecc": {
+          "gitCommit": "c05b2d6614f62f6db0047669aa4eefb223d478f9",
+          "manifestSHA256": "6f05156aa6d7e5db31aff7411c00dbd89b4723dafc3f9eaab0897e79b3546eed",
+          "version": "2.2.3"
+        },
+        "security-guidance@claude-plugins-official": {
+          "gitCommit": "9555ab2ea7f859f614e6302923fc9a4b559c3f99",
+          "manifestSHA256": "a2c4c1f433da9103c1ccae9c8c111902cefe776c743ba71919b19e85131a760b",
+          "version": "2.0.21"
+        }
+      },
+      "npmSeedHandoff": {
+        "graceSeconds": 0.9,
+        "claude": {
+          "state": "verified",
+          "receivedBytes": 189789904,
+          "expectedBytes": 189789904,
+          "elapsedSeconds": 0.8
+        },
+        "codex": {
+          "state": "verified",
+          "receivedBytes": 159893168,
+          "expectedBytes": 159893168,
+          "elapsedSeconds": 0.8
+        }
+      },
+      "hostPreparedPluginSources": []
+    },
+    {
+      "hostNpmWireBytes": null,
+      "retainedFilesBefore": [
+        [
+          "claude-wrapper.tgz",
+          32707
+        ],
+        [
+          "claude.tgz",
+          189789904
+        ],
+        [
+          "codex-wrapper.tgz",
+          4805
+        ],
+        [
+          "codex.tgz",
+          159893168
+        ]
+      ],
+      "retainedFilesAfter": [
+        [
+          "claude-wrapper.tgz",
+          32707
+        ],
+        [
+          "claude.tgz",
+          189789904
+        ],
+        [
+          "codex-wrapper.tgz",
+          4805
+        ],
+        [
+          "codex.tgz",
+          159893168
+        ]
+      ],
+      "case": "final2-cache",
+      "startedUTC": "2026-12-02T09:07:36.624564+00:00",
+      "checkout": "606d22f89c8da907ecce892251cef35611ef468d",
+      "image": "hinoshiba/claude-codex:202648@sha256:5773f2c95b1dc7771950d0c387c8e35ab75ee934b9ad4c62941307dd14c75627",
+      "imageManifest": "sha256:cd0f14101edc48528e297bd6b1f37f6b9d1e77c05dd27c84f99dce5f9fff04ba",
+      "zeroExistingGuests": true,
+      "emptyHome": false,
+      "emptyService": false,
+      "mode": "latest",
+      "skills": "full",
+      "foreground": true,
+      "verifiedLatest": {
+        "codex": "0.173.0",
+        "claude": "2.1.334"
+      },
+      "templateAllocatedBytes": 3825172480,
+      "stages": {
+        "launcherInterpreterStarted": 0.029804,
+        "privateVolumeCreateCalled": 5.994984,
+        "privateCloneInstalled": 6.727295,
+        "hostNpmSeedHandoff": 7.878553,
+        "hostNpmSeedsAvailable": 7.878557,
+        "hostBothArchivesReused": 7.878559,
+        "nativeRunCalled": 7.879433,
+        "guestCliInstallationStarted": 8.986248,
+        "guestClaudeDirectInstall": 14.891484,
+        "guestClaudeInstallationFinished": 14.897833,
+        "guestCodexDirectInstall": 14.923684,
+        "guestCodexInstallationFinished": 14.929781,
+        "guestCliInstallationFinished": 14.929781,
+        "guestBootstrapFinished": 14.966471,
+        "firstCommandVerified": 15.007584,
+        "bothCommandsVerified": 15.032815,
+        "offlinePluginsVerified": 15.601992
+      },
+      "guestReceivedBytes": 760467,
+      "commandSeconds": 15.007577,
+      "vmExitSeconds": 16.505801,
+      "versions": [
+        "codex-cli 0.173.0"
+      ],
+      "aiVersions": {
+        "codex": "codex-cli 0.173.0",
+        "claude": "2.1.334 (Claude Code)"
+      },
+      "bothBinariesSeconds": 15.017375,
+      "bothGuestReceivedBytes": 760467,
+      "bothCommandsSeconds": 15.03281,
+      "pluginsReadySeconds": 15.601988,
+      "offlinePlugins": {
+        "cc@sendbird": {
+          "manifestSHA256": "3fe56636b8bd76b0dc1763d5a5c4e59f052306e6f4d4fe425fdb91e035ef2f71",
+          "version": "1.5.0"
+        },
+        "codex@openai-codex": {
+          "gitCommit": "db52e28f4d9ded852ab3942cea316258ae4ef346",
+          "manifestSHA256": "1ada392c8329978654fff2d65eb3a3e5c9c36a22d8b58eca8560dfffb2475642",
+          "version": "1.0.6"
+        },
+        "ecc@dockerfiles-ecc": {
+          "gitCommit": "c05b2d6614f62f6db0047669aa4eefb223d478f9",
+          "manifestSHA256": "6f05156aa6d7e5db31aff7411c00dbd89b4723dafc3f9eaab0897e79b3546eed",
+          "version": "2.2.3"
+        },
+        "security-guidance@claude-plugins-official": {
+          "gitCommit": "9555ab2ea7f859f614e6302923fc9a4b559c3f99",
+          "manifestSHA256": "a2c4c1f433da9103c1ccae9c8c111902cefe776c743ba71919b19e85131a760b",
+          "version": "2.0.21"
+        }
+      },
+      "npmSeedHandoff": {
+        "graceSeconds": 0.9,
+        "claude": {
+          "state": "verified",
+          "receivedBytes": 189789904,
+          "expectedBytes": 189789904,
+          "elapsedSeconds": 0.8
+        },
+        "codex": {
+          "state": "verified",
+          "receivedBytes": 159893168,
+          "expectedBytes": 159893168,
+          "elapsedSeconds": 0.8
+        }
+      },
+      "hostPreparedPluginSources": []
+    },
+    {
+      "hostNpmWireBytes": null,
+      "retainedFilesBefore": [
+        [
+          "claude-wrapper.tgz",
+          32707
+        ],
+        [
+          "claude.tgz",
+          189789904
+        ],
+        [
+          "codex-wrapper.tgz",
+          4805
+        ],
+        [
+          "codex.tgz",
+          159893168
+        ]
+      ],
+      "retainedFilesAfter": [
+        [
+          "claude-wrapper.tgz",
+          32707
+        ],
+        [
+          "claude.tgz",
+          189789904
+        ],
+        [
+          "codex-wrapper.tgz",
+          4805
+        ],
+        [
+          "codex.tgz",
+          159893168
+        ]
+      ],
+      "case": "final2-stock",
+      "startedUTC": "2026-12-02T09:07:58.903265+00:00",
+      "checkout": "ba9fc316cf81260b2f340c8190872afcacad688d",
+      "image": "hinoshiba/claude-codex:202648@sha256:5773f2c95b1dc7771950d0c387c8e35ab75ee934b9ad4c62941307dd14c75627",
+      "imageManifest": "sha256:cd0f14101edc48528e297bd6b1f37f6b9d1e77c05dd27c84f99dce5f9fff04ba",
+      "zeroExistingGuests": true,
+      "emptyHome": false,
+      "emptyService": false,
+      "mode": "latest",
+      "skills": "full",
+      "foreground": true,
+      "verifiedLatest": {
+        "codex": "0.173.0",
+        "claude": "2.1.334"
+      },
+      "templateAllocatedBytes": 3825172480,
+      "stages": {
+        "launcherInterpreterStarted": 0.03082,
+        "privateVolumeCreateCalled": 6.128617,
+        "privateCloneInstalled": 6.905171,
+        "nativeRunCalled": 6.971057,
+        "guestCliInstallationStarted": 7.995352,
+        "guestClaudeInstallationFinished": 20.159409,
+        "guestCodexInstallationFinished": 20.948639,
+        "guestCliInstallationFinished": 20.948639,
+        "guestBootstrapFinished": 20.973776,
+        "firstCommandVerified": 21.015703,
+        "bothCommandsVerified": 21.041417,
+        "offlinePluginsVerified": 21.674329
+      },
+      "guestReceivedBytes": 374206633,
+      "commandSeconds": 21.015696,
+      "vmExitSeconds": 22.581025,
+      "versions": [
+        "codex-cli 0.173.0"
+      ],
+      "aiVersions": {
+        "codex": "codex-cli 0.173.0",
+        "claude": "2.1.334 (Claude Code)"
+      },
+      "bothBinariesSeconds": 21.025048,
+      "bothGuestReceivedBytes": 374206633,
+      "bothCommandsSeconds": 21.04141,
+      "pluginsReadySeconds": 21.674321,
+      "offlinePlugins": {
+        "cc@sendbird": {
+          "manifestSHA256": "3fe56636b8bd76b0dc1763d5a5c4e59f052306e6f4d4fe425fdb91e035ef2f71",
+          "version": "1.5.0"
+        },
+        "codex@openai-codex": {
+          "gitCommit": "db52e28f4d9ded852ab3942cea316258ae4ef346",
+          "manifestSHA256": "1ada392c8329978654fff2d65eb3a3e5c9c36a22d8b58eca8560dfffb2475642",
+          "version": "1.0.6"
+        },
+        "ecc@dockerfiles-ecc": {
+          "gitCommit": "c05b2d6614f62f6db0047669aa4eefb223d478f9",
+          "manifestSHA256": "6f05156aa6d7e5db31aff7411c00dbd89b4723dafc3f9eaab0897e79b3546eed",
+          "version": "2.2.3"
+        },
+        "security-guidance@claude-plugins-official": {
+          "gitCommit": "9555ab2ea7f859f614e6302923fc9a4b559c3f99",
+          "manifestSHA256": "a2c4c1f433da9103c1ccae9c8c111902cefe776c743ba71919b19e85131a760b",
+          "version": "2.0.21"
+        }
+      }
+    },
+    {
+      "hostNpmWireBytes": null,
+      "retainedFilesBefore": [
+        [
+          "claude-wrapper.tgz",
+          32707
+        ],
+        [
+          "claude.tgz",
+          189789904
+        ],
+        [
+          "codex-wrapper.tgz",
+          4805
+        ],
+        [
+          "codex.tgz",
+          159893168
+        ]
+      ],
+      "retainedFilesAfter": [
+        [
+          "claude-wrapper.tgz",
+          32707
+        ],
+        [
+          "claude.tgz",
+          189789904
+        ],
+        [
+          "codex-wrapper.tgz",
+          4805
+        ],
+        [
+          "codex.tgz",
+          159893168
+        ]
+      ],
+      "case": "final3-stock",
+      "startedUTC": "2026-12-02T09:08:27.490974+00:00",
+      "checkout": "ba9fc316cf81260b2f340c8190872afcacad688d",
+      "image": "hinoshiba/claude-codex:202648@sha256:5773f2c95b1dc7771950d0c387c8e35ab75ee934b9ad4c62941307dd14c75627",
+      "imageManifest": "sha256:cd0f14101edc48528e297bd6b1f37f6b9d1e77c05dd27c84f99dce5f9fff04ba",
+      "zeroExistingGuests": true,
+      "emptyHome": false,
+      "emptyService": false,
+      "mode": "latest",
+      "skills": "full",
+      "foreground": true,
+      "verifiedLatest": {
+        "codex": "0.173.0",
+        "claude": "2.1.334"
+      },
+      "templateAllocatedBytes": 3825172480,
+      "stages": {
+        "launcherInterpreterStarted": 0.031869,
+        "privateVolumeCreateCalled": 6.156394,
+        "privateCloneInstalled": 6.824197,
+        "nativeRunCalled": 6.891237,
+        "guestCliInstallationStarted": 7.890789,
+        "guestCodexInstallationFinished": 18.589667,
+        "guestClaudeInstallationFinished": 20.800097,
+        "guestCliInstallationFinished": 20.800097,
+        "guestBootstrapFinished": 20.869058,
+        "firstCommandVerified": 20.908149,
+        "bothCommandsVerified": 20.932796,
+        "offlinePluginsVerified": 21.489227
+      },
+      "guestReceivedBytes": 373892935,
+      "commandSeconds": 20.908141,
+      "vmExitSeconds": 22.422045,
+      "versions": [
+        "codex-cli 0.173.0"
+      ],
+      "aiVersions": {
+        "codex": "codex-cli 0.173.0",
+        "claude": "2.1.334 (Claude Code)"
+      },
+      "bothBinariesSeconds": 20.917402,
+      "bothGuestReceivedBytes": 373892935,
+      "bothCommandsSeconds": 20.932794,
+      "pluginsReadySeconds": 21.489222,
+      "offlinePlugins": {
+        "cc@sendbird": {
+          "manifestSHA256": "3fe56636b8bd76b0dc1763d5a5c4e59f052306e6f4d4fe425fdb91e035ef2f71",
+          "version": "1.5.0"
+        },
+        "codex@openai-codex": {
+          "gitCommit": "db52e28f4d9ded852ab3942cea316258ae4ef346",
+          "manifestSHA256": "1ada392c8329978654fff2d65eb3a3e5c9c36a22d8b58eca8560dfffb2475642",
+          "version": "1.0.6"
+        },
+        "ecc@dockerfiles-ecc": {
+          "gitCommit": "c05b2d6614f62f6db0047669aa4eefb223d478f9",
+          "manifestSHA256": "6f05156aa6d7e5db31aff7411c00dbd89b4723dafc3f9eaab0897e79b3546eed",
+          "version": "2.2.3"
+        },
+        "security-guidance@claude-plugins-official": {
+          "gitCommit": "9555ab2ea7f859f614e6302923fc9a4b559c3f99",
+          "manifestSHA256": "a2c4c1f433da9103c1ccae9c8c111902cefe776c743ba71919b19e85131a760b",
+          "version": "2.0.21"
+        }
+      }
+    },
+    {
+      "hostNpmWireBytes": null,
+      "retainedFilesBefore": [
+        [
+          "claude-wrapper.tgz",
+          32707
+        ],
+        [
+          "claude.tgz",
+          189789904
+        ],
+        [
+          "codex-wrapper.tgz",
+          4805
+        ],
+        [
+          "codex.tgz",
+          159893168
+        ]
+      ],
+      "retainedFilesAfter": [
+        [
+          "claude-wrapper.tgz",
+          32707
+        ],
+        [
+          "claude.tgz",
+          189789904
+        ],
+        [
+          "codex-wrapper.tgz",
+          4805
+        ],
+        [
+          "codex.tgz",
+          159893168
+        ]
+      ],
+      "case": "final3-cache",
+      "startedUTC": "2026-12-02T09:08:55.891727+00:00",
+      "checkout": "606d22f89c8da907ecce892251cef35611ef468d",
+      "image": "hinoshiba/claude-codex:202648@sha256:5773f2c95b1dc7771950d0c387c8e35ab75ee934b9ad4c62941307dd14c75627",
+      "imageManifest": "sha256:cd0f14101edc48528e297bd6b1f37f6b9d1e77c05dd27c84f99dce5f9fff04ba",
+      "zeroExistingGuests": true,
+      "emptyHome": false,
+      "emptyService": false,
+      "mode": "latest",
+      "skills": "full",
+      "foreground": true,
+      "verifiedLatest": {
+        "codex": "0.173.0",
+        "claude": "2.1.334"
+      },
+      "templateAllocatedBytes": 3825172480,
+      "stages": {
+        "launcherInterpreterStarted": 0.029893,
+        "privateVolumeCreateCalled": 5.963096,
+        "privateCloneInstalled": 6.721216,
+        "hostNpmSeedHandoff": 7.890553,
+        "hostNpmSeedsAvailable": 7.890557,
+        "hostBothArchivesReused": 7.890559,
+        "nativeRunCalled": 7.891776,
+        "guestCliInstallationStarted": 9.003187,
+        "guestClaudeDirectInstall": 14.758198,
+        "guestClaudeInstallationFinished": 14.764372,
+        "guestCodexDirectInstall": 14.832534,
+        "guestCodexInstallationFinished": 14.838685,
+        "guestCliInstallationFinished": 14.838685,
+        "guestBootstrapFinished": 14.860378,
+        "firstCommandVerified": 14.899793,
+        "bothCommandsVerified": 14.924781,
+        "offlinePluginsVerified": 15.461381
+      },
+      "guestReceivedBytes": 726526,
+      "commandSeconds": 14.899784,
+      "vmExitSeconds": 16.096962,
+      "versions": [
+        "codex-cli 0.173.0"
+      ],
+      "aiVersions": {
+        "codex": "codex-cli 0.173.0",
+        "claude": "2.1.334 (Claude Code)"
+      },
+      "bothBinariesSeconds": 14.909316,
+      "bothGuestReceivedBytes": 726526,
+      "bothCommandsSeconds": 14.924773,
+      "pluginsReadySeconds": 15.46137,
+      "offlinePlugins": {
+        "cc@sendbird": {
+          "manifestSHA256": "3fe56636b8bd76b0dc1763d5a5c4e59f052306e6f4d4fe425fdb91e035ef2f71",
+          "version": "1.5.0"
+        },
+        "codex@openai-codex": {
+          "gitCommit": "db52e28f4d9ded852ab3942cea316258ae4ef346",
+          "manifestSHA256": "1ada392c8329978654fff2d65eb3a3e5c9c36a22d8b58eca8560dfffb2475642",
+          "version": "1.0.6"
+        },
+        "ecc@dockerfiles-ecc": {
+          "gitCommit": "c05b2d6614f62f6db0047669aa4eefb223d478f9",
+          "manifestSHA256": "6f05156aa6d7e5db31aff7411c00dbd89b4723dafc3f9eaab0897e79b3546eed",
+          "version": "2.2.3"
+        },
+        "security-guidance@claude-plugins-official": {
+          "gitCommit": "9555ab2ea7f859f614e6302923fc9a4b559c3f99",
+          "manifestSHA256": "a2c4c1f433da9103c1ccae9c8c111902cefe776c743ba71919b19e85131a760b",
+          "version": "2.0.21"
+        }
+      },
+      "npmSeedHandoff": {
+        "graceSeconds": 0.9,
+        "claude": {
+          "state": "verified",
+          "receivedBytes": 189789904,
+          "expectedBytes": 189789904,
+          "elapsedSeconds": 0.8
+        },
+        "codex": {
+          "state": "verified",
+          "receivedBytes": 159893168,
+          "expectedBytes": 159893168,
+          "elapsedSeconds": 0.8
+        }
+      },
+      "hostPreparedPluginSources": []
+    }
+  ],
+  "supplementalHostPackageHandoff": {
+    "checkout": "606d22f89c8da907ecce892251cef35611ef468d",
+    "component": "Public latest metadata lookups and verified native/wrapper cache handoff",
+    "disk": "sha256:df3057277ab03f086c92ce857358dff136a7584dec4e6520dfd82b566de0e7c2",
+    "tarballRequests": 0,
+    "metadataRequests": 4,
+    "httpBodyBytes": 12949,
+    "tarballBodyBytes": 0,
+    "publishedFileSizes": {
+      "claude-wrapper.tgz": 32707,
+      "claude.tgz": 189789904,
+      "codex-wrapper.tgz": 4805,
+      "codex.tgz": 159893168
+    }
+  }
+}

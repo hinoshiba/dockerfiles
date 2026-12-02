@@ -49,6 +49,7 @@ $ make target=python mount=/home/john/src/pythoncodes/
 | `engine=auto` | 既定値。Apple silicon / macOS 26 以降は Apple container、それ以外は Docker |
 | `engine=apple` / `engine=docker` | 使用する実行環境を明示。イメージとコンテナの保管先は別々 |
 | `apple_rootfs=n` / `auto` / `y` | Apple の `workbench`・`claude`・`codex` で配布済み EXT4 を使う。Apple の標準 `linux/arm64` 上の公式 Workbench、または公式 Claude / Codex の最新版では `auto` が既定。その他は `n`（通常の OCI 起動）。`auto` はローカルに通常イメージがあればそれを使い、未取得なら EXT4 を優先する。`y` は配布物を検証できた場合のみ起動する。`localimg` はソースビルドを使う |
+| `apple_ai_cache=n` | Apple の公式 AI イメージで、最新版 CLI の検証済み npm アーカイブの保存・再利用を無効にします。既定では prepared ディスクごとに各 CLI の Linux arm64 本体と wrapper を 1 組ずつ保存します。 |
 | `auto_install=n` | 未導入の Apple container の自動インストールを無効化。指定しなければ Homebrew 経由、Homebrew がない場合は Apple 公式の署名済み package で導入 |
 | `ssh_agent=<socket>` | 転送元の SSH Agent を明示。1Password の Agent にも使用可能 |
 | `ssh_agent=n` | SSH Agent の自動転送と子コンテナ向けの Agent ブリッジを無効化。Docker ソケットは独立して指定できます |
@@ -110,6 +111,8 @@ python3 tests/apple_prepared_root_smoke.py \
 ```
 
 ### Apple 初回セットアップのカーネル取得
+
+同じ Apple の prepared ディスクから起動するたびに、ホストは公式 npm の最新版メタデータを取得し、キャッシュの各アーカイブを SHA-512 で照合します。ゲストには確認できたファイルだけを一時ディレクトリから読み取り専用で渡します。ゲストも独立して最新版と SHA-512 の SRIを確認し、CLI をその VM の一般ユーザーとして導入します。アーカイブはテンプレートごとに最大 4 ファイル（2 本体が各 384 MiB 以下、2 wrapper が各 2 MiB 以下）です。`make clean target=codex engine=apple` で AI イメージとそのキャッシュを回収できます。npm の個別設定、プロキシ、空き容量不足、別ファイルシステムでは再利用を省きます。旧版のアーカイブや破損が見つかった場合は最新版を再取得します。
 
 `apple_rootfs=y` または `auto` を指定して公式 `hinoshiba/workbench`・`hinoshiba/claude-codex` を初めて使うと、空の Apple ストアでは Kata 公式の arm64 カーネル単体アーカイブを利用できます。対象は Apple の有効な推奨設定が Kata 3.28.0 と `opt/kata/share/kata-containers/vmlinux-6.18.15-186` に一致する場合です。既存のストア、カスタム設定、通常の `apple_rootfs=n` は従来の Apple の起動経路を使います。初回の `vminit` はどちらも Apple の通常の取得処理を使います。[Apple の設定](https://github.com/apple/container/blob/1.0.0/docs/container-system-config.md)・[Kata 3.28.0](https://github.com/kata-containers/kata-containers/releases/tag/3.28.0)
 
