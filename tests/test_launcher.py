@@ -225,10 +225,11 @@ elif argv[:1] == ["run"]:
                 if status == 0:
                     runtime.image_exists.assert_called_once_with(launcher.o.image)
 
-    def test_only_a_disk_cache_miss_starts_seeds_before_the_shim(self):
-        for cached, bad_shim in [(False, False), (True, False), (False, True)]:
+    def test_cold_plugins_and_warm_package_reuse_follow_volume_selection(self):
+        for cached, bad_shim, retain in [(False, False, 'y'), (True, False, 'y'), (True, False, 'n'), (False, True, 'y')]:
             phases = []
             image = mock.Mock(allocated_size=4096)
+            image.layer = {'digest': 'sha256:' + '1' * 64}
             image.network_domain.side_effect = lambda _: phases.append('checked config') or 'example'
             def shim(*args):
                 phases.append('shim')
@@ -245,15 +246,17 @@ elif argv[:1] == ["run"]:
 
             @contextlib.contextmanager
             def seed(**kwargs):
-                phases.append('start seeds')
+                phases.append('warm packages' if kwargs['warm'] else 'start seeds')
+                self.assertEqual(kwargs['plugins'], not kwargs['warm'])
                 try:
                     yield mock.Mock(ready=lambda: (None, None))
                 finally:
                     phases.append('close seeds')
 
-            with self.subTest(cached=cached, bad_shim=bad_shim), mock.patch.dict(os.environ, self.env, clear=True), \
+            with self.subTest(cached=cached, bad_shim=bad_shim, retain=retain), mock.patch.dict(os.environ, self.env, clear=True), \
                     mock.patch.dict(os.environ, DF_TARGET='codex', DF_APPLE_ROOTFS='auto'), \
                     mock.patch('apple_kernel.active_root', return_value=self.base), \
+                    mock.patch.dict(os.environ, DF_APPLE_AI_CACHE=retain), \
                     mock.patch('apple_rootfs.Delivery.for_image', return_value=image), \
                     mock.patch('apple_rootfs.guest_volume', volume), mock.patch('apple_ai_packages.prefetch', seed), \
                     contextlib.ExitStack() as resources:
@@ -268,8 +271,13 @@ elif argv[:1] == ["run"]:
                         self.assertEqual(phases[-1], 'close seeds')
                     else:
                         self.assertEqual(prepared.image, 'shim-image')
-            self.assertEqual(phases, ['cache hit', 'checked config', 'shim'] if cached else
-                             ['opening verified disk', 'checked config', 'start seeds', 'shim', 'close seeds'])
+            if cached:
+                expected = ['cache hit', 'checked config', 'shim']
+                if retain == 'y':
+                    expected.extend(['warm packages', 'close seeds'])
+            else:
+                expected = ['opening verified disk', 'checked config', 'start seeds', 'shim', 'close seeds']
+            self.assertEqual(phases, expected)
 
     def run_call(self):
         matches = [call for call in self.calls() if call[:1] == ["run"]]

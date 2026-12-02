@@ -9,10 +9,46 @@ workbench と claude-codex のリリースでは、Buildx Bake が作成した L
 3. `mke2fs -d` で sparse EXT4 を生成し、`e2fsck -fn` で整合性を検証します。Apple container 1.0.0 の元のディスクと同じ論理容量 512 GiB、4 KiB ブロック、256 バイト inode を使います。GNU sparse PAX 1.0 に実データのある領域を記録し、HTSlib の bgzip（レベル 4、4 スレッド）で圧縮します。BGZF の各ブロックは最大 64 KiB で、通常の gzip でも順に復元できます。[HTSlib の BGZF 形式とコマンド](https://www.htslib.org/doc/bgzip.html)
 4. 公開済み arm64 manifest を `subject` とする OCI artifact manifest を作成します。その descriptor を元の index に追加し、同一リリースの `latest` と週タグを更新します。通常のプラットフォーム選択では Docker が従来の Linux イメージを取得します。元の index digest と各プラットフォームの digest でも直接取得できます。[OCI manifest の subject と artifactType](https://github.com/opencontainers/image-spec/blob/v1.1.1/manifest.md) [BuildKit の provenance の格納](https://docs.docker.com/build/metadata/attestations/attestation-storage/)
 
-AI の公開インデックスには、BGZF と同じ sparse tar を 16 MiB ごとに独立した XZ ストリームに圧縮したディスクも含まれます。配布前に XZ を全て展開し、元の tar のバイト数と SHA-256 を照合します。元の arm64 manifest、BGZF の digest、各 XZ ストリームの圧縮サイズは OCI manifest に記録されます。index に埋め込んだ XZ manifest のサイズと digest も検証します。Python 標準の `lzma` が利用できる Mac はこれを最大8並列で展開します。以前のランチャーや `lzma` を含まない Python は BGZF を使い、使用可能な BGZF テンプレートが既にある場合はそれを再利用します。[XZ ファイル形式](https://tukaani.org/xz/xz-file-format.txt)・[OCI の埋め込み descriptor](https://github.com/opencontainers/image-spec/blob/v1.1.1/descriptor.md#embedded-content)
+公開時に `mke2fs` が新規の疎ファイルの領域を解放できると、inode テーブルを初期化済みとして記録し、ゲストの初回書き込みマウントでのゼロ書き込みを省けます。M1 Pro 上の Linux で、公開と同じ 512 GiB・3,355 万 inode の試験用ディスクを 180 秒マウントしたところ、仮想ブロックデバイスへの書き込みは 8,590,249,984 B から 36,864 B になりました。両方の backing ファイルの実割り当ては 10,158,080 B でした。領域解放に対応しないファイルシステムでは従来どおりゲストが初期化します。[実測条件・ファイル属性の検証](https://github.com/hinoshiba/dockerfiles/issues/448)
+
+Workbench と AI の新しい公開インデックスには、BGZF と同じ sparse tar を 16 MiB ごとに独立した XZ ストリームに圧縮したディスクも含まれます。配布前に XZ を全て展開し、元の tar のバイト数と SHA-256 を照合します。元の arm64 manifest、BGZF の digest、各 XZ ストリームの圧縮サイズは OCI manifest に記録されます。index に埋め込んだ XZ manifest のサイズと digest も検証します。Python 標準の `lzma` が利用できる Mac はこれを最大8並列で展開します。以前のランチャーや `lzma` を含まない Python は BGZF を使い、使用可能な BGZF テンプレートが既にある場合はそれを再利用します。[XZ ファイル形式](https://tukaani.org/xz/xz-file-format.txt)・[OCI の埋め込み descriptor](https://github.com/opencontainers/image-spec/blob/v1.1.1/descriptor.md#embedded-content)
 
 公開準備時の M1 Pro の比較では、3,774,074,880 B の sparse tar を格納した BGZF は 984,176,368 B、XZ は 588,406,640 B でした。互換用 BGZF に加えて XZ を保存するため、このイメージではレジストリの追加保存量が約 588 MB、XZ 作成が約 176 秒（4並列）です。ローカルのファイルから EXT4 を復元して全バイトの SHA-256 を計算する時間は BGZF が 5.25 秒（2回の中央値）、XZ が 6.79 秒（8並列で1回）でした。フルプラグイン込みのコールド起動は[初回コマンドの実測](apple-cold-first-command.md)で条件ごとに確認できます。
 
+
+### Workbench の XZ 配布コスト
+
+Apple M1 Pro、macOS 26.5.2、Apple container 1.0.0 で、公開 Workbench の同じ BGZF から XZ を作成しました。元と再展開後の sparse tar はともに 3,558,072,320 バイトで、SHA-256 は `58ec5651e6266cddfa9eb038bc8bf91ef4c3c151e8e3f9dafec7539044623b27` でした。XZ の生成と再展開による一致確認には 169.12 秒かかりました。互換用 BGZF に加えてレジストリに保存するサイズは、このリリースで 541,371,152 バイトです。新規 Mac へのアーカイブ転送量は 1 回につき 351,243,059 バイト減ります。
+
+| 条件 | BGZF | XZ |
+|---|---:|---:|
+| アーカイブサイズ | 892,614,211 B | 541,371,152 B |
+| 400 Mbps のローカル配布元、空の VM で最初の Workbench コマンドまで（2 回ずつの中央値） | 23.95 秒 | 16.65 秒 |
+| ローカルファイルから検証・EXT4 復元（3 回ずつの中央値） | 5.07 秒 | 6.89 秒 |
+| ローカル復元プロセスの最大常駐メモリ（同上） | 50.6 MiB | 424.9 MiB |
+
+400 Mbps の計測では順序を入れ替え、サービス起動前から Cargo・rustfmt の実行と Vim 設定への書き込み権限の確認までに 30.47% 短縮しました。各条件で HOME と Apple ストアを作り直し、ホストの kernel・vminit 配布元も揃えています。ローカルファイルの試験は圧縮データの SHA-256、展開後の tar、EXT4 を確認する処理です。OS のファイルキャッシュは制御していません。高速なローカル取得では BGZF の復元が 1.81 秒速い結果でした。回線速度による逆転点は計測していません。[VM 実行・HTTP 受信量](benchmarks/apple-first-command/workbench-codec-pair.json)・[ローカル復元とメモリ](benchmarks/apple-first-command/workbench-local-restore.json)
+
+再現には測定時の `37ebec2` のチェックアウトと、Apple CLI の正規カーネル・vminit を持つ専用ストアを用意します。以下の `tests_dir` は本書があるリビジョンの `docs/benchmarks/apple-first-command` の絶対パスです。最初の2コマンドは元の公開アーカイブを digest で照合し、テスト用のディレクトリに両形式と OCI インデックスを作成します。
+
+```sh
+checkout=/path/to/37ebec2
+fixture=$(mktemp -d)
+python3 "$tests_dir/prepare-workbench-codec-pair.py" "$checkout" "$fixture" fetch
+python3 "$tests_dir/prepare-workbench-codec-pair.py" "$checkout" "$fixture" encode
+python3 "$checkout/tests/benchmark-cold-first-command.py" \
+  --checkout "$checkout" --source-store "$source_store" \
+  --inventory "$fixture/inventory.json" --inventory-blobs "$fixture/blobs" \
+  --case bgzf workbench localhost/workbench:bgzf --case xz workbench localhost/workbench:xz \
+  --prepared bgzf --prepared xz --expect-xz xz --publisher-mbps 400 \
+  --samples 2 --output "$fixture/workbench-codec-pair.json"
+
+patch -o "$fixture/verify-workbench.py" "$tests_dir/df405-verified-codec-pairs.py" \
+  < "$tests_dir/workbench-local-inputs.patch"
+python3 "$fixture/verify-workbench.py" --repo "$checkout" --bgzf "$fixture/output/snapshot.tar.gz" \
+  --xz "$fixture/output/snapshot.tar.xz" --frames "$fixture/frames.json" \
+  --scratch "$fixture" --output "$fixture/workbench-local-restore.json"
+```
 
 タグから通常のイメージと補助成果物を確認できます。
 

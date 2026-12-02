@@ -38,7 +38,7 @@ def preflight(plan, metadata):
         tags = [qualified_tag(tag) for tag in target['tags']]
         canonical = metadata[name]['containerimage.digest']
         index = json.loads(fetch_manifest(repository, canonical))
-        find_volume(repository, tags, canonical, index, arm64(index), recipe, allow_compact=name == 'claude-codex')
+        find_volume(repository, tags, canonical, index, arm64(index), recipe, allow_compact=True)
         print(f'Verified the release tags for {name} against {canonical}', flush=True)
 
 

@@ -9,6 +9,8 @@ import tempfile
 import time
 import uuid
 
+from apple_runtime_smoke import split_image
+
 ROOT = Path(__file__).resolve().parents[1]
 GUEST = r'''
 import os, pathlib, statistics, subprocess, sys, time
@@ -78,8 +80,7 @@ def main():
     parser.add_argument('--child-image', default='alpine:3.22')
     parser.add_argument('--docker-socket', help='also check a secondary local Docker engine holding the same child image')
     opts = parser.parse_args()
-    repository, tag = opts.image.rsplit(':', 1)
-    creator, target = repository.rsplit('/', 1)
+    creator, target, tag = split_image(opts.image)
     if target != 'workbench':
         parser.error('expect <creator>/workbench:<tag>')
     name = 'df-wb-test-' + uuid.uuid4().hex[:12]
