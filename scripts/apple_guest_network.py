@@ -66,10 +66,19 @@ def configure(files):
         os.close(directory)
 
 
-if __name__ == '__main__':
-    files = network_files(sys.argv[1])
-    for name in masked_network_files(sys.argv[2]):
+def start(domain, masks, command):
+    files = network_files(domain)
+    for name in masked_network_files(masks):
         del files[name]
     if files:
         configure(files)
-    os.execvp(sys.argv[3], sys.argv[3:])
+    environment = os.environ.copy()
+    environment.pop('DOCKERFILES_AI_DEFAULT_RESOLVER', None)
+    default_resolver = 'resolv.conf' in files and 'RES_OPTIONS' not in environment and 'LOCALDOMAIN' not in environment
+    if default_resolver and environment.get('DOCKERFILES_AI_DIRECT_SEEDS') == '1':
+        environment['DOCKERFILES_AI_DEFAULT_RESOLVER'] = '1'
+    os.execvpe(command[0], command, environment)
+
+
+if __name__ == '__main__':
+    start(sys.argv[1], sys.argv[2], sys.argv[3:])

@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -21,12 +22,14 @@ class SkillsBootstrapTests(unittest.TestCase):
         self.bin = self.root / 'bin'
         self.bin.mkdir()
         self.log = self.root / 'commands'
+        self.script = SCRIPT
         for name in ('claude', 'codex', 'npx'):
             file = self.bin / name
             file.write_text('#!/bin/bash\necho "$0 $*" >> "$CALL_LOG"\n'
+                            'if [[ -n ${REJECT_COMBINED:-} && $* == "plugin install $REJECT_COMBINED --marketplace "* ]]; then exit 2; fi\n'
                             'case "$*" in *"plugin install"*|*"cc-plugin-codex"*) exit "${FAIL_INSTALL:-0}";; esac\n')
             file.chmod(0o755)
-        self.env = dict(os.environ, HOME=str(self.home), PATH=f'{self.bin}:/usr/bin:/bin',
+        self.env = dict(HOME=str(self.home), PATH=f'{self.bin}:/usr/bin:/bin',
                         CALL_LOG=str(self.log), CODING_SKILLS_SRC=str(self.source),
                         SKILLS_BOOTSTRAP='1', SKILLS_REFRESH='0', ECC_BOOTSTRAP='0')
 
@@ -35,9 +38,36 @@ class SkillsBootstrapTests(unittest.TestCase):
         (self.source / name / 'SKILL.md').write_text(f'---\nname: {name}\ndescription: fixture\n---\n')
 
     def run_bootstrap(self, scope="all", status=0, **env):
-        result = subprocess.run(['bash', str(SCRIPT), scope], env=dict(self.env, **env), text=True, capture_output=True)
+        result = subprocess.run(['bash', str(self.script), scope], env=dict(self.env, **env), cwd=self.root,
+                                text=True, capture_output=True)
         self.assertEqual(result.returncode, status, result.stderr)
         return result
+
+    def stage_sources(self, openai_catalog='openai-codex', openai_entries=None):
+        mounts = self.root / 'mounts'
+        mounts.mkdir()
+        for filename in ('setup_skills.sh', 'with-plugin-source.sh'):
+            (self.root / filename).write_text((SCRIPT.parent / filename).read_text()
+                                              .replace('/run/dockerfiles-ai-plugins', str(mounts)))
+        self.script = self.root / 'setup_skills.sh'
+        self.env.update(DOCKERFILES_AI_PLUGIN_SEEDS='1', GIT_CONFIG_NOSYSTEM='1')
+        for name, repo, market, plugin in [('openai', 'openai/codex-plugin-cc', openai_catalog, 'codex'),
+                                           ('official', 'anthropics/claude-plugins-official', 'claude-plugins-official', 'security-guidance')]:
+            source = self.root / name
+            manifest = source / '.claude-plugin/marketplace.json'
+            manifest.parent.mkdir(parents=True)
+            entries = [{'name': plugin, 'source': './plugins/' + plugin}]
+            if name == 'openai' and openai_entries is not None:
+                entries = openai_entries
+            manifest.write_text(json.dumps({'name': market, 'plugins': entries}))
+            def git(*args):
+                subprocess.run(['git', '-C', str(source), *args], env=self.env, capture_output=True, check=True)
+            git('init', '-q')
+            git('add', '.')
+            git('-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture')
+            seed = mounts / (name + '.git')
+            git('clone', '-q', '--bare', '.', str(seed))
+            git('--git-dir=' + str(seed), 'config', 'remote.origin.url', 'https://github.com/' + repo + '.git')
 
     def test_repo_aliases_resolve_to_same_skills_without_template(self):
         source = REPO / 'dockerfiles/claude-codex/skills'
@@ -89,6 +119,82 @@ class SkillsBootstrapTests(unittest.TestCase):
         self.run_bootstrap(SKILLS_BOOTSTRAP='0')
         self.assertFalse(self.log.exists())
         self.assertEqual(list(self.home.iterdir()), [])
+
+    def test_empty_user_state_combines_registration_and_user_install(self):
+        self.stage_sources()
+        # The published AI stage has Python and does not install jq.
+        jq = self.bin / 'jq'
+        jq.write_text('#!/bin/sh\nexit 127\n')
+        jq.chmod(0o755)
+        (self.home / '.claude.json').touch()  # The launcher mounts this empty file on first use.
+        self.run_bootstrap('claude')
+        self.assertEqual(self.log.read_text().splitlines(), [
+            f'{self.bin}/claude plugin install codex --marketplace openai/codex-plugin-cc --scope user',
+            f'{self.bin}/claude plugin install security-guidance --marketplace anthropics/claude-plugins-official --scope user',
+        ])
+
+    def test_only_failed_combined_install_retries_with_explicit_marketplace(self):
+        self.stage_sources()
+        self.run_bootstrap('claude', REJECT_COMBINED='security-guidance')
+        calls = self.log.read_text()
+        self.assertIn('plugin marketplace add anthropics/claude-plugins-official', calls)
+        self.assertIn('plugin install security-guidance@claude-plugins-official --scope user', calls)
+        self.assertNotIn('plugin marketplace add openai/codex-plugin-cc', calls)
+        self.assertTrue((self.home / '.claude/.standard-skills.bootstrap').is_file())
+
+    def test_two_launchers_sharing_an_empty_home_register_once(self):
+        self.stage_sources()
+        launches = [subprocess.Popen(['bash', str(self.script), 'claude'], env=self.env, cwd=self.root,
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for _ in range(2)]
+        output = []
+        for launch in launches:
+            log, _ = launch.communicate(timeout=10)
+            self.assertEqual(launch.returncode, 0, log)
+            output.append(log)
+        self.assertEqual(sum('already bootstrapped' in log for log in output), 1)
+        self.assertEqual(len(self.log.read_text().splitlines()), 2)
+
+    def test_renamed_marketplace_keeps_the_expected_plugin_id(self):
+        self.stage_sources(openai_catalog='changed-name')
+        self.run_bootstrap('claude')
+        calls = self.log.read_text()
+        self.assertNotIn('plugin install codex --marketplace', calls)
+        self.assertIn('plugin install codex@openai-codex --scope user', calls)
+        self.assertIn('plugin install security-guidance --marketplace', calls)
+
+    def test_duplicate_catalog_plugin_with_external_source_retries_qualified_id(self):
+        self.stage_sources(openai_entries=[{'name': 'codex', 'source': './plugins/codex'},
+                                          {'name': 'codex', 'source': {'source': 'github', 'repo': 'example/other'}}])
+        self.run_bootstrap('claude')
+        calls = self.log.read_text()
+        self.assertNotIn('plugin install codex --marketplace', calls)
+        self.assertIn('plugin install codex@openai-codex --scope user', calls)
+        self.assertIn('plugin install security-guidance --marketplace', calls)
+
+    def test_refresh_and_configured_profiles_keep_explicit_registration(self):
+        self.stage_sources()
+        project = self.root / 'configured project'
+        (project / '.claude').mkdir(parents=True)
+        (project / '.claude/settings.local.json').write_text('{}')
+        cases = [({}, '.claude/settings.json'), ({}, '.claude.json'), ({}, '.claude/plugins/known_marketplaces.json'),
+                 ({'SKILLS_REFRESH': '1'}, None), ({'CLAUDE_CONFIG_DIR': '/custom'}, None),
+                 ({'CLAUDE_CODE_PLUGIN_SEED_DIR': '/custom'}, None), ({'WORK_DIR': str(project)}, None)]
+        for overrides, state in cases:
+            with self.subTest(overrides=overrides, state=state), tempfile.TemporaryDirectory(dir=self.root) as home:
+                if state:
+                    path = Path(home) / state
+                    path.parent.mkdir(exist_ok=True, parents=True)
+                    path.write_text('{"fixture":"unchanged"}')
+                self.log.unlink(missing_ok=True)
+                self.run_bootstrap('claude', HOME=home, **overrides)
+                calls = self.log.read_text()
+                self.assertNotIn('--marketplace', calls)
+                self.assertIn('plugin marketplace add openai/codex-plugin-cc', calls)
+                self.assertIn('plugin install security-guidance@claude-plugins-official --scope user', calls)
+                if overrides.get('SKILLS_REFRESH'):
+                    self.assertIn('plugin update codex@openai-codex', calls)
+                if state:
+                    self.assertEqual(path.read_text(), '{"fixture":"unchanged"}')
 
     def test_on_demand_scopes_prepare_only_the_requested_tool(self):
         self.run_bootstrap('local')

@@ -178,6 +178,33 @@ class SparseFilesystemTests(unittest.TestCase):
                     network.masked_network_files('/etc/hosts')
         self.assertFalse(network.masked_network_files(''))
 
+    def test_only_generated_gateway_resolver_opts_into_short_dns_retries(self):
+        marker = 'DOCKERFILES_AI_DEFAULT_RESOLVER'
+        command = ['/init', '--flag']
+        for direct, mask, overrides, expected in [
+            ('1', set(), {}, '1'), ('1', {'hosts'}, {}, '1'), ('1', {'resolv.conf'}, {}, None),
+            ('1', {'hosts', 'resolv.conf'}, {}, None), ('', set(), {}, None),
+            ('1', set(), {'RES_OPTIONS': ''}, None), ('1', set(), {'RES_OPTIONS': 'rotate timeout:3'}, None),
+            ('1', set(), {'LOCALDOMAIN': ''}, None), ('1', set(), {'LOCALDOMAIN': 'example.test'}, None),
+        ]:
+            files = {'hosts': 'localhost', 'resolv.conf': 'gateway'}
+            environment = {marker: '1', 'DOCKERFILES_AI_DIRECT_SEEDS': direct, **overrides}
+            with self.subTest(direct=direct, mask=mask, overrides=overrides), \
+                    patch.dict(network.os.environ, environment, clear=True), \
+                    patch.object(network, 'network_files', return_value=files), \
+                    patch.object(network, 'masked_network_files', return_value=mask), \
+                    patch.object(network, 'configure') as configure, patch.object(network.os, 'execvpe') as execute:
+                network.start('', '', command)
+                binary, argv, passed_env = execute.call_args.args
+                self.assertEqual((binary, argv), (command[0], command))
+                self.assertEqual(passed_env.get(marker), expected)
+                for name, value in overrides.items():
+                    self.assertEqual(passed_env[name], value)
+                if files:
+                    configure.assert_called_once_with(files)
+                else:
+                    configure.assert_not_called()
+
     def test_process_arguments_and_dns_domain_are_preserved(self):
         delivery = rootfs.Delivery(None, {}, 0, 0, {'config': {'Entrypoint': ['/init', '--flag'], 'Cmd': ['default']}})
         runtime = Mock()

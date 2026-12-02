@@ -12,9 +12,12 @@ esac
 seed="/run/dockerfiles-ai-packages/$1.tgz"
 if [[ ${DOCKERFILES_AI_PACKAGE_SEEDS:-} == 1 && -f $seed ]]; then
 	if [[ ${DOCKERFILES_AI_DIRECT_SEEDS:-} == 1 && -f /run/dockerfiles-ai-packages/$1-wrapper.tgz ]]; then
-		# On a fresh Apple guest, simultaneous A/AAAA queries from one UDP
-		# socket can wait a full resolver retry. Keep both address families.
-		if RES_OPTIONS="${RES_OPTIONS-single-request-reopen}" python3 -I /usr/local/libexec/install-current-ai.py "$1" "$2"; then
+		resolver_options=single-request-reopen
+		if [[ ${DOCKERFILES_AI_DEFAULT_RESOLVER:-} == 1 ]]; then
+			# Retry a lost first query promptly on the prepared guest's local DNS gateway.
+			resolver_options+=' timeout:1 attempts:5'
+		fi
+		if RES_OPTIONS="${RES_OPTIONS-$resolver_options}" python3 -I /usr/local/libexec/install-current-ai.py "$1" "$2"; then
 			exit 0
 		fi
 	fi

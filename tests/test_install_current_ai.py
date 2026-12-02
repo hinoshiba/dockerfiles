@@ -110,10 +110,12 @@ class CurrentPackageTests(unittest.TestCase):
     def test_custom_configuration_and_existing_owned_paths_keep_normal_install(self):
         with tempfile.TemporaryDirectory() as tmp:
             prefix = Path(tmp)
-            for setting in ('NPM_CONFIG_BEFORE', 'HTTP_PROXY', 'NODE_AUTH_TOKEN', 'NODE_OPTIONS'):
-                with patch.dict(os.environ, {setting: 'custom'}, clear=True), patch.object(direct, 'closure') as resolve:
+            for setting in ('NPM_CONFIG_BEFORE', 'HTTP_PROXY', 'https_proxy', 'ALL_PROXY', 'NODE_AUTH_TOKEN', 'NODE_OPTIONS'):
+                environment = {setting: 'custom', 'DOCKERFILES_AI_DEFAULT_RESOLVER': '1'}
+                with patch.dict(os.environ, environment, clear=True), patch.object(os, 'getuid', return_value=501), \
+                        patch.object(direct.request, 'build_opener') as client:
                     self.assertFalse(direct.install('codex', prefix))
-                    resolve.assert_not_called()
+                    client.assert_not_called()
             with patch.dict(os.environ, {}, clear=True), patch.object(Path, 'home', return_value=prefix):
                 (prefix / '.npmrc').touch()
                 self.assertFalse(direct.default_configuration(prefix))
@@ -149,18 +151,21 @@ class CurrentPackageTests(unittest.TestCase):
             for packages, capability, status, expected in [
                     ('0', '1', '0', ['install']), ('1', '', '0', ['config', 'import', 'install']),
                     ('1', '1', '0', ['direct']), ('1', '1', '1', ['direct', 'config', 'import', 'install'])]:
-                for options in (None, '', 'rotate timeout:2'):
-                    with self.subTest(packages=packages, capability=capability, status=status, options=options):
+                for managed, options in (('', None), ('1', None), ('1', ''), ('1', 'rotate timeout:2')):
+                    with self.subTest(packages=packages, capability=capability, status=status, options=options,
+                                      managed=managed):
                         (root / 'log').write_bytes(b'')
                         (root / 'resolver').write_bytes(b'')
                         env = dict(PATH=tmp + os.pathsep + os.defpath, HOME=tmp, DIRECT_STATUS=status,
-                                   DOCKERFILES_AI_PACKAGE_SEEDS=packages, DOCKERFILES_AI_DIRECT_SEEDS=capability)
+                                   DOCKERFILES_AI_PACKAGE_SEEDS=packages, DOCKERFILES_AI_DIRECT_SEEDS=capability,
+                                   DOCKERFILES_AI_DEFAULT_RESOLVER=managed)
                         if options is not None:
                             env['RES_OPTIONS'] = options
                         subprocess.run(['bash', str(launcher), 'claude', str(root / 'prefix')], env=env,
                                        check=True, capture_output=True)
                         self.assertEqual((root / 'log').read_text().splitlines(), expected)
-                        defaults = ['single-request-reopen' if step == 'direct' else 'unset' for step in expected]
+                        direct_options = 'single-request-reopen' + (' timeout:1 attempts:5' if managed else '')
+                        defaults = [direct_options if step == 'direct' else 'unset' for step in expected]
                         resolver = [options] * len(expected) if options is not None else defaults
                         self.assertEqual((root / 'resolver').read_text().splitlines(), resolver)
 
