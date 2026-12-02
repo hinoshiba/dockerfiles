@@ -1,0 +1,440 @@
+{
+  "image": "hinoshiba/workbench:202648",
+  "publicIndex": "sha256:0ed0b903111102f5f482f7991aaa77baba308a86f4421d03d75fcad741358116",
+  "arm64": "sha256:0a0d6a97de9f8671a475b4a9dd57bfdfc5a1b2a6298e715e72d432718e81731f",
+  "sources": {
+    "old": "26f360e24224141fd7379171db595375065073bc",
+    "new": "4a7ff40757bfca955b2f106b7258f4bdd63fbe03"
+  },
+  "target": "workbench",
+  "samples": [
+    {
+      "pair": 1,
+      "source": "old",
+      "reference": "tag",
+      "guestReceivedBytes": 242,
+      "commandSeconds": 4.876058,
+      "vmExitSeconds": 5.210248,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "stages": {
+        "launcherInterpreterStarted": 0.066329,
+        "privateVolumeCreateCalled": 2.871194,
+        "privateCloneInstalled": 3.621408,
+        "nativeRunCalled": 3.684319,
+        "firstCommandVerified": 4.876055
+      },
+      "launcherHTTPRequestAttempts": {
+        "manifests": 2,
+        "token": 1
+      }
+    },
+    {
+      "pair": 1,
+      "source": "new",
+      "reference": "tag",
+      "guestReceivedBytes": 368,
+      "commandSeconds": 3.768643,
+      "vmExitSeconds": 4.097164,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "stages": {
+        "launcherInterpreterStarted": 0.054525,
+        "privateVolumeCreateCalled": 1.855346,
+        "privateCloneInstalled": 2.631046,
+        "nativeRunCalled": 2.699327,
+        "firstCommandVerified": 3.768637
+      },
+      "launcherHTTPRequestAttempts": {
+        "token": 1,
+        "manifests": 1
+      }
+    },
+    {
+      "pair": 1,
+      "source": "old",
+      "reference": "pin",
+      "guestReceivedBytes": 242,
+      "commandSeconds": 2.395941,
+      "vmExitSeconds": 2.73778,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "stages": {
+        "launcherInterpreterStarted": 0.050766,
+        "privateVolumeCreateCalled": 0.479687,
+        "privateCloneInstalled": 1.236477,
+        "nativeRunCalled": 1.301475,
+        "firstCommandVerified": 2.395939
+      },
+      "launcherHTTPRequestAttempts": {}
+    },
+    {
+      "pair": 1,
+      "source": "new",
+      "reference": "pin",
+      "guestReceivedBytes": 242,
+      "commandSeconds": 2.377327,
+      "vmExitSeconds": 2.728799,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "stages": {
+        "launcherInterpreterStarted": 0.047692,
+        "privateVolumeCreateCalled": 0.47276,
+        "privateCloneInstalled": 1.210489,
+        "nativeRunCalled": 1.276561,
+        "firstCommandVerified": 2.377327
+      },
+      "launcherHTTPRequestAttempts": {}
+    },
+    {
+      "pair": 2,
+      "source": "new",
+      "reference": "tag",
+      "guestReceivedBytes": 282,
+      "commandSeconds": 3.812448,
+      "vmExitSeconds": 4.163626,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "stages": {
+        "launcherInterpreterStarted": 0.055971,
+        "privateVolumeCreateCalled": 1.856416,
+        "privateCloneInstalled": 2.594078,
+        "nativeRunCalled": 2.662445,
+        "firstCommandVerified": 3.812471
+      },
+      "launcherHTTPRequestAttempts": {
+        "token": 1,
+        "manifests": 1
+      }
+    },
+    {
+      "pair": 2,
+      "source": "old",
+      "reference": "tag",
+      "guestReceivedBytes": 328,
+      "commandSeconds": 4.725152,
+      "vmExitSeconds": 5.047374,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "stages": {
+        "launcherInterpreterStarted": 0.047558,
+        "privateVolumeCreateCalled": 2.805265,
+        "privateCloneInstalled": 3.546371,
+        "nativeRunCalled": 3.613685,
+        "firstCommandVerified": 4.725146
+      },
+      "launcherHTTPRequestAttempts": {
+        "manifests": 2,
+        "token": 1
+      }
+    },
+    {
+      "pair": 2,
+      "source": "new",
+      "reference": "pin",
+      "guestReceivedBytes": 328,
+      "commandSeconds": 2.326765,
+      "vmExitSeconds": 2.639791,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "stages": {
+        "launcherInterpreterStarted": 0.052006,
+        "privateVolumeCreateCalled": 0.475405,
+        "privateCloneInstalled": 1.193013,
+        "nativeRunCalled": 1.251256,
+        "firstCommandVerified": 2.326763
+      },
+      "launcherHTTPRequestAttempts": {}
+    },
+    {
+      "pair": 2,
+      "source": "old",
+      "reference": "pin",
+      "guestReceivedBytes": 372,
+      "commandSeconds": 2.433341,
+      "vmExitSeconds": 2.762917,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "stages": {
+        "launcherInterpreterStarted": 0.047444,
+        "privateVolumeCreateCalled": 0.462541,
+        "privateCloneInstalled": 1.211248,
+        "nativeRunCalled": 1.277623,
+        "firstCommandVerified": 2.433335
+      },
+      "launcherHTTPRequestAttempts": {}
+    },
+    {
+      "pair": 3,
+      "source": "old",
+      "reference": "tag",
+      "guestReceivedBytes": 242,
+      "commandSeconds": 4.69344,
+      "vmExitSeconds": 5.040383,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "stages": {
+        "launcherInterpreterStarted": 0.064432,
+        "privateVolumeCreateCalled": 2.854481,
+        "privateCloneInstalled": 3.587862,
+        "nativeRunCalled": 3.64621,
+        "firstCommandVerified": 4.693427
+      },
+      "launcherHTTPRequestAttempts": {
+        "manifests": 2,
+        "token": 1
+      }
+    },
+    {
+      "pair": 3,
+      "source": "new",
+      "reference": "tag",
+      "guestReceivedBytes": 262,
+      "commandSeconds": 3.777006,
+      "vmExitSeconds": 4.122014,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "stages": {
+        "launcherInterpreterStarted": 0.06948,
+        "privateVolumeCreateCalled": 1.871592,
+        "privateCloneInstalled": 2.626214,
+        "nativeRunCalled": 2.694855,
+        "firstCommandVerified": 3.777003
+      },
+      "launcherHTTPRequestAttempts": {
+        "token": 1,
+        "manifests": 1
+      }
+    },
+    {
+      "pair": 3,
+      "source": "old",
+      "reference": "pin",
+      "guestReceivedBytes": 438,
+      "commandSeconds": 2.427469,
+      "vmExitSeconds": 2.780394,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "stages": {
+        "launcherInterpreterStarted": 0.0489,
+        "privateVolumeCreateCalled": 0.468297,
+        "privateCloneInstalled": 1.233543,
+        "nativeRunCalled": 1.298032,
+        "firstCommandVerified": 2.427468
+      },
+      "launcherHTTPRequestAttempts": {}
+    },
+    {
+      "pair": 3,
+      "source": "new",
+      "reference": "pin",
+      "guestReceivedBytes": 242,
+      "commandSeconds": 2.511034,
+      "vmExitSeconds": 2.825881,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "stages": {
+        "launcherInterpreterStarted": 0.050843,
+        "privateVolumeCreateCalled": 0.540843,
+        "privateCloneInstalled": 1.333683,
+        "nativeRunCalled": 1.405015,
+        "firstCommandVerified": 2.511033
+      },
+      "launcherHTTPRequestAttempts": {}
+    }
+  ],
+  "candidatePriming": [
+    {
+      "guestReceivedBytes": 1421,
+      "commandSeconds": 35.976552,
+      "vmExitSeconds": 36.335308,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "vminitPresentAfterSystemStart": false,
+      "systemBootstrapSeconds": 3.242013,
+      "verifiedCompactKernel": true,
+      "stages": {
+        "launcherInterpreterStarted": 0.176202,
+        "systemStartCalled": 0.775767,
+        "shimImageLoadCalled": 8.900261,
+        "diskStagingCreated": 9.590261,
+        "nativeImagePullCalled": 9.659029,
+        "xzArchiveRequested": 9.661372,
+        "sparseDiskOpened": 13.30027,
+        "verifiedTemplatePublished": 33.886958,
+        "nativeInitReady": 33.887283,
+        "privateVolumeCreateCalled": 33.954821,
+        "privateCloneInstalled": 34.783571,
+        "nativeRunCalled": 34.853894,
+        "firstCommandVerified": 35.976552
+      },
+      "launcherHTTPRequestAttempts": {
+        "manifests": 4,
+        "token": 1,
+        "blobs": 2
+      }
+    },
+    {
+      "guestReceivedBytes": 262,
+      "commandSeconds": 8.106147,
+      "vmExitSeconds": 8.419005,
+      "versions": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "aiVersions": {},
+      "stages": {
+        "launcherInterpreterStarted": 0.05141,
+        "privateVolumeCreateCalled": 6.229623,
+        "privateCloneInstalled": 6.980948,
+        "nativeRunCalled": 7.044135,
+        "firstCommandVerified": 8.106138
+      },
+      "launcherHTTPRequestAttempts": {
+        "manifests": 4,
+        "token": 1,
+        "blobs": 1
+      }
+    }
+  ],
+  "sharedHome": false,
+  "foreground": false,
+  "privateServiceStopped": true,
+  "privateStoreRemoved": true,
+  "standalonePublicIndexComparison": {
+    "publicRepository": "hinoshiba/workbench:202648",
+    "trials": [
+      {
+        "mode": "challenge",
+        "seconds": 2.643748,
+        "indexSHA256": "0ed0b903111102f5f482f7991aaa77baba308a86f4421d03d75fcad741358116",
+        "indexBytes": 5963,
+        "requestKinds": [
+          "index",
+          "token",
+          "index"
+        ],
+        "pair": 1
+      },
+      {
+        "mode": "scoped",
+        "seconds": 1.82312,
+        "indexSHA256": "0ed0b903111102f5f482f7991aaa77baba308a86f4421d03d75fcad741358116",
+        "indexBytes": 5963,
+        "requestKinds": [
+          "token",
+          "index"
+        ],
+        "pair": 1
+      },
+      {
+        "mode": "scoped",
+        "seconds": 1.486146,
+        "indexSHA256": "0ed0b903111102f5f482f7991aaa77baba308a86f4421d03d75fcad741358116",
+        "indexBytes": 5963,
+        "requestKinds": [
+          "token",
+          "index"
+        ],
+        "pair": 2
+      },
+      {
+        "mode": "challenge",
+        "seconds": 2.742516,
+        "indexSHA256": "0ed0b903111102f5f482f7991aaa77baba308a86f4421d03d75fcad741358116",
+        "indexBytes": 5963,
+        "requestKinds": [
+          "index",
+          "token",
+          "index"
+        ],
+        "pair": 2
+      },
+      {
+        "mode": "challenge",
+        "seconds": 2.469646,
+        "indexSHA256": "0ed0b903111102f5f482f7991aaa77baba308a86f4421d03d75fcad741358116",
+        "indexBytes": 5963,
+        "requestKinds": [
+          "index",
+          "token",
+          "index"
+        ],
+        "pair": 3
+      },
+      {
+        "mode": "scoped",
+        "seconds": 1.410925,
+        "indexSHA256": "0ed0b903111102f5f482f7991aaa77baba308a86f4421d03d75fcad741358116",
+        "indexBytes": 5963,
+        "requestKinds": [
+          "token",
+          "index"
+        ],
+        "pair": 3
+      },
+      {
+        "mode": "scoped",
+        "seconds": 1.533981,
+        "indexSHA256": "0ed0b903111102f5f482f7991aaa77baba308a86f4421d03d75fcad741358116",
+        "indexBytes": 5963,
+        "requestKinds": [
+          "token",
+          "index"
+        ],
+        "pair": 4
+      },
+      {
+        "mode": "challenge",
+        "seconds": 2.370462,
+        "indexSHA256": "0ed0b903111102f5f482f7991aaa77baba308a86f4421d03d75fcad741358116",
+        "indexBytes": 5963,
+        "requestKinds": [
+          "index",
+          "token",
+          "index"
+        ],
+        "pair": 4
+      }
+    ]
+  }
+}

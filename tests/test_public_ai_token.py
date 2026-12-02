@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 from urllib.error import HTTPError, URLError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from apple_rootfs import cold_ai_index
+from apple_rootfs import public_index
 from oci_registry import Registry
 
 
@@ -38,7 +38,7 @@ class PublicAITokenTests(unittest.TestCase):
         self.addCleanup(context.stop)
 
     def test_anonymous_request_uses_only_the_published_pull_scope(self):
-        self.assertEqual(cold_ai_index(self.registry), {'schemaVersion': 2})
+        self.assertEqual(public_index(self.registry), {'schemaVersion': 2})
         self.first.open.assert_called_once_with(
             'https://auth.docker.io/token?service=registry.docker.io&scope=repository:hinoshiba/claude-codex:pull',
             timeout=1)
@@ -62,7 +62,7 @@ class PublicAITokenTests(unittest.TestCase):
         challenge = HTTPError('https://registry-1.docker.io', 401, 'challenge', {'WWW-Authenticate':
             'Bearer realm="https://auth.docker.io/token",service="registry.docker.io"'}, response(b''))
         self.registry.opener.open.side_effect = [rejected, challenge, response(b'{"token":"following"}'), self.index]
-        self.assertEqual(cold_ai_index(self.registry), {'schemaVersion': 2})
+        self.assertEqual(public_index(self.registry), {'schemaVersion': 2})
         first, retry, auth, accepted = [call.args[0] for call in self.registry.opener.open.call_args_list]
         self.assertEqual(first.get_header('Authorization'), 'Bearer fixture.public.token')
         self.assertIsNone(retry.get_header('Authorization'))
@@ -74,7 +74,7 @@ class PublicAITokenTests(unittest.TestCase):
     def test_authenticated_manifest_must_still_match_the_pinned_digest(self):
         self.registry.opener.open.return_value = response(b'{}')
         with self.assertRaisesRegex(ValueError, 'Incorrect OCI index digest'):
-            cold_ai_index(self.registry)
+            public_index(self.registry)
         self.registry.opener.open.assert_called_once()
 
     def test_optional_token_failure_falls_back_without_a_bearer(self):
@@ -87,22 +87,46 @@ class PublicAITokenTests(unittest.TestCase):
                 else:
                     self.first.open.side_effect = invalid
                 self.registry.opener.open.return_value = response(b'{"schemaVersion":2}')
-                self.assertEqual(cold_ai_index(self.registry), {'schemaVersion': 2})
+                self.assertEqual(public_index(self.registry), {'schemaVersion': 2})
                 self.assertIsNone(self.registry.opener.open.call_args.args[0].get_header('Authorization'))
                 if isinstance(invalid, HTTPError):
                     self.assertTrue(invalid.closed)
+
+    def test_forbidden_index_remains_an_error_after_discovery_retry(self):
+        registry = Registry('hinoshiba/workbench:202648')
+        registry.opener = Mock()
+        denied = [HTTPError('', 403, 'forbidden', {}, response(b'')) for _ in range(2)]
+        registry.opener.open.side_effect = denied
+        with self.assertRaises(HTTPError) as caught:
+            public_index(registry)
+        self.assertEqual(caught.exception.code, 403)
+        self.assertEqual(registry.opener.open.call_count, 2)
+        self.assertIsNone(registry.token)
+        caught.exception.close()
+
+    def test_public_workbench_uses_its_own_scope_and_still_requests_the_mutable_tag(self):
+        registry = Registry('docker.io/hinoshiba/workbench:202648')
+        registry.opener = Mock()
+        registry.opener.open.return_value = response(b'{"schemaVersion":2}')
+        self.assertEqual(public_index(registry), {'schemaVersion': 2})
+        self.first.open.assert_called_once_with(
+            'https://auth.docker.io/token?service=registry.docker.io&scope=repository:hinoshiba/workbench:pull',
+            timeout=1)
+        request = registry.opener.open.call_args.args[0]
+        self.assertEqual(request.full_url, registry.prefix + 'manifests/202648')
+        self.assertEqual(request.get_header('Authorization'), 'Bearer fixture.public.token')
 
     def test_custom_transports_and_other_repositories_use_normal_discovery(self):
         for image, overrides, system in (
                 ('hinoshiba/claude-codex:latest', {'HTTPS_PROXY': 'http://example.invalid'}, False),
                 ('hinoshiba/claude-codex:latest', {'SSL_CERT_FILE': '/fixture.pem'}, False),
                 ('hinoshiba/claude-codex:latest', {}, True),
-                ('hinoshiba/workbench:latest', {}, False),
+                ('hinoshiba/other:latest', {}, False),
                 ('example.invalid/hinoshiba/claude-codex:latest', {}, False)):
             with self.subTest(image=image, overrides=overrides, system=system), patch.dict(os.environ, overrides):
                 registry = Registry(image)
                 self.proxy.return_value = system
                 with patch.object(registry, 'tagged_index', return_value={}) as read:
-                    self.assertEqual(cold_ai_index(registry), {})
+                    self.assertEqual(public_index(registry), {})
                     read.assert_called_once_with()
         self.first.open.assert_not_called()
