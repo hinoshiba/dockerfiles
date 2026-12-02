@@ -108,15 +108,20 @@ def compact_layer(index, canonical, bgzf, expected, logical, allocated):
     return layer
 
 
-def cold_ai_index(registry):
+def is_public_composite(registry):
+    return (registry.origin == 'https://registry-1.docker.io'
+            and registry.repository in ('hinoshiba/workbench', 'hinoshiba/claude-codex'))
+
+
+def public_index(registry):
     from apple_ai_packages import NoRedirect, chunks, system_proxy
     transport = {'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy', 'ssl_cert_file', 'ssl_cert_dir'}
-    if (registry.origin != 'https://registry-1.docker.io' or registry.repository != 'hinoshiba/claude-codex'
+    if (not is_public_composite(registry)
             or any(value and key.lower() in transport for key, value in os.environ.items()) or system_proxy()):
         return registry.tagged_index()
     # Docker Hub documents this anonymous pull endpoint. If it changes, let
     # the registry supply its current challenge through the usual index lookup.
-    url = 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:hinoshiba/claude-codex:pull'
+    url = f'https://auth.docker.io/token?service=registry.docker.io&scope=repository:{registry.repository}:pull'
     deadline = time.monotonic() + 2
     token = None
     try:
@@ -201,10 +206,8 @@ class Delivery:
     @classmethod
     def resolve(cls, image, *, config_pool=None, cold_public_ai=False, cache=None):
         registry = Registry(image)
-        public = (registry.origin == 'https://registry-1.docker.io'
-                  and registry.repository in ('hinoshiba/workbench', 'hinoshiba/claude-codex'))
         previous = None
-        if public:
+        if is_public_composite(registry):
             registry.metadata = {}
             if cache is not None:
                 previous = saved_reference(reference_path(cache, image))
@@ -212,7 +215,8 @@ class Delivery:
                 restored = cls.restore_metadata(registry, image, cache, previous, registry.index_digest)
                 if restored:
                     return restored
-        index = cold_ai_index(registry) if cold_public_ai else registry.tagged_index()
+        warm_tag = isinstance(previous, dict) and previous.get('image') == image and not registry.index_digest
+        index = public_index(registry) if warm_tag or cold_public_ai else registry.tagged_index()
         if previous and not registry.index_digest and 'index' in registry.metadata:
             expected = 'sha256:' + hashlib.sha256(registry.metadata['index'].encode()).hexdigest()
             restored = cls.restore_metadata(registry, image, cache, previous, expected)
