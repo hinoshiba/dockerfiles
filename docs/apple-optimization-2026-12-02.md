@@ -63,3 +63,5 @@ Apple ディスクのジョブだけが失敗した場合は、元の Actions �
 - 実ゲストから取得した Screen・Vim の描画を、配布元の署名を検証した iTerm2 3.7.9 で再生しました。CJK を含むツリーの表示直後と再描画後を比べると、先行公開版で 40 列・91 列、分割レイアウトとも Metal と従来レンダラーの差は 0 ピクセルでした。元の問題がある Vim 設定に戻した対照試験では 87,770〜191,353 ピクセルの差を検出しました。[対照試験の全件](benchmarks/apple-optimization-2026-12-02/iterm-negative-control.json)・[実行可能な iTerm2 テスト](https://github.com/hinoshiba/dockerfiles/pull/472)
 
 最終公開版でも通常 OCI と準備済みディスクの双方で、各 36 パターン・758 行の Screen と Vim の描画を検証しました。実際の iTerm2 では、2 サイズの CJK ツリーと 3 ペインを使った 6 比較すべてで差は 0 ピクセルでした。初回の通常 OCI の Screen 起動試験では、デフォルトプロファイルの準備判定が 90 秒でタイムアウトしました。ここまでの記録では理由を特定できないため、この試行を失敗として残しています。[最終版の機能試験と描画ハッシュ](benchmarks/apple-optimization-2026-12-02/compatibility.json)
+
+同じ最終 arm64 の OCI manifest・設定・レイヤーを実機の Docker Desktop にローカルで読み込み、標準とカスタムの Screen プロファイルを各 1 回新規起動・1 回再起動しました。4 起動すべてで、指定したウィンドウと再アタッチ、終了後のコンテナの生存を確認し、テスト用タグを削除しました。[Docker 側の識別子と結果](benchmarks/apple-optimization-2026-12-02/docker-screen.json)
