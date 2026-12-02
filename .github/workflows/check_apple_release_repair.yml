@@ -1,0 +1,33 @@
+name: Apple release repair drill
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/check_apple_release_repair.yml'
+      - '.github/workflows/repair_apple_rootfs.yml'
+      - '.github/actions/publish-apple-rootfs/**'
+      - 'scripts/publish_apple_rootfs.py'
+      - 'scripts/repair_apple_rootfs.py'
+      - 'tests/apple-rootfs-repair-smoke.py'
+permissions:
+  contents: read
+jobs:
+  repair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      registry:
+        image: registry@sha256:82f6ff4a7f982960c8aa51617fea3aabc485df6e55cce80d22deb1de36f1bc3c
+        ports:
+          - 5000/tcp
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oras-project/setup-oras@22ce207df3b08e061f537244349aac6ae1d214f6
+        with:
+          url: https://github.com/oras-project/oras/releases/download/v1.4.0/oras_1.4.0_linux_amd64.tar.gz
+          checksum: d8e1dce2fd8ce996f1d901845b688eb0cf505a6082897606f053825bb47935d1
+      - name: Interrupt and resume publication in the disposable OCI registry
+        env:
+          REGISTRY_PORT: ${{ job.services.registry.ports[5000] }}
+        run: python3 tests/apple-rootfs-repair-smoke.py --registry-port "$REGISTRY_PORT"
