@@ -1,0 +1,145 @@
+{
+  "launcher": "7f9654989af61f1bd113e1924abaf82bb66e6646",
+  "workflow": "https://github.com/hinoshiba/dockerfiles/actions/runs/46863542041",
+  "workbench": {
+    "utc": "2026-12-02T11:02:11.269750+00:00",
+    "source": "123d2d81c047eecce2aee2ff9fc6dea5f8897993",
+    "repository": "hinoshiba/workbench",
+    "tags": {
+      "latest": "sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+      "202648": "sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918"
+    },
+    "bakeIndex": "sha256:17e9aace2859cbe1b5bd74cdc5fc2836f3cab0cba9dcb58ad589c9f848c86716",
+    "platforms": {
+      "amd64": {
+        "manifest": "sha256:7fe210072efb9c6c02620e15ba9a2e9167e4f16208b58cccd0623a0ae9b9b8b3",
+        "attestations": [
+          "sha256:50f7c8bf10d5d3adba09f26960c9bd08d851d4af491944e542499049efce4b82"
+        ]
+      },
+      "arm64": {
+        "manifest": "sha256:817b80e1149dc5ce1d6eb9c41f98fd5182928b37b2941214f83c1ace8976a9ce",
+        "attestations": [
+          "sha256:6c539db8150306024d77d5fa3dd76dde1efd9c991cc872726bbb487cbdd7b3ba"
+        ]
+      }
+    },
+    "bgzf": {
+      "size": 884721795,
+      "digest": "sha256:ba4a58814da48ccc833bbe779f915ac42af4c5101cd4d8f1d01392a6e5e02536"
+    },
+    "xz": {
+      "size": 541637452,
+      "digest": "sha256:fb11ac34ea4e0adfbe4e57a491c16142362856baeb53acbf1747531ae8fbd5c8"
+    },
+    "logical": 549755813888,
+    "allocated": 3519381504
+  },
+  "ai": {
+    "utc": "2026-12-02T11:02:15.422037+00:00",
+    "source": "123d2d81c047eecce2aee2ff9fc6dea5f8897993",
+    "repository": "hinoshiba/claude-codex",
+    "tags": {
+      "latest": "sha256:0420c25c7471f098a58ad5e33065c1de48f68f5dabab6d605c24afa6740d5263",
+      "202648": "sha256:0420c25c7471f098a58ad5e33065c1de48f68f5dabab6d605c24afa6740d5263"
+    },
+    "bakeIndex": "sha256:d2de0d1cdae63eb6bad99211be327f8a5877f6077bdc943a717dfbb130f24535",
+    "platforms": {
+      "amd64": {
+        "manifest": "sha256:bdde3a8e46dcae9ead2a64801bcac8be9d0b2ccb4c398e86b227c1b72728b527",
+        "attestations": [
+          "sha256:e52eadc70116e409bbb2f427fb15ea31edd5b1efc65e9e38855ec8d70ab5b509"
+        ]
+      },
+      "arm64": {
+        "manifest": "sha256:8b28b8f672cc5a67fe823cbbfbf5c998c9407c9a1cd9366ff9160f4eb99fdea6",
+        "attestations": [
+          "sha256:22d0f640ca4ecae75a542d5ef24ecf9f9ed568b6096e768aabf5f85610ebf843"
+        ]
+      }
+    },
+    "bgzf": {
+      "size": 976535746,
+      "digest": "sha256:816ecc4cb1e0c69384437aa82d990bbda5aac55d91b0ae4a6b8b44a4e52dcbbf"
+    },
+    "xz": {
+      "size": 588859944,
+      "digest": "sha256:34eefcf80522eadc9f275e721ab65368412b0e983781b6099faeb1905881a41c"
+    },
+    "logical": 549755813888,
+    "allocated": 3736215552
+  },
+  "publisher": {
+    "completed_at": "2026-12-02T11:01:26Z",
+    "conclusion": "success",
+    "started_at": "2026-12-02T10:48:23Z",
+    "status": "completed",
+    "productionTimings": [
+      "2026-12-02T10:54:47.0306908Z Verified compact sparse tar: 3519324160 bytes, sha256:dbf999d7dfbea18daa6f6225bbefaf9e2d49c5798da049c95f1d6c16323cdb4e",
+      "2026-12-02T10:55:01.2957436Z Published Apple root volumes for workbench in 356.5s",
+      "2026-12-02T11:01:08.7003434Z Verified compact sparse tar: 3736156160 bytes, sha256:2c5ea18ad8f01b1687533469879ea7446316c04420ebe4d8c96274acbe816253",
+      "2026-12-02T11:01:24.4503080Z Published Apple root volumes for claude-codex in 383.2s"
+    ]
+  },
+  "legacyReader": {
+    "legacyClient": "4171164b22bd0f10708c9c5adf7b85287b1aa1b1",
+    "releases": {
+      "450": {
+        "hinoshiba/workbench": {
+          "source": "144705390387602d132b0000fdab08df8e68c1cf",
+          "index": "sha256:0ed0b903111102f5f482f7991aaa77baba308a86f4421d03d75fcad741358116",
+          "arm64": "sha256:0a0d6a97de9f8671a475b4a9dd57bfdfc5a1b2a6298e715e72d432718e81731f",
+          "currentXZ": {
+            "size": 541555888,
+            "digest": "sha256:703a2a4a3c620769e98e12d095a4394d26a5694f5d29cebb5d050185314ced1e"
+          },
+          "legacyBGZF": {
+            "size": 884650410,
+            "digest": "sha256:d8063fa70dd80d7ddc9b08ca40c0f9f183655cde9565cbe9c25db5497aa3929f"
+          }
+        },
+        "hinoshiba/claude-codex": {
+          "source": "144705390387602d132b0000fdab08df8e68c1cf",
+          "index": "sha256:69f9d6c835bd8c95c032851135c1d94b4c3b0384f8f97810904fb991b93df07c",
+          "arm64": "sha256:1f77089fec062c0ec32dccef849a7393e7d36bb88f5ae9905c04364913315703",
+          "currentXZ": {
+            "size": 588858396,
+            "digest": "sha256:6251dddf40d042d8abe5f3a7050226d47177a1e1be3442d56fd8fcc75f380c03"
+          },
+          "legacyBGZF": {
+            "size": 976521319,
+            "digest": "sha256:ce0b4c20301d1ebd9e847beb12e06484ded8e85d37bf024ee9ea0adf7897d77e"
+          }
+        }
+      },
+      "466": {
+        "hinoshiba/workbench": {
+          "source": "123d2d81c047eecce2aee2ff9fc6dea5f8897993",
+          "index": "sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+          "arm64": "sha256:817b80e1149dc5ce1d6eb9c41f98fd5182928b37b2941214f83c1ace8976a9ce",
+          "currentXZ": {
+            "size": 541637452,
+            "digest": "sha256:fb11ac34ea4e0adfbe4e57a491c16142362856baeb53acbf1747531ae8fbd5c8"
+          },
+          "legacyBGZF": {
+            "size": 884721795,
+            "digest": "sha256:ba4a58814da48ccc833bbe779f915ac42af4c5101cd4d8f1d01392a6e5e02536"
+          }
+        },
+        "hinoshiba/claude-codex": {
+          "source": "123d2d81c047eecce2aee2ff9fc6dea5f8897993",
+          "index": "sha256:0420c25c7471f098a58ad5e33065c1de48f68f5dabab6d605c24afa6740d5263",
+          "arm64": "sha256:8b28b8f672cc5a67fe823cbbfbf5c998c9407c9a1cd9366ff9160f4eb99fdea6",
+          "currentXZ": {
+            "size": 588859944,
+            "digest": "sha256:34eefcf80522eadc9f275e721ab65368412b0e983781b6099faeb1905881a41c"
+          },
+          "legacyBGZF": {
+            "size": 976535746,
+            "digest": "sha256:816ecc4cb1e0c69384437aa82d990bbda5aac55d91b0ae4a6b8b44a4e52dcbbf"
+          }
+        }
+      }
+    }
+  }
+}

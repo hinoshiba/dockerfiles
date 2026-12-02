@@ -1,0 +1,39 @@
+# Apple Silicon の軽量化と実機検証（2026年12月2日）
+
+Apple M1 Pro（10コア、16 GiB）、macOS 26.5.2、Apple container 1.0.0 で計測しました。この回の開始時点はランチャー `ba9fc31`・公開イメージ `5f65dbf`、最終比較はランチャー `7f96549`・公開イメージ `123d2d8` です。公開イメージは Workbench と Claude/Codex それぞれで `latest` と `202648` の一致、Linux arm64 / amd64 の manifest とビルド来歴、arm64 に対応する両形式のディスクを確認しました。[最終版の digest と公開ジョブ](benchmarks/apple-optimization-2026-12-02/release.json)・[試験条件と追跡 Issue](https://github.com/hinoshiba/dockerfiles/issues/445)
+
+## 今回の変更前後を同じ Mac で比較
+
+各コールド試行は Apple のサービスを停止した状態から開始し、空の専用イメージストアと HOME を作りました。通常の `make` で起動し、サービス、カーネル、vminit、取得・展開、一般ユーザーの初期化を含めています。順番は旧・新、新・旧、旧・新とし、各列は 3 回の中央値です。インターネット帯域は制限していません。
+
+| 操作 | 開始時（秒） | 最終版（秒） | 短縮率 | 各試行 |
+| --- | ---: | ---: | ---: | --- |
+| 空から Workbench の Cargo・rustfmt | 69.469 | 19.421 | 72.04% | [通常の既定値での全 6 回](benchmarks/apple-optimization-2026-12-02/cold-workbench.json) |
+| 空から最新版の Codex → Claude、両コマンド終了 | 40.387 | 40.020 | 0.91% | [両 CLI の全 6 回](benchmarks/apple-optimization-2026-12-02/cold-codex.json) |
+| 同じ起動で全 4 プラグインの操作完了 | 40.929 | 40.534 | 0.97% | [各プラグインの版、ハッシュ、実行時刻](benchmarks/apple-optimization-2026-12-02/cold-codex.json) |
+
+Workbench の旧版は OCI、新版は準備済み XZ を自動選択し、どちらも Cargo 1.100.0、rustfmt 1.11.0 を確認しました。AI の開始時点はすでに準備済みディスクを使用していました。両 CLI では Codex 0.173.0 と Claude Code 2.1.334 を実行し、`cc@sendbird`、`codex@openai-codex`、`security-guidance@claude-plugins-official`、`ecc@dockerfiles-ecc` の各機能をオフラインで検査しました。課金対象のモデル呼び出しは行っていません。
+
+AI の全機能までの 3 対は 43.064 → 48.935、40.929 → 40.534、40.763 → 40.378 秒で、今回の開始時点に対するコールド 50% 短縮には届きませんでした。新旧とも中央値に当たる第 2 対の新版では、開始から検証済みディスクの完成まで 22.546 秒かかっています。両コマンドまでのゲスト受信量は中央値 13.02 → 40.36 MB で、差の原因は特定できていません。[端末・ディスク・プラグインの時刻記録](benchmarks/apple-optimization-2026-12-02/cold-codex.json)
+
+## 個別に測った効果と負担
+
+| 変更 | 実測と条件 |
+| --- | --- |
+| Workbench の公開ディスク | 最終版は BGZF 884,721,795 B、XZ 541,637,452 B。空の環境には小さい形式を選び、古いクライアントには同じ内容の BGZF を配布する。最終公開ジョブの準備・検証・公開は Workbench 356.5 秒、AI 383.2 秒。[公開記録](benchmarks/apple-optimization-2026-12-02/release.json) |
+| XZ 展開のメモリ | 先行公開版の取得・展開時の最大 RSS は Workbench 375.6 → 317.9 MiB、AI 407.5 → 303.9 MiB。所要時間はそれぞれ 0.30 秒と 0.10 秒増えた。公開バイト、全 extent の位置と内容は新旧で一致した。[8 回の実測](benchmarks/apple-first-command/macos-xz-restore.json) |
+| 起動後の EXT4 書き込み | 同一の準備済みユーザーキャッシュを持つ実 AI ゲストで、コマンド開始から 120 秒の仮想ブロック端末への書き込みが 8,557,682,688 → 167,936 B。APFS クローン割当の最大増加は逆に 180,224 → 311,296 B。物理 SSD の書込量は未計測。[ゲストとホストの各時点の値](https://github.com/hinoshiba/dockerfiles/issues/448) |
+| 取得中の別ゲストへの影響 | 同じ HOME で新しい AI ディスクを取得しているとき、準備済み Workbench の Cargo と rustfmt が 15.659 → 2.576 秒（83.55% 短縮、3 対）。単独の補足は 2.437 → 2.433 秒。明示的な掃除は実行中の取得を引き続き待つ。[各回の時刻](benchmarks/public-apple-concurrent-workbench.json) |
+| AI の再起動時の npm 取得 | 先行公開版で同じ版の 4 アーカイブ（349,720,584 B）を利用者専用キャッシュに保持。ゲストの両コマンドまでの受信量は 374.18 → 0.73 MB。別採取したホスト処理は最新版のメタデータ 4 件・本文 12,949 B、アーカイブ要求 0 回。`apple_ai_cache=n` で無効化できる。[HTTP と実ゲストの記録](benchmarks/apple-first-command/public-ai-warm-package-cache.json) |
+| 名前付き Workbench の再接続 | 対象だけを調べるようにし、Apple CLI 呼び出しが 7 → 4 回。`make attach` の中央値は 0.253 → 0.219 秒、`make all` は 0.268 → 0.226 秒（各 10 対）。[再接続の実測](benchmarks/public-workbench-warm-reattach.json) |
+| PR のビルド費用 | Workbench・AI の両方を検証する runner 時間合計は 16 分 48 秒 → 7 分 1.5 秒（58.18% 減）。8 イメージ全体では 23 分 54 秒 → 13 分 19 秒（44.28% 減）。別のホスト専用 PR では不要な 841 runner 秒を観測し、検証したマージ結果の正しい親との差分を使うようにした。[共有ビルドの実測](https://github.com/hinoshiba/dockerfiles/pull/456)・[変更対象の判定](https://github.com/hinoshiba/dockerfiles/pull/470) |
+
+各行は別々の比較です。時間、転送サイズ、ゲスト受信量、仮想ディスク書き込み、runner 時間は個別の指標で、請求額・総 TLS 通信量・モデルのトークン料金は測定していません。CPython の同一 bytecode の重複排除で圧縮済み Python レイヤーは 6.29 MB 小さくなりました。ARM64 BCJ は XZ の配布を 3.91% 小さくできましたが、旧デコーダーを保つと追加で 565.77 MB を保存するため採用を見送りました。ECC プラグインの登録順序変更も、実機で短縮を再現できず現行順序を保ちました。[CPython のレイヤー計測](https://github.com/hinoshiba/dockerfiles/issues/431)・[BCJ の比較](https://github.com/hinoshiba/dockerfiles/issues/440)・[ECC の比較](https://github.com/hinoshiba/dockerfiles/issues/432)
+
+## 操作・セキュリティの回帰
+
+- 公式の CPython ソースは展開前にチェックアウト内の版別 SHA-256 と照合します。更新用ジョブは PSF 公式メタデータから版と対応するハッシュを同じ PR に入れます。3.12.16 では実際の配布署名の検証と、アーカイブの 1 バイト変更を拒否する確認も行いました。[ソース検証](https://github.com/hinoshiba/dockerfiles/pull/466)
+- Apple ブローカーで子コンテナの大量の標準出力と標準エラーが重なったとき、Mac 標準 Python 3.9 で完了前に接続が切れる不具合を修正しました。公開 Workbench で両チャネルのバイト列・バイナリ入力・終了コード 17・切断後の回収を確認しています。[修正と回帰試験](https://github.com/hinoshiba/dockerfiles/pull/473)
+- 使い捨て SSH Agent からの署名、読み取り専用・書き込み可能なマウント、Docker socket の無効化、ネストした Apple / Docker 実行、Compose・Dev Container、Claude / Codex のローカル MCP を実機で検査しました。個人の 1Password の鍵・承認画面は対話手順で確認できます。[Mac の受け入れテスト](apple-acceptance.md)
+- プライベートキャッシュに別タグの壊れた記録があっても、必要な Workbench は起動できます。自動掃除は不明な所有者のテンプレートを残し、明示した全イメージの掃除では破損した記録も回収できます。[実機での回復確認](https://github.com/hinoshiba/dockerfiles/issues/459)
+- 通常の `make target=workbench` は互換性を確認できる子コマンドを Apple に振り分けます。`make target=workbench docker_backend=docker` で Docker に固定でき、既存シェルでは `WORKBENCH_DOCKER_BACKEND=docker` を指定できます。[コマンド別の振り分け条件](container-runtimes.md#通常の-workbench-で-docker-コマンドの実行先を選ぶ)
