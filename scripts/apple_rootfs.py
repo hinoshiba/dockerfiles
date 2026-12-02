@@ -158,6 +158,13 @@ class CachedMetadata:
         return json.loads(raw)
 
 
+def existing_template(cache, layer):
+    disk = cache / 'images' / digest(layer['digest'])[7:] / 'snapshot'
+    if any(path.is_symlink() for path in (disk.parent.parent, disk.parent, disk)):
+        return None
+    return disk if disk.is_file() else None
+
+
 def saved_reference(path, limit=2 * 1024**2):
     if path.parent.is_symlink():
         return None
@@ -230,8 +237,8 @@ class Delivery:
             for layer in (result.legacy_layer, result.layer):
                 if not layer:
                     continue
-                disk = cache / 'images' / digest(layer['digest'])[7:] / 'snapshot'
-                if not any(path.is_symlink() for path in (disk.parent.parent, disk.parent, disk)) and disk.is_file():
+                disk = existing_template(cache, layer)
+                if disk is not None:
                     result.check_snapshot(disk)
                     result.layer = layer
                     registry.metadata = objects
@@ -327,10 +334,8 @@ class Delivery:
         if delivery is None:
             saved.unlink(missing_ok=True)
             return None
-        if delivery.legacy_layer:
-            cached = cache / 'images' / digest(delivery.legacy_layer['digest'])[7:] / 'snapshot'
-            if cached.is_file():
-                delivery.layer = delivery.legacy_layer
+        if delivery.legacy_layer and existing_template(cache, delivery.legacy_layer) is not None:
+            delivery.layer = delivery.legacy_layer
         return delivery
 
     def remember(self, image, cache):
