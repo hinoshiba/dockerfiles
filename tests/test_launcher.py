@@ -494,6 +494,32 @@ elif argv[:1] == ["run"]:
                 launcher.dispatch("pull")
                 self.assertEqual(runtime.pulls[-1], (launcher.o.image, False))
 
+    def test_new_pinned_workbench_runs_a_failing_foreground_command_once(self):
+        digest = "sha256:" + "a" * 64
+        native = {"os": "linux", "architecture": "arm64"}
+        stored = {"configuration": {"name": "docker.io/hinoshiba/workbench@" + digest, "descriptor": {
+            "digest": digest, "mediaType": "application/vnd.oci.image.index.v1+json"}},
+            "variants": [{"platform": native, "config": native, "digest": "sha256:" + "b" * 64}]}
+        env = dict(self.env, DF_ENGINE="apple", DF_TARGET="workbench", DF_TAG="202648@" + digest,
+                   DF_WORK_DIR=str(self.work), DF_CMD="exit 23", DF_SSH_AGENT="n", DF_SSH_FILES="n",
+                   DF_DOCKER_SOCKET="n", CONTAINER_DEFAULT_PLATFORM="linux/arm64")
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch("container_runtime.apple_supported", return_value=True):
+            runtime = Runtime("apple")
+            launcher = Launcher(Options(), runtime)
+            image_inspect = subprocess.CompletedProcess([], 0, stdout=json.dumps([stored]))
+            with mock.patch.object(launcher, "ensure_runtime"), mock.patch.object(launcher, "check_reuse"), \
+                    mock.patch.object(runtime, "lookup_container", side_effect=[(None, None), ("running", {})]), \
+                    mock.patch.object(runtime, "call", return_value=image_inspect) as cli, \
+                    mock.patch.object(runtime, "run") as start, mock.patch.object(
+                        runtime, "exec", side_effect=subprocess.CalledProcessError(23, "exec")) as attach:
+                with self.assertRaises(subprocess.CalledProcessError) as failure:
+                    launcher.dispatch("all")
+                self.assertEqual(failure.exception.returncode, 23)
+                self.assertTrue(all(call.args[0] == ["image", "inspect", launcher.o.image] for call in cli.call_args_list))
+                start.assert_called_once()
+                attach.assert_called_once()
+                self.assertEqual(attach.call_args.args[0][-3:], ["/bin/bash", "-c", "exit 23"])
+
     def test_reuse_validates_the_inspected_guest_and_rechecks_after_a_restart(self):
         env = dict(self.env, DF_ENGINE="apple", DF_REPO=str(REPO), DF_WORK_DIR=str(self.work),
                    DF_TARGET="workbench", DF_CNAME="fixture", DF_DOCKER_SOCKET="n", DF_SSH_AGENT="n", DF_SSH_FILES="n")

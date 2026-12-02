@@ -1,0 +1,176 @@
+{
+  "image": "hinoshiba/workbench:202648@sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+  "platform": "linux/arm64",
+  "baselineSource": "3a7432f372575ef1510aaa864bcbed4f257c27a2",
+  "candidateSource": "8185c46dc86a5c7116d939ed43c653d835d8e541",
+  "samples": [
+    {
+      "pair": 1,
+      "source": "old",
+      "elapsedSeconds": 3.907474,
+      "cliActions": [
+        "list",
+        "system",
+        "inspect",
+        "image-inspect",
+        "image-pull",
+        "run",
+        "inspect",
+        "exec"
+      ],
+      "guestCommands": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "registryResolvingPullCalls": 1,
+      "imageServiceTCPPolls": 29,
+      "imageServiceActiveTCPSamples": 22,
+      "imageServicePeakObservedTCPBytesIn": 21305,
+      "imageServicePeakObservedTCPBytesOut": 9853
+    },
+    {
+      "pair": 1,
+      "source": "new",
+      "elapsedSeconds": 1.565269,
+      "cliActions": [
+        "list",
+        "system",
+        "inspect",
+        "image-inspect",
+        "image-inspect",
+        "run",
+        "inspect",
+        "exec"
+      ],
+      "guestCommands": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "registryResolvingPullCalls": 0,
+      "imageServiceTCPPolls": 12,
+      "imageServiceActiveTCPSamples": 12,
+      "imageServicePeakObservedTCPBytesIn": 17233,
+      "imageServicePeakObservedTCPBytesOut": 8446
+    },
+    {
+      "pair": 2,
+      "source": "new",
+      "elapsedSeconds": 1.439529,
+      "cliActions": [
+        "list",
+        "system",
+        "inspect",
+        "image-inspect",
+        "image-inspect",
+        "run",
+        "inspect",
+        "exec"
+      ],
+      "guestCommands": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "registryResolvingPullCalls": 0,
+      "imageServiceTCPPolls": 11,
+      "imageServiceActiveTCPSamples": 11,
+      "imageServicePeakObservedTCPBytesIn": 17233,
+      "imageServicePeakObservedTCPBytesOut": 8446
+    },
+    {
+      "pair": 2,
+      "source": "old",
+      "elapsedSeconds": 3.150516,
+      "cliActions": [
+        "list",
+        "system",
+        "inspect",
+        "image-inspect",
+        "image-pull",
+        "run",
+        "inspect",
+        "exec"
+      ],
+      "guestCommands": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "registryResolvingPullCalls": 1,
+      "imageServiceTCPPolls": 23,
+      "imageServiceActiveTCPSamples": 23,
+      "imageServicePeakObservedTCPBytesIn": 34462,
+      "imageServicePeakObservedTCPBytesOut": 16891
+    },
+    {
+      "pair": 3,
+      "source": "old",
+      "elapsedSeconds": 3.168678,
+      "cliActions": [
+        "list",
+        "system",
+        "inspect",
+        "image-inspect",
+        "image-pull",
+        "run",
+        "inspect",
+        "exec"
+      ],
+      "guestCommands": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "registryResolvingPullCalls": 1,
+      "imageServiceTCPPolls": 23,
+      "imageServiceActiveTCPSamples": 23,
+      "imageServicePeakObservedTCPBytesIn": 51693,
+      "imageServicePeakObservedTCPBytesOut": 25336
+    },
+    {
+      "pair": 3,
+      "source": "new",
+      "elapsedSeconds": 1.43656,
+      "cliActions": [
+        "list",
+        "system",
+        "inspect",
+        "image-inspect",
+        "image-inspect",
+        "run",
+        "inspect",
+        "exec"
+      ],
+      "guestCommands": [
+        "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+      ],
+      "registryResolvingPullCalls": 0,
+      "imageServiceTCPPolls": 11,
+      "imageServiceActiveTCPSamples": 11,
+      "imageServicePeakObservedTCPBytesIn": 51693,
+      "imageServicePeakObservedTCPBytesOut": 25336
+    }
+  ],
+  "appleVersion": "container CLI version 1.0.0 (build: release, commit: ee848e3)",
+  "arm64": "sha256:817b80e1149dc5ce1d6eb9c41f98fd5182928b37b2941214f83c1ace8976a9ce",
+  "mediansSeconds": {
+    "old": 3.168678,
+    "new": 1.439529
+  },
+  "privateHomeRemoved": true,
+  "endpointUnregistered": true,
+  "tcpNote": "Maximum aggregate live TCP byte counters for the isolated image-service PID sampled every 120 ms. Idle connections can retain bytes from a preceding sample. The counters do not measure newly transferred bytes per launch. registryResolvingPullCalls counts native image-pull invocations; upstream resolves the manifest with HEAD.",
+  "commandTemplate": [
+    "make",
+    "--no-print-directory",
+    "target=workbench",
+    "engine=apple",
+    "auto_install=n",
+    "ssh_files=n",
+    "ssh_agent=n",
+    "docker_socket=n",
+    "cname=<new synthetic name>",
+    "work_dir=<temporary HOME>/work",
+    "tag=202648@sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+    "cmd=set -eu; test \"$(id -u)\" = <host uid>; cargo --version; rustfmt --version; echo DF482-FOREGROUND"
+  ],
+  "fixture": "Apple M1 Pro, macOS 26.5.2. Both sources shared the same private running service, temporary HOME and already-installed immutable native OCI image. Each sample used a fresh named guest; creation and foreground command were timed together. Per-sample guest deletion and suite service cleanup were outside the timer."
+}
