@@ -17,6 +17,7 @@ from unittest import mock
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts"))
 from launch import Launcher, Options
+from container_runtime import Runtime
 
 
 class FakeRuntime:
@@ -26,8 +27,8 @@ class FakeRuntime:
         self.runs = []
         self.pulls = []
 
-    def container_state(self, name):
-        return None
+    def lookup_container(self, name):
+        return None, None
 
     def image_exists(self, image):
         return True
@@ -409,11 +410,33 @@ elif argv[:1] == ["run"]:
             with mock.patch.object(launcher, "ensure_runtime"), mock.patch.object(launcher, "check_reuse"):
                 launcher.dispatch("start")
                 launcher.dispatch("test")
-                with mock.patch.object(runtime, "container_state", return_value="running"):
+                with mock.patch.object(runtime, "lookup_container", return_value=("running", None)):
                     launcher.dispatch("start")
                 self.assertEqual(runtime.pulls, [(launcher.o.image, True)])
                 launcher.dispatch("pull")
                 self.assertEqual(runtime.pulls[-1], (launcher.o.image, False))
+
+    def test_reuse_validates_the_inspected_guest_and_rechecks_after_a_restart(self):
+        env = dict(self.env, DF_ENGINE="apple", DF_REPO=str(REPO), DF_WORK_DIR=str(self.work),
+                   DF_TARGET="workbench", DF_CNAME="fixture", DF_DOCKER_SOCKET="n", DF_SSH_AGENT="n", DF_SSH_FILES="n")
+        disabled = ["DOCKER_SOCKET_DISABLED=1", "DOCKERFILES_SSH_AGENT_DISABLED=1", "DOCKERFILES_SSH_FILES_DISABLED=1"]
+        def snapshot(state, mounts=()):
+            config = {"initProcess": {"environment": disabled}, "mounts": mounts, "ssh": False}
+            return subprocess.CompletedProcess([], 0, stdout=json.dumps([{"id": "fixture", "status": {"state": state},
+                                                                         "configuration": config}]), stderr="")
+        ok = subprocess.CompletedProcess([], 0)
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch("container_runtime.apple_supported", return_value=True):
+            runtime = Runtime("apple")
+            launcher = Launcher(Options(), runtime)
+            with mock.patch.object(launcher, "ensure_runtime"), mock.patch.object(
+                    runtime, "call", side_effect=[snapshot("running"), ok]) as cli:
+                launcher.dispatch("all")
+                self.assertEqual([args.args[0][0] for args in cli.call_args_list], ["inspect", "exec"])
+            with mock.patch.object(launcher, "ensure_runtime"), mock.patch.object(runtime, "call", side_effect=[
+                    snapshot("stopped"), ok, snapshot("running", [{"destination": "/var/run/docker.sock"}])]) as cli:
+                with self.assertRaisesRegex(RuntimeError, "docker_socket=n"):
+                    launcher.dispatch("all")
+                self.assertEqual([args.args[0][0] for args in cli.call_args_list], ["inspect", "start", "inspect"])
 
     def test_failed_scoped_refresh_requires_a_usable_cached_entrypoint(self):
         runtime = FakeRuntime()

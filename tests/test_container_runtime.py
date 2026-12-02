@@ -394,15 +394,34 @@ class RuntimeTests(unittest.TestCase):
             {"Names": "workbench-copy", "State": "running"},
             {"Names": "workbench", "State": "exited"},
         ])
-        apple_rows = json.dumps([
-            {"id": "workbench-copy", "status": {"state": "running"}},
-            {"id": "workbench", "status": {"state": "stopped"}},
-        ])
-        for runtime, output in [(Runtime("docker"), docker_rows), (self.apple(), apple_rows)]:
-            with self.subTest(engine=runtime.engine), patch.object(runtime, "call", return_value=completed(output)):
-                self.assertEqual(runtime.container_state("workbench"), "stopped")
-                self.assertEqual(runtime.container_state("workbench-copy"), "running")
-                self.assertIsNone(runtime.container_state("work"))
+        runtime = Runtime("docker")
+        with patch.object(runtime, "call", return_value=completed(docker_rows)):
+            self.assertEqual(runtime.container_state("workbench"), "stopped")
+            self.assertEqual(runtime.container_state("workbench-copy"), "running")
+            self.assertIsNone(runtime.container_state("work"))
+
+    def test_apple_named_lookup_requests_only_the_target_and_propagates_service_errors(self):
+        runtime = self.apple()
+        name = "workbench"
+        argv = ["inspect", "--", name]
+        for state in ("running", "stopped"):
+            record = {"id": name, "status": {"state": state}}
+            with patch.object(runtime, "call", return_value=completed(json.dumps([record]))) as cli:
+                self.assertEqual(runtime.lookup_container(name), (state, record))
+                cli.assert_called_once_with(argv, capture=True, check=False)
+        for error, absent in (("Error: container not found: workbench", True),
+                              ("Error: container not found: workbench-copy", False),
+                              ("Error: service unavailable", False)):
+            with self.subTest(error=error), patch.object(runtime, "call", return_value=subprocess.CompletedProcess(
+                    argv, 1, stdout="", stderr=error + "\n")):
+                if absent:
+                    self.assertIsNone(runtime.container_state(name))
+                else:
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        runtime.container_state(name)
+        with patch.object(runtime, "call", return_value=completed(json.dumps([{"id": "workbench-copy"}]))):
+            with self.assertRaisesRegex(RuntimeError, "unexpected metadata"):
+                runtime.container_state(name)
 
     def test_repository_normalization(self):
         for reference, expected in [
