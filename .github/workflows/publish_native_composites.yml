@@ -84,8 +84,8 @@ jobs:
           files: ${{ runner.temp }}/native-bake.json
       - name: Record the immutable native output digests
         env:
-          WORKBENCH_DIGEST: ${{ fromJSON(steps.bake.outputs.metadata)['workbench']['containerimage.digest'] }}
-          AI_DIGEST: ${{ fromJSON(steps.bake.outputs.metadata)['claude-codex']['containerimage.digest'] }}
+          WORKBENCH_DIGEST: ${{ fromJSON(steps.bake.outputs.metadata || '{}')['workbench']['containerimage.digest'] }}
+          AI_DIGEST: ${{ fromJSON(steps.bake.outputs.metadata || '{}')['claude-codex']['containerimage.digest'] }}
         run: |
           python3 scripts/native_composite_release.py record --images "$IMAGES" --source "$SOURCE" \
             --week "$WEEK" --arch "$ARCH" --run "$GITHUB_RUN_ID" --workbench-digest "$WORKBENCH_DIGEST" \

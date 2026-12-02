@@ -13,6 +13,9 @@ RUN set -eu; dest=/build-apt; sources=/etc/apt/sources.list.d/ubuntu.sources; mk
             printf 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttp://us-west-2.ec2.archive.ubuntu.com/ubuntu/\tpriority:2\nhttp://%s.ubuntu.com/ubuntu/\tpriority:3\n' "$host" > "$dest/$host.list"; \
         done; \
         sed -E 's#^URIs: http://(archive|security)\.ubuntu\.com/ubuntu/*$#URIs: mirror+file:/run/build-apt/\1.list#' "$sources" > "$dest/ubuntu.sources"; \
+    elif [ -f "$sources" ] && [ "$(dpkg --print-architecture)" = arm64 ] && grep -Eq '^URIs: http://ports\.ubuntu\.com/ubuntu-ports/*$' "$sources"; then \
+        printf 'http://azure.ports.ubuntu.com/ubuntu-ports/\tpriority:1\nhttp://ports.ubuntu.com/ubuntu-ports/\tpriority:2\nhttp://us.ports.ubuntu.com/ubuntu-ports/\tpriority:3\n' > "$dest/ports.list"; \
+        sed -E 's#^URIs: http://ports\.ubuntu\.com/ubuntu-ports/*$#URIs: mirror+file:/run/build-apt/ports.list#' "$sources" > "$dest/ubuntu.sources"; \
     elif [ -f "$sources" ]; then cp "$sources" "$dest/ubuntu.sources"; \
     else touch "$dest/ubuntu.sources"; fi
 
