@@ -58,13 +58,40 @@ run() {
 	"$@" </dev/null || { warn "command failed; will retry: $*"; return 1; }
 }
 
+empty_claude_profile() {
+	local config="$HOME/.claude" state="$HOME/.claude.json" entry path
+	[[ -z $FORCE && -z ${CLAUDE_CONFIG_DIR:-} && -z ${CLAUDE_CODE_PLUGIN_CACHE_DIR:-}
+		&& -z ${CLAUDE_CODE_PLUGIN_SEED_DIR:-} && ! -L $config && -d $config && -O $config && -w $config
+		&& ! -L $state && ( ! -e $state || ( -f $state && ! -s $state ) ) ]] || return 1
+	for path in /etc/claude-code/managed-settings.json /etc/claude-code/managed-settings.d \
+			"${WORK_DIR:-$PWD}/.claude/settings.json" "${WORK_DIR:-$PWD}/.claude/settings.local.json"; do
+		[[ ! -e $path && ! -L $path ]] || return 1
+	done
+	entry=$(find "$config" -mindepth 1 -maxdepth 1 -print -quit) || return 1
+	[[ -z $entry ]]
+}
+
+install_standard_claude_plugin() {
+	local combined=$1 plugin=$2 marketplace=$3 repository=$4
+	shift 4
+	if [[ $combined == 1 ]]; then
+		# The wrapper checks the expected IDs in the read-only catalog before
+		# asking Claude to register its GitHub source and install the bare name.
+		if run "$@" --install-standard "$plugin" "$marketplace" "$repository"; then
+			return 0
+		fi
+		# Older CLIs and interrupted registrations retain the explicit two-step path.
+		run "$@" plugin marketplace add "$repository" || true
+	fi
+	run claude plugin install "$plugin@$marketplace" --scope user
+}
+
 setup_claude() {
 	command -v claude >/dev/null 2>&1 || {
 		warn "claude not found on PATH; skipping Claude Code plugins."
 		return 0
 	}
 
-	mkdir -p "${HOME}/.claude" 2>/dev/null || true
 	local sentinel="${HOME}/.claude/.standard-skills.bootstrap"
 
 	if [ -f "${sentinel}" ] && [ -z "${FORCE}" ]; then
@@ -79,13 +106,18 @@ setup_claude() {
 		openai=(bash "$with_source" openai)
 		official=(bash "$with_source" official)
 	fi
-	run "${openai[@]}" plugin marketplace add openai/codex-plugin-cc || true
-	run "${official[@]}" plugin marketplace add anthropics/claude-plugins-official || true
+	local combined=0
+	if [[ $1 == locked && ${DOCKERFILES_AI_PLUGIN_SEEDS:-} == 1 && -d /run/dockerfiles-ai-plugins ]] && empty_claude_profile; then
+		combined=1
+	else
+		run "${openai[@]}" plugin marketplace add openai/codex-plugin-cc || true
+		run "${official[@]}" plugin marketplace add anthropics/claude-plugins-official || true
+	fi
 
 	log "Installing standard Claude Code plugins..."
 	local failed=0
-	run claude plugin install codex@openai-codex --scope user || failed=1
-	run claude plugin install security-guidance@claude-plugins-official --scope user || failed=1
+	install_standard_claude_plugin "$combined" codex openai-codex openai/codex-plugin-cc "${openai[@]}" || failed=1
+	install_standard_claude_plugin "$combined" security-guidance claude-plugins-official anthropics/claude-plugins-official "${official[@]}" || failed=1
 
 	if [ -n "${FORCE}" ]; then
 		log "Refreshing Claude Code plugins..."
@@ -160,15 +192,21 @@ setup_coding_skills() {
 	return "$failed"
 }
 
-setup_claude_plugins() {
-	local failed=0
-	setup_claude || failed=1
+setup_claude_plugins() (
+	local failed=0 mode=explicit
+	# Containers may share this directory. Hold its lock across both native
+	# registrars, including the first-run check, without adding a profile file.
+	if mkdir -p "$HOME/.claude" && { exec 9<"$HOME/.claude"; } &&
+			python3 -ISc 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'; then
+		mode=locked
+	fi
+	setup_claude "$mode" 9<&- || failed=1
 	local ecc_helper="$(dirname "${BASH_SOURCE[0]}")/setup_ecc.sh"
 	if [ -f "$ecc_helper" ]; then
-		bash "$ecc_helper" || failed=1
+		bash "$ecc_helper" 9<&- || failed=1
 	fi
 	return "$failed"
-}
+)
 
 # The on-demand stager needs a failure status to keep its retry link active.
 case "${1:-all}" in
