@@ -13,6 +13,7 @@ import urllib.request
 
 PRODUCTS = {'golang': 'go', 'node': 'nodejs', 'python': 'python', 'rust': 'rust'}
 VERSION = re.compile(r'[0-9]+(?:\.[0-9]+)*')
+CPYTHON_CHECKSUM = Path('dockerfiles/shared/cpython-source.sha256')
 
 
 def parse_version(value):
@@ -37,9 +38,14 @@ def read_versions(root, product):
 
 
 def validate_all(root):
-    for directory in sorted((Path(root) / 'version').iterdir()):
+    root = Path(root)
+    for directory in sorted((root / 'version').iterdir()):
         if directory.is_dir():
             cycle, version = read_versions(root, directory.name)
+            if directory.name == 'python':
+                filename = re.escape(f'Python-{version}.tgz'.encode('ascii'))
+                if not re.fullmatch(rb'[0-9a-f]{64}  ' + filename + b'\n', (root / CPYTHON_CHECKSUM).read_bytes()):
+                    raise ValueError(f'{CPYTHON_CHECKSUM} must pin the source for Python {version}')
             print(directory.name + ': ' + cycle + ' / ' + version)
 
 
@@ -103,6 +109,31 @@ def fetch_metadata(product, cycle):
         return json.load(response)
 
 
+def cpython_checksum(version):
+    # The slug narrows the PSF catalog response. The full archive URL binds the
+    # returned digest to this exact release, including the dots in its version.
+    parse_version(version)
+    filename = f'Python-{version}.tgz'
+    archive = f'https://www.python.org/ftp/python/{version}/{filename}'
+    slug = version.replace('.', '') + '-Gzipped-source-tarball'
+    url = 'https://www.python.org/api/v2/downloads/release_file/?slug=' + slug
+    with urllib.request.urlopen(url, timeout=30) as response:
+        if response.geturl() != url:
+            raise ValueError('Unexpected Python release metadata redirect')
+        raw = response.read(65537)
+    if len(raw) > 65536:
+        raise ValueError('Oversized Python release metadata')
+    records = json.loads(raw)
+    if not isinstance(records, list) or len(records) != 1 or not isinstance(records[0], dict):
+        raise ValueError('Expected one official CPython source archive')
+    record = records[0]
+    digest = record.get('sha256_sum')
+    if (record.get('url') != archive or record.get('is_source') is not True
+            or not isinstance(digest, str) or not re.fullmatch(r'[0-9a-f]{64}', digest)):
+        raise ValueError('Invalid official CPython archive URL or SHA-256')
+    return f'{digest}  {filename}\n'
+
+
 def write_reports(directory, product, result):
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
@@ -142,6 +173,9 @@ def main():
     metadata = json.loads(args.metadata.read_text()) if args.metadata else fetch_metadata(args.product, cycle)
     result = evaluate(metadata, cycle, current)
     if args.update and result['changed'] == 'true':
+        if args.product == 'python':
+            checksum = cpython_checksum(result['version'])
+            (args.root / CPYTHON_CHECKSUM).write_text(checksum)
         (args.root / 'version' / args.product / 'strict').write_text(result['version'] + '\n')
     if args.report_dir:
         write_reports(args.report_dir, args.product, result)

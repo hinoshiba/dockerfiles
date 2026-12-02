@@ -1,11 +1,13 @@
 import datetime
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,6 +46,67 @@ class VersionValidationTests(unittest.TestCase):
         for directory in (ROOT / 'version').iterdir():
             if directory.is_dir():
                 lifecycle.read_versions(ROOT, directory.name)
+
+
+class CPythonSourceTests(unittest.TestCase):
+    version = '3.12.16'
+    filename = 'Python-3.12.16.tgz'
+    record = {'url': 'https://www.python.org/ftp/python/3.12.16/Python-3.12.16.tgz',
+              'is_source': True, 'sha256_sum': 'a' * 64}
+    catalog = 'https://www.python.org/api/v2/downloads/release_file/?slug=31216-Gzipped-source-tarball'
+
+    def response(self, data, url=None):
+        stream = io.BytesIO(data)
+        stream.geturl = lambda: url or self.catalog
+        return stream
+
+    def test_selects_the_exact_psf_source_archive(self):
+        with patch('urllib.request.urlopen', return_value=self.response(json.dumps([self.record]).encode())) as request:
+            result = lifecycle.cpython_checksum(self.version)
+        self.assertEqual(result, 'a' * 64 + '  ' + self.filename + '\n')
+        request.assert_called_once_with(self.catalog, timeout=30)
+
+    def test_rejects_wrong_archive_duplicate_missing_or_malformed_digest_and_redirects(self):
+        bad = [[], [self.record, self.record], [dict(self.record, is_source=False)],
+               [dict(self.record, url=self.record['url'].replace('3.12.16', '3.12.15'))],
+               [dict(self.record, url=self.record['url'].replace('.tgz', '.tar.xz'))]]
+        bad += [[dict(self.record, sha256_sum=digest)] for digest in (None, 'f' * 63, 'g' * 64, 'a' * 64 + '\n')]
+        responses = [self.response(json.dumps(value).encode()) for value in bad]
+        responses += [self.response(b' ' * 65537), self.response(b'[]', 'https://example.invalid/')]
+        for stream in responses:
+            with self.subTest(response=stream), patch('urllib.request.urlopen', return_value=stream):
+                with self.assertRaises(ValueError):
+                    lifecycle.cpython_checksum(self.version)
+
+    def test_update_selects_both_files_only_after_metadata_validation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            versions = root / 'version/python'
+            versions.mkdir(parents=True)
+            (versions / 'major').write_text('3.12\n')
+            (versions / 'strict').write_text('3.12.15\n')
+            pin = root / lifecycle.CPYTHON_CHECKSUM
+            pin.parent.mkdir(parents=True)
+            old = 'b' * 64 + '  Python-3.12.15.tgz\n'
+            pin.write_text(old)
+            args = ['version_lifecycle.py', '--root', folder, '--product', 'python', '--update',
+                    '--github-output', str(root / 'output')]
+            with patch.object(sys, 'argv', args), patch.object(lifecycle, 'fetch_metadata',
+                      return_value=metadata(cycle='3.12', version=self.version)):
+                with patch('urllib.request.urlopen', return_value=self.response(b'[]')), self.assertRaises(ValueError):
+                    lifecycle.main()
+                self.assertEqual(pin.read_text(), old)
+                self.assertEqual((versions / 'strict').read_text(), '3.12.15\n')
+                self.assertFalse((root / 'output').exists())
+                with patch('urllib.request.urlopen', return_value=self.response(json.dumps([self.record]).encode())):
+                    lifecycle.main()
+            self.assertEqual((versions / 'strict').read_text(), self.version + '\n')
+            self.assertEqual(pin.read_text(), 'a' * 64 + '  ' + self.filename + '\n')
+            self.assertIn('changed=true\n', (root / 'output').read_text())
+            lifecycle.validate_all(root)
+            pin.write_text(old)
+            with self.assertRaises(ValueError):
+                lifecycle.validate_all(root)
 
 
 class LifecycleTests(unittest.TestCase):
