@@ -298,6 +298,8 @@ workbench・Claude・Codex は、イメージに同梱した `/usr/local/lib/doc
 
 `claude` と `codex` は同じ `claude-codex` イメージを使います。`workbench` と `claude-codex` は、Ubuntu、Rust、Go、Node、Python の各ビルド段階を共有します。Python は Ubuntu 上で PGO を有効にしてコンパイルします。静的ライブラリと標準ライブラリのテストも残し、組み込み用の C プログラムを実行して検証します。Node はリリース署名から検証したアーカイブを展開し、Go は公開チェックサムと照合します。[Node.js の署名検証](https://github.com/nodejs/release-keys) ・ [Go の配布物と SHA-256](https://go.dev/dl/)
 
+CPython のソースを展開する前に、`dockerfiles/shared/cpython-source.sha256` のファイル名と SHA-256 を照合します。週次の Python 更新 PR は、PSF の配布 API から該当する gzip ソースのチェックサムを取得し、`version/python/strict` と一緒に更新します。手動で版を変更するときは、公式リリースの「Gzipped source tarball」の値を `SHA256  Python-<版>.tgz` の形式で記録し、`python3 scripts/version_lifecycle.py --check-files` で版との対応を確認してください。リリース署名の検証手順は PSF が公開しています。[Python のソース配布](https://www.python.org/downloads/source/) ・ [PSF の署名検証手順](https://www.python.org/downloads/metadata/sigstore/)
+
 以下はリポジトリのルートから実行します。2 イメージを別々に `--no-cache` でビルドし、ビルダーの既存キャッシュを削除せずに各工程を実行します。Apple の基本イメージ、OS のファイルキャッシュ、ネットワーク経路は Mac の現状を使用します。同じビルダーの共有キャッシュを試す際は、1 個目を `--no-cache` でビルドした直後に、2 個目の `--no-cache` を外します。[Apple container のビルドコマンド](https://github.com/apple/container/blob/1.0.0/docs/command-reference.md#container-build) ・ [BuildKit の並列ビルド](https://docs.docker.com/build/buildkit/)
 
 ```bash

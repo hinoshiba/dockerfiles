@@ -3,7 +3,6 @@ on:
   workflow_call:
     inputs:
       base:
-        required: true
         type: string
     outputs:
       publish_groups:
@@ -28,4 +27,10 @@ jobs:
         name: Select images affected by this change
         env:
           BASE: ${{ inputs.base }}
-        run: python3 scripts/plan_image_changes.py --base "$BASE" >> "$GITHUB_OUTPUT"
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            python3 scripts/plan_image_changes.py --pr-merge "$GITHUB_SHA" "$PR_HEAD"
+          else
+            python3 scripts/plan_image_changes.py --base "$BASE"
+          fi >> "$GITHUB_OUTPUT"

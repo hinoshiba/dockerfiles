@@ -181,3 +181,14 @@ workbench を新しい端末に導入し、その後 AI イメージを追加す
 2026 年 12 月 1 日の Apple Silicon 端末で、`make check` の 208 件と、Apple container・Docker Desktop を対象とする `make check-apple` が成功しました。生成した Go、Rust、Node、Python の各プロジェクトで、通常の Docker 実行と SSH Agent による署名、Apple のオフラインテストを確認しました。通常の Docker 試験では、共有 Makefile の更新時刻がゲストの時計より 0.31〜0.32 秒先だったため GNU Make が警告を出しました。ビルド、出力、実行 UID、各テストの期待値はすべて一致しました。
 
 Docker Desktop を動かしたまま、Mac の PATH から Docker CLI を外し、Docker ソケットを共有しない workbench でも `native-workbench-smoke.py` が成功しました。Apple の子 VM の生成、標準入出力、終了コード、読み取り専用マウント、セッション終了時の片付けを確認しました。
+
+## iTerm2 で日本語ファイルを再描画する
+
+既存の Screen/Vim グリッド試験は 36 条件の端末セルを調べます。実画面の描画は、署名済みの iTerm2 3.7.9 と ImageMagick 7 を用意した Mac で次のコマンドを実行して確認できます。検証用の Apple container サービスに対象の Workbench イメージを取得して、その参照を `WORKBENCH_IMAGE` に設定してください。
+
+```sh
+python3 tests/apple-iterm-redraw-smoke.py --image "$WORKBENCH_IMAGE" \
+  --iterm-app /Applications/iTerm.app --output iterm-redraw.json
+```
+
+日本語ファイルと NERDTree を並べ、ファイル側にフォーカスした実際の Screen/Vim の端末出力を、ネットワークを切った使い捨てのゲストから採取します。91×28 と 40×24 のそれぞれで、強制再描画の前後を iTerm2 の Metal と従来レンダラーで比較します。成功時は 4 通りすべてで異なるピクセル数が 0 です。iTerm2 は一時ホームとテスト専用の設定ドメインで起動します。JSON にはイメージの digest、iTerm2 のバージョン、端末出力の SHA-256 と比較結果が残ります。 [公開 Workbench の実行記録](benchmarks/public-workbench-iterm-cjk-redraw.json)
