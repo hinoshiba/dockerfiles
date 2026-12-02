@@ -195,6 +195,8 @@ python3 tests/apple-iterm-redraw-smoke.py --image "$WORKBENCH_IMAGE" \
 
 ## Screen の再起動と長時間の再接続
 
+最終公開 Workbench の同一 OCI バイトを専用サービス内のローカルタグで起動した最初の 16 対では、旧来の監視方法で 64 起動中 63 件が成功しました。標準レイアウトの保持済みゲスト 1 件は、Vim 本体が応答していても準備確認が 90 秒以内に完了しませんでした。別途、同じ公開 digest への直接指定でも計測前に同種の失敗を 1 回記録しています。[64 起動の個別成績と失敗時の状態](benchmarks/retained-screen-diagnostics.json)
+
 専用の Apple サービスに対象イメージを取得し、明示的なタグを含む参照を `WORKBENCH_IMAGE` に設定します。各ペアは標準と独自レイアウトをそれぞれ新規・保持済みで起動し、通常の Make コマンドで切断・再接続・終了を検証します。16 ペアで 64 起動です。
 
 ```sh
