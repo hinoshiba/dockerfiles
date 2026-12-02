@@ -225,3 +225,5 @@ HOME="$fixture/home" make test engine=apple target=workbench \
 ```
 
 公開 arm64 Workbench 上の GNU Screen 4.9.1 / Vim 9.1 では、連続照会した 3 回はいずれも最初の Vim ログが 0 バイトで、最初の 5 秒に Vim の本文も描かれませんでした。照会を止めて 7 秒待つと、全回でタイトルと 22 行の初期画面が出ました。受動観察した 3 回では初回からタイトルと 22 行が確認できました。通常ランチャーにはこの定期照会がありません。外部ターミナルで別に発生した表示症状は、そのときの操作・端末出力を使って検証します。[交互に実行した 6 件とバージョン](benchmarks/public-screen-startup-query.json)・[検証対象の GNU Screen 4.9.1 ソース](https://ftp.gnu.org/gnu/screen/screen-4.9.1.tar.gz)
+
+この制御試験の実 PTY を、署名を確認した iTerm2 3.7.9 の Metal と従来レンダラーの両方で描画しました。116×38 端末の左上 Vim ペイン内部 872×520 ピクセルで、連続照会中と照会停止 7 秒後では両レンダラーとも 453,440 ピクセルが変わりました。受動観察では両レンダラーとも変化は 0 でした。これは起動中の連続照会に対する出力で、日本語ファイルや NERDTree の再描画は上の独立したグリッド試験・実画面試験で検証します。[端末出力 SHA-256、比較範囲、ピクセル数](benchmarks/public-screen-query-iterm.json)
