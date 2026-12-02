@@ -231,7 +231,7 @@ class Delivery:
                 if not layer:
                     continue
                 disk = cache / 'images' / digest(layer['digest'])[7:] / 'snapshot'
-                if disk.is_file() and not disk.is_symlink():
+                if not any(path.is_symlink() for path in (disk.parent.parent, disk.parent, disk)) and disk.is_file():
                     result.check_snapshot(disk)
                     result.layer = layer
                     registry.metadata = objects
@@ -312,7 +312,7 @@ class Delivery:
             record = saved_reference(saved, limit=4 * JSON_LIMIT)
             if not isinstance(record, dict) or record.get('image') != image:
                 raise
-            if 'metadata' in record:
+            if 'metadata' in record or 'metadataIndex' in record:
                 registry = Registry(image)
                 expected = registry.index_digest or record.get('metadataIndex')
                 known = cls.restore_metadata(registry, image, cache, record, expected)

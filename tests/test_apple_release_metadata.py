@@ -124,10 +124,30 @@ class ReleaseCacheTests(unittest.TestCase):
         with patch.object(Registry, 'open', side_effect=URLError('offline')):
             self.assertEqual(roots.Delivery.for_image(self.tag, self.cache).config['config']['Cmd'], ['original'])
             saved = json.loads(record.read_bytes())
+            for missing in ('metadata', 'metadataIndex'):
+                incomplete = {key: value for key, value in saved.items() if key != missing}
+                record.write_text(json.dumps(incomplete))
+                with self.assertRaises(URLError):
+                    roots.Delivery.for_image(self.tag, self.cache)
             saved['metadata'][self.config_key] = '{}'
             record.write_text(json.dumps(saved))
             with self.assertRaises(URLError):
                 roots.Delivery.for_image(self.tag, self.cache)
+
+    def test_pin_reads_from_registry_when_template_ancestry_is_a_symlink(self):
+        self.prime(self.pin)
+        for directory in (self.disk.parent, self.disk.parent.parent):
+            with self.subTest(directory=directory.name):
+                other = directory.with_name(directory.name + '-real')
+                directory.rename(other)
+                directory.symlink_to(other, target_is_directory=True)
+                try:
+                    roots.Delivery.for_image(self.pin, self.cache)
+                    self.assertEqual(len(self.requests), 4)
+                    self.requests.clear()
+                finally:
+                    directory.unlink()
+                    other.rename(directory)
 
     def test_concurrent_cold_config_and_legacy_reference_migrate_on_success(self):
         with ThreadPoolExecutor(2) as workers:
