@@ -14,6 +14,7 @@ from container_runtime import image_repository
 INDEX = 'application/vnd.oci.image.index.v1+json'
 MANIFEST = 'application/vnd.oci.image.manifest.v1+json'
 JSON_LIMIT = 8 * 1024**2
+CACHED_JSON_LIMIT = 128 * 1024
 
 
 def digest(value):
@@ -82,6 +83,13 @@ class Registry:
         self.prefix = f'{self.origin}/v2/{self.repository}/'
         self.opener = build_opener(SecureRedirect())
         self.token = None
+        self.metadata = None
+
+    def retain_json(self, key, raw):
+        if self.metadata is not None and len(raw) <= CACHED_JSON_LIMIT:
+            # OCI JSON is UTF-8. Preserve its exact bytes, including whitespace.
+            with contextlib.suppress(UnicodeDecodeError):
+                self.metadata[key] = raw.decode('utf-8')
 
     def open(self, resource):
         url = self.prefix + resource
@@ -121,6 +129,7 @@ class Registry:
             actual = 'sha256:' + hashlib.sha256(raw).hexdigest()
             if (expected and digest(expected) != actual) or (self.index_digest and self.index_digest != actual):
                 raise ValueError('Incorrect OCI index digest')
+            self.retain_json('index', raw)
             return json.loads(raw)
 
     @contextlib.contextmanager
@@ -148,4 +157,6 @@ class Registry:
     def json(self, kind, descriptor):
         out = io.BytesIO()
         self.copy(kind, descriptor, out, JSON_LIMIT)
-        return json.loads(out.getvalue())
+        raw = out.getvalue()
+        self.retain_json(descriptor['digest'], raw)
+        return json.loads(raw)
