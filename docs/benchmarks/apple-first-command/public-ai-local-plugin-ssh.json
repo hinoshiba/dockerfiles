@@ -1,0 +1,43 @@
+{
+  "sourceCommit": "f6f46a8564329c4f1934f7ff7ae2a5eebe4e6f74",
+  "overlay": "e0b026dca58490b026d774c3b2daf6901b9e7859",
+  "publicIndex": "sha256:d2d01b0dffa66ebdb692476797740206a1cbecbc9ede197d67505bc30313e6de",
+  "cliVersions": {
+    "codex": "codex-cli 0.173.0",
+    "claude": "2.1.334 (Claude Code)"
+  },
+  "probeSHA256": "1c2662eacc79fe734e4d48918530db39bd6a345ab55d35d854009ec9174dd89d",
+  "provenanceSHA256": "844b1af5c0c3937a71eb7ad09ceba1489f2706ca5fbc3fdb8588c74419a80fc0",
+  "scope": "Only the two verified local Claude marketplace installations in the disposable guest",
+  "operationCounts": {
+    "openai": {
+      "claude-https": 1,
+      "claude-other": 0,
+      "clone-begin-file-only": 1,
+      "clone-begin-other": 0,
+      "clone-ok": 1,
+      "clone-failed": 0,
+      "ssh-probe": 0,
+      "ssh-other": 0
+    },
+    "official": {
+      "claude-https": 1,
+      "claude-other": 0,
+      "clone-begin-file-only": 1,
+      "clone-begin-other": 0,
+      "clone-ok": 1,
+      "clone-failed": 0,
+      "ssh-probe": 0,
+      "ssh-other": 0
+    }
+  },
+  "observedOpenSshNetworkCalls": {
+    "GitHub DNS resolved": 0,
+    "GitHub DNS failed": 0,
+    "TCP/22 connected": 0,
+    "TCP/22 started": 0,
+    "TCP/22 failed": 0
+  },
+  "offlinePluginChecks": 4,
+  "fullReadinessSeconds": 42.5566
+}

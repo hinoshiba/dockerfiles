@@ -163,6 +163,12 @@ python3 tests/compare-cold-ai.py --minimum-percent 50 public-ai-guest-claude.jso
 
 同じ実機で、公開版 `91c7e94` のゲストインストーラーに工程別の計時を加え、最初の DNS 再試行を早める候補を標準・候補・候補・標準の順に比較しました。Codex 0.173.0 と Claude Code 2.1.334、同じ 4 プラグインが 4 回とも動作しました。最初の名前解決は Claude / Codex の順に、標準で 5,050 / 5,046 ms と 7 / 7 ms、候補で 12 / 12 ms と 9 / 9 ms でした。全体は実行順に 47.43、41.93、47.08、49.57 秒でした。各 2 回は工程別の診断値です。[両 CLI の計時とソースの SHA-256](benchmarks/apple-first-command/public-ai-gateway-retry.json)・[初回 UDP 応答を欠落させた Linux 試験と実装](https://github.com/hinoshiba/dockerfiles/pull/423)
 
+### ローカルのプラグイン登録時の SSH 接続
+
+一般ユーザーの空の HOME で、検証済み Git ミラーから Claude の標準プラグイン 2 件を登録した際の通信を確認しました。従来は各登録で Claude 自身が `github.com` を名前解決して TCP/22 に接続しました。公式の HTTPS 優先設定をこの 2 つの子プロセスに限定し、Git の子プロセスにもローカルファイルだけを許可する設定を渡しました。通信可能な Linux ゲストで順序を入れ替えた確認では、登録時間の中央値が 2.23 秒から 1.11 秒になりました。[実装と試験条件](https://github.com/hinoshiba/dockerfiles/pull/430)・[Claude の設定仕様](https://code.claude.com/docs/en/env-vars)
+
+続いて Apple 実機に空のゲストを作り、公開済みディスクに変更後のスクリプトを渡して確認しました。実際の両プラグイン登録で Git のローカルクローンは各 1 回成功し、SSH 子プロセスと TCP/22 接続試行はともに 0 件でした。Codex 0.173.0、Claude 2.1.334、全 4 プラグインも動作しました。この試験には SSH エージェントや個人の鍵を渡していません。[対象プロセスごとの観測記録](benchmarks/apple-first-command/public-ai-local-plugin-ssh.json)
+
 ### ホストの起動順とパッケージ引き渡しを変更した第 2 回
 
 2026 年 12 月 2 日（日本時間）、同じ M1 Pro・16 GiB の Mac で、新旧の既定設定を再度 3 組測定しました。Apple container 1.0.0 の未登録サービス、空のストア・HOME・AI キャッシュから毎回始め、`make test target=codex` に配布方法を指定せず、公開イメージの digest を固定しました。両 CLI と全プラグインまでの中央値は **82.31 秒から 42.32 秒へ、48.59% 短縮**しました。今回の旧版中央値の半分は 41.15 秒で、目標まで 1.16 秒を残しました。[各回のハッシュ・時間・先読みの状態](benchmarks/apple-first-command/public-ai-handoff-matched.json)
