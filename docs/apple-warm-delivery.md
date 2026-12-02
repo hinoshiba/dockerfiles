@@ -46,6 +46,16 @@ python3 tests/benchmark-warm-apple.py --target codex \
 
 AI の場合は 1 つの HOME を使い続け、通常の `make target=codex` または `make target=claude` で両方の CLI を起動し、外部通信を制限したゲストで 4 プラグインを実行します。各回の前後で上流の latest を確認します。JSON にはバイナリが起動した時間、両コマンドが検証を終えた時間、プラグインが使用可能になった時間、ゲストの受信バイト、保持した npm アーカイブのバイト数を記録します。[測定スクリプト](../tests/benchmark-warm-apple.py)
 
+現在のランチャーだけを繰り返す場合は、同じ HOME で初期化後に可変タグを毎回オンラインで確認します。次の例は独立した 3 台の VM を起動し、各回で最新版の両 CLI と 4 プラグインを検証します。
+
+```sh
+python3 tests/benchmark-warm-apple.py --target codex --steady-mutable \
+  --candidate "$CANDIDATE" --image hinoshiba/claude-codex:latest \
+  --digest "$INDEX" --samples 3 --output warm-current-ai.json
+```
+
+M1 Pro・macOS 26.5.2・Apple container 1.0.0 で、公開 `202648`（index `0420c25c…`）とランチャー `7f96549` を使いました。初期化済みの同じ HOME で新しい VM を 3 回起動すると、Codex 0.173.0 と Claude 2.1.334 の両コマンド終了は 10.792、10.923、10.948 秒、4 プラグインの実行完了は 11.364、11.515、11.534 秒でした。毎回ランチャーが Docker Hub の匿名トークンを 1 回取得し、可変タグの manifest を 1 回確認しました。ゲストの受信量の中央値は 727,845 バイトです。[初期化と全 3 回の実行記録](benchmarks/steady-public-mutable-ai.json)
+
 過去の通常 OCI が既定だった Workbench と現在の準備済み Workbench を比較する場合は、上の Workbench コマンドに `--previous-stock-digest "$OLD_INDEX" --digest "$NEW_INDEX"` を加えます。2つの公開 index を固定して、それぞれのバージョンが既定の起動方式で個別の HOME を準備し、同じ専用サービスで毎回新しい VM を起動します。各試行で旧版の通常 OCI スナップショットと新版の準備済みディスクを区別し、Cargo と rustfmt の両方を実行します。
 
 ## AI ディスク取得中の Workbench
