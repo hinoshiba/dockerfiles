@@ -72,7 +72,7 @@ class Launcher:
         self.o = options or Options()
         self.runtime = runtime or Runtime(self.o.engine, self.o.auto_install)
         self.mount_sources = {}
-        self.initial_ai_lookup = None
+        self.initial_image_lookup = None
 
     def check_target(self):
         if not self.o.target:
@@ -554,7 +554,7 @@ class Launcher:
             cache = cache_path(self.o.home)
             early = False
             first_boot = getattr(self.runtime, 'new_apple_init', None)
-            if self.initial_ai_lookup is not None and first_boot:
+            if self.initial_image_lookup is not None and first_boot:
                 from apple_kernel import active_root
                 if active_root(self.runtime) != first_boot[0]:
                     raise ValueError('The active Apple service uses a different application root')
@@ -567,7 +567,7 @@ class Launcher:
             if mode == 'auto' and not early and self.runtime.image_exists(self.o.image):
                 return None
             with cache_lock(cache):
-                delivery = Delivery.for_image(self.o.image, cache, initial_lookup=self.initial_ai_lookup)
+                delivery = Delivery.for_image(self.o.image, cache, initial_lookup=self.initial_image_lookup)
                 if delivery is None:
                     if mode == 'auto':
                         return None
@@ -809,8 +809,10 @@ class Launcher:
                           and self.o.image_target in ('workbench', 'claude-codex')
                           and image_repository(self.o.image) == 'docker.io/hinoshiba/' + self.o.image_target
                           and apple_run_platform() == 'linux/arm64')
-        self.initial_ai_lookup = None
-        if compact_kernel and self.o.ai and action in ('all', 'start', 'test') and shutil.which('container'):
+        self.initial_image_lookup = None
+        ordinary_workbench = self.o.target == 'workbench' and not os.environ.get('DF_NATIVE_IMAGES')
+        starts_guest = action in ('all', 'start', 'test') and (self.o.ai or ordinary_workbench)
+        if compact_kernel and starts_guest and shutil.which('container'):
             from apple_kernel import new_store, store_path
             from apple_rootfs import Delivery, cache_path
             if new_store(store_path(os.environ.get('CONTAINER_APP_ROOT'))) and not os.path.lexists(cache_path(self.o.home)):
@@ -818,11 +820,24 @@ class Launcher:
                 # Only metadata is read until Apple confirms the native store.
                 # The config fetch may continue during the disk response setup.
                 pool = ThreadPoolExecutor(max_workers=2)
+
+                def begin_lookup():
+                    try:
+                        self.initial_image_lookup = pool.submit(Delivery.resolve, self.o.image, config_pool=pool,
+                                                                cold_public_ai=self.o.ai)
+                    except (RuntimeError, OSError):
+                        # A missing worker leaves the usual foreground resolution available.
+                        pass
+
                 try:
-                    self.initial_ai_lookup = pool.submit(Delivery.resolve, self.o.image, config_pool=pool,
-                                                         cold_public_ai=True)
-                    self.runtime.ensure(compact_kernel=True)
-                    wait([self.initial_ai_lookup])
+                    if self.o.ai:
+                        begin_lookup()
+                        self.runtime.ensure(compact_kernel=True)
+                    else:
+                        # Only the process actually creating the native store starts the Workbench request.
+                        self.runtime.ensure(compact_kernel=True, on_new_store=begin_lookup)
+                    if self.initial_image_lookup is not None:
+                        wait([self.initial_image_lookup])
                 except BaseException:
                     pool.shutdown(wait=True, cancel_futures=True)
                     raise

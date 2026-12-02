@@ -15,6 +15,7 @@ import re
 import shutil
 import stat
 import struct
+import sys
 import tarfile
 import tempfile
 import time
@@ -108,15 +109,20 @@ def compact_layer(index, canonical, bgzf, expected, logical, allocated):
     return layer
 
 
-def cold_ai_index(registry):
+def is_public_composite(registry):
+    return (registry.origin == 'https://registry-1.docker.io'
+            and registry.repository in ('hinoshiba/workbench', 'hinoshiba/claude-codex'))
+
+
+def public_index(registry):
     from apple_ai_packages import NoRedirect, chunks, system_proxy
     transport = {'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy', 'ssl_cert_file', 'ssl_cert_dir'}
-    if (registry.origin != 'https://registry-1.docker.io' or registry.repository != 'hinoshiba/claude-codex'
+    if (not is_public_composite(registry)
             or any(value and key.lower() in transport for key, value in os.environ.items()) or system_proxy()):
         return registry.tagged_index()
     # Docker Hub documents this anonymous pull endpoint. If it changes, let
     # the registry supply its current challenge through the usual index lookup.
-    url = 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:hinoshiba/claude-codex:pull'
+    url = f'https://auth.docker.io/token?service=registry.docker.io&scope=repository:{registry.repository}:pull'
     deadline = time.monotonic() + 2
     token = None
     try:
@@ -201,10 +207,8 @@ class Delivery:
     @classmethod
     def resolve(cls, image, *, config_pool=None, cold_public_ai=False, cache=None):
         registry = Registry(image)
-        public = (registry.origin == 'https://registry-1.docker.io'
-                  and registry.repository in ('hinoshiba/workbench', 'hinoshiba/claude-codex'))
         previous = None
-        if public:
+        if is_public_composite(registry):
             registry.metadata = {}
             if cache is not None:
                 previous = saved_reference(reference_path(cache, image))
@@ -212,7 +216,8 @@ class Delivery:
                 restored = cls.restore_metadata(registry, image, cache, previous, registry.index_digest)
                 if restored:
                     return restored
-        index = cold_ai_index(registry) if cold_public_ai else registry.tagged_index()
+        warm_tag = isinstance(previous, dict) and previous.get('image') == image and not registry.index_digest
+        index = public_index(registry) if warm_tag or cold_public_ai else registry.tagged_index()
         if previous and not registry.index_digest and 'index' in registry.metadata:
             expected = 'sha256:' + hashlib.sha256(registry.metadata['index'].encode()).hexdigest()
             restored = cls.restore_metadata(registry, image, cache, previous, expected)
@@ -622,21 +627,40 @@ def reclaim(cache, repository=None, *, all_images=False):
     # At this point every in-flight consumer holds an independent volume clone.
     # During acquisition/clone consumers instead take a shared cache lock.
     with cache_lock(cache, exclusive=True):
+        references, images = cache / 'references', cache / 'images'
+        for parent in (references, images):
+            if parent.is_symlink() or (parent.exists() and not parent.is_dir()):
+                print('[runtime] Skipping cleanup of an invalid Apple cache directory.', file=sys.stderr)
+                return
         referenced = set()
-        for item in (cache / 'references').glob('*'):
+        unknown_owner = False
+        for item in references.iterdir() if references.exists() else ():
             if not re.fullmatch(r'[0-9a-f]{64}', item.name):
                 continue
-            record = json.loads(item.read_bytes())
-            if all_images or (repository and image_repository(record['image']) == image_repository(repository)):
+            if all_images:
+                if item.is_symlink() or not item.is_dir():
+                    item.unlink()
+                continue
+            record = saved_reference(item, limit=4 * JSON_LIMIT)
+            try:
+                image = record['image']
+                if not isinstance(image, str) or reference_path(cache, image) != item:
+                    raise ValueError('Mismatched reference')
+                key = digest(record['layer']['digest'])[7:]
+            except (KeyError, TypeError, ValueError):
+                unknown_owner = True
+                continue
+            if repository and image_repository(image) == image_repository(repository):
                 item.unlink()
             else:
-                referenced.add(digest(record['layer']['digest'])[7:])
-        for directory in (cache / 'images').glob('*'):
-            if not re.fullmatch(r'[0-9a-f]{64}', directory.name) or directory.name in referenced:
-                continue
-            # The directory name is a validated content digest under a private
-            # cache and may include staging files left by an interrupted run.
-            if not directory.is_symlink():
+                referenced.add(key)
+        # A damaged tag could still own any template, including one used offline.
+        if unknown_owner:
+            print('[runtime] Retaining Apple templates until damaged cache references are refreshed.', file=sys.stderr)
+            return
+        for directory in images.iterdir() if images.exists() else ():
+            if (re.fullmatch(r'[0-9a-f]{64}', directory.name) and directory.name not in referenced
+                    and not directory.is_symlink() and directory.is_dir()):
                 shutil.rmtree(directory)
 
 

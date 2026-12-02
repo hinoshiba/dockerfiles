@@ -46,6 +46,9 @@ class ReleaseCacheTests(unittest.TestCase):
         fake = patch.object(Registry, 'open', side_effect=self.fetch)
         fake.start()
         self.addCleanup(fake.stop)
+        proxy = patch('apple_ai_packages.system_proxy', return_value=True)
+        proxy.start()
+        self.addCleanup(proxy.stop)
 
     def publish(self, command):
         def add(kind, payload, media):
@@ -90,6 +93,18 @@ class ReleaseCacheTests(unittest.TestCase):
         updated = roots.Delivery.for_image(self.tag, self.cache)
         self.assertEqual(updated.config['config']['Cmd'], ['updated'])
         self.assertEqual(len(self.requests), 4)
+
+    def test_only_previous_mutable_public_reference_uses_direct_scoped_token(self):
+        with patch.object(roots, 'public_index', side_effect=lambda registry: registry.tagged_index()) as scoped:
+            self.prime(self.tag)
+            scoped.assert_not_called()
+            roots.Delivery.for_image(self.tag, self.cache)
+            scoped.assert_called_once()
+            scoped.reset_mock()
+            self.requests.clear()
+            self.prime(self.pin)
+            roots.Delivery.for_image(self.pin, self.cache)
+            scoped.assert_not_called()
 
     def test_pin_requires_usable_snapshot_and_all_authenticated_objects(self):
         record = self.prime(self.pin)

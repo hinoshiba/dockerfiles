@@ -29,8 +29,9 @@ def plan(repo, paths):
     validate_all = not {'scripts/plan_image_changes.py', '.github/workflows/publish_selected_group.yml'}.isdisjoint(paths)
     screen_changed = not SCREEN_FIXTURES.isdisjoint(paths)
     release_targets = set(COMPOSITES) if not COMPOSITE_RELEASE_INPUTS.isdisjoint(paths) else set()
+    composite_tests = any(path.startswith('.github/actions/verify-composite-image/') for path in paths)
     validate = [image for image in IMAGES
-                if validate_all or (image == 'workbench' and screen_changed)
+                if validate_all or (composite_tests and image in COMPOSITES) or (image == 'workbench' and screen_changed)
                 or image in release_targets or affected(repo, image, paths)]
     publish = [image for image in IMAGES if image in release_targets
                or (publish_paths and affected(repo, image, publish_paths))]
@@ -44,4 +45,5 @@ if __name__ == '__main__':
     repo = Path(__file__).resolve().parents[1]
     images, groups = plan(repo, changed_paths(repo, options.base))
     print('images=' + json.dumps(images, separators=(',', ':')))
+    print('validation_groups=' + json.dumps(publish_groups(images), separators=(',', ':')))
     print('publish_groups=' + json.dumps(groups, separators=(',', ':')))

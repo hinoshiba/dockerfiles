@@ -96,6 +96,8 @@ Claude と Codex はそれぞれインストール完了後にプラグインを
 
 名前付きコンテナは `make stop target=workbench cname=<名前>` で停止・削除できます。`make clean target=workbench engine=apple` は対応するテンプレートと通常イメージを削除します。起動中のコンテナは独立したコピーを使います。Apple のルートボリュームとテンプレートが同じ APFS ボリューム上にあり、クローンを作成できることが必要です。
 
+別のタグのキャッシュ記録が壊れている場合も、使用するタグの検証と起動を続けます。所有するタグを特定できるまではテンプレートの自動削除を保留します。該当タグをもう一度オンラインで起動すると記録が更新されます。
+
 Apple workbench の Docker コマンドは `docker_backend=auto|docker` で切り替えます。[実行対象とコマンドごとの変更](container-runtimes.md#通常の-workbench-で-docker-コマンドの実行先を選ぶ)
 
 Apple container 1.0.0 はゲスト用の `/etc/hosts` と `/etc/resolv.conf` をマウント前に生成します。配布済みボリュームで起動する際は、ゲストに実際に割り当てられたアドレス、ホスト名、ゲートウェイと Apple の DNS ドメインを使って、元のエントリポイントを実行する前にこの 2 ファイルを設定します。マウントが設定対象と重なる場合は通常の OCI 起動を選べます。[Apple の起動手順](https://github.com/apple/containerization/blob/0.33.3/Sources/Containerization/LinuxContainer.swift#L650-L665)・[Apple の名前解決設定](https://github.com/apple/container/blob/1.0.0/Sources/Services/RuntimeLinux/Server/RuntimeService.swift#L215-L230)
