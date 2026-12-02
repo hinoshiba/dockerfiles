@@ -25,7 +25,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, build_opener
 
 from apple_rootfs_gzip import open_rootfs_gzip
-from oci_registry import INDEX, MANIFEST, Registry, digest
+from oci_registry import CACHED_JSON_LIMIT, INDEX, JSON_LIMIT, MANIFEST, Registry, digest
 from container_runtime import image_repository
 
 
@@ -142,6 +142,44 @@ def cold_ai_index(registry):
     return registry.tagged_index()
 
 
+class CachedMetadata:
+    """Read only the three JSON objects named by the authenticated OCI index."""
+
+    def __init__(self, objects):
+        self.objects = objects
+
+    def json(self, kind, desc):
+        expected = digest(desc['digest'])
+        raw = self.objects[expected].encode('utf-8')
+        size = desc['size']
+        if (type(size) is not int or not 0 <= size <= CACHED_JSON_LIMIT or len(raw) != size
+                or 'sha256:' + hashlib.sha256(raw).hexdigest() != expected):
+            raise ValueError('Incorrect cached OCI object digest or size')
+        return json.loads(raw)
+
+
+def existing_template(cache, layer):
+    disk = cache / 'images' / digest(layer['digest'])[7:] / 'snapshot'
+    if any(path.is_symlink() for path in (disk.parent.parent, disk.parent, disk)):
+        return None
+    return disk if disk.is_file() else None
+
+
+def saved_reference(path, limit=2 * 1024**2):
+    if path.parent.is_symlink():
+        return None
+    try:
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW), 'rb') as source:
+            st = os.fstat(source.fileno())
+            if (not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077
+                    or st.st_size > limit):
+                return None
+            raw = source.read(st.st_size + 1)
+        return json.loads(raw) if len(raw) == st.st_size else None
+    except (OSError, ValueError, RecursionError):
+        return None
+
+
 class Delivery:
     def __init__(self, registry, layer, logical_size, allocated_size, config):
         self.registry = registry
@@ -161,9 +199,57 @@ class Delivery:
         return self._config
 
     @classmethod
-    def resolve(cls, image, *, config_pool=None, cold_public_ai=False):
+    def resolve(cls, image, *, config_pool=None, cold_public_ai=False, cache=None):
         registry = Registry(image)
+        public = (registry.origin == 'https://registry-1.docker.io'
+                  and registry.repository in ('hinoshiba/workbench', 'hinoshiba/claude-codex'))
+        previous = None
+        if public:
+            registry.metadata = {}
+            if cache is not None:
+                previous = saved_reference(reference_path(cache, image))
+            if previous and registry.index_digest:
+                restored = cls.restore_metadata(registry, image, cache, previous, registry.index_digest)
+                if restored:
+                    return restored
         index = cold_ai_index(registry) if cold_public_ai else registry.tagged_index()
+        if previous and not registry.index_digest and 'index' in registry.metadata:
+            expected = 'sha256:' + hashlib.sha256(registry.metadata['index'].encode()).hexdigest()
+            restored = cls.restore_metadata(registry, image, cache, previous, expected)
+            if restored:
+                return restored
+        return cls.from_index(image, registry, index, config_pool=config_pool)
+
+    @classmethod
+    def restore_metadata(cls, registry, image, cache, record, expected):
+        try:
+            if record['image'] != image or record['metadataIndex'] != expected:
+                return None
+            objects = record['metadata']
+            if not isinstance(objects, dict) or len(objects) != 4:
+                return None
+            raw = objects['index'].encode('utf-8')
+            if len(raw) > CACHED_JSON_LIMIT or 'sha256:' + hashlib.sha256(raw).hexdigest() != expected:
+                return None
+            result = cls.from_index(image, registry, json.loads(raw), local=CachedMetadata(objects))
+            if result is None:
+                return None
+            for layer in (result.legacy_layer, result.layer):
+                if not layer:
+                    continue
+                disk = existing_template(cache, layer)
+                if disk is not None:
+                    result.check_snapshot(disk)
+                    result.layer = layer
+                    registry.metadata = objects
+                    return result
+        except (OSError, TypeError, KeyError, ValueError, AttributeError, RecursionError):
+            pass
+        return None
+
+    @classmethod
+    def from_index(cls, image, registry, index, *, config_pool=None, local=None):
+        source = local or registry
         candidates = [d for d in index.get('manifests', []) if d.get('artifactType') == TYPE]
         if not candidates:
             return None
@@ -193,8 +279,9 @@ class Delivery:
             # Give concurrent requests separate HTTP opener/redirect state.
             reader = Registry(image)
             reader.token = registry.token
+            reader.metadata = registry.metadata
             pending_config = config_pool.submit(read_config, reader)
-        artifact = registry.json('manifests', matches[0])
+        artifact = source.json('manifests', matches[0])
         if (matches[0].get('mediaType') != MANIFEST or canonical.get('mediaType') != MANIFEST
                 or ref(artifact.get('config', {})) != descriptor(b'{}', 'application/vnd.oci.empty.v1+json')
                 or artifact.get('schemaVersion') != 2 or artifact.get('mediaType') != MANIFEST or artifact.get('artifactType') != TYPE
@@ -209,7 +296,7 @@ class Delivery:
         if not 1024**2 <= allocated <= 16 * 1024**3 or not allocated <= logical <= 1024**4:
             raise ValueError('Unsafe Apple root filesystem geometry')
         compact = compact_layer(index, canonical, layer, artifact.get('annotations', {}).get(XZ_MANIFEST), logical, allocated)
-        delivery = cls(registry, compact or layer, logical, allocated, pending_config or read_config(registry))
+        delivery = cls(registry, compact or layer, logical, allocated, pending_config or read_config(source))
         if compact is not None:
             delivery.legacy_layer = layer
         return delivery
@@ -223,15 +310,22 @@ class Delivery:
         # Match normal pull's offline behavior for a previously verified tag.
         saved = reference_path(cache, image)
         try:
-            delivery = initial_lookup.result() if initial_lookup is not None else cls.resolve(image)
+            delivery = initial_lookup.result() if initial_lookup is not None else cls.resolve(image, cache=cache)
         except (TypeError, KeyError, AttributeError, IndexError) as error:
             raise ValueError('Malformed OCI root filesystem release') from error
         except (URLError, TimeoutError, HTTPException) as error:
             if isinstance(error, HTTPError) and error.code < 500:
                 raise
-            if not saved.is_file():
+            record = saved_reference(saved, limit=4 * JSON_LIMIT)
+            if not isinstance(record, dict) or record.get('image') != image:
                 raise
-            record = json.loads(saved.read_bytes())
+            if 'metadata' in record or 'metadataIndex' in record:
+                registry = Registry(image)
+                expected = registry.index_digest or record.get('metadataIndex')
+                known = cls.restore_metadata(registry, image, cache, record, expected)
+                if known is None:
+                    raise
+                return known
             delivery = cls(Registry(image), record['layer'], record['logical'], record['allocated'], record['config'])
             template = cache / 'images' / digest(delivery.layer['digest'])[7:] / 'snapshot'
             if not template.is_file():
@@ -240,10 +334,8 @@ class Delivery:
         if delivery is None:
             saved.unlink(missing_ok=True)
             return None
-        if delivery.legacy_layer:
-            cached = cache / 'images' / digest(delivery.legacy_layer['digest'])[7:] / 'snapshot'
-            if cached.is_file():
-                delivery.layer = delivery.legacy_layer
+        if delivery.legacy_layer and existing_template(cache, delivery.legacy_layer) is not None:
+            delivery.layer = delivery.legacy_layer
         return delivery
 
     def remember(self, image, cache):
@@ -253,6 +345,10 @@ class Delivery:
         saved.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
         record = dict(image=image, layer=self.layer, logical=self.logical_size, allocated=self.allocated_size,
                       config=self.config)
+        objects = getattr(self.registry, 'metadata', None)
+        if isinstance(objects, dict) and len(objects) == 4 and 'index' in objects:
+            record['metadataIndex'] = 'sha256:' + hashlib.sha256(objects['index'].encode()).hexdigest()
+            record['metadata'] = objects
         with tempfile.NamedTemporaryFile(dir=saved.parent, delete=False) as f:
             f.write(encoded(record))
         Path(f.name).replace(saved)

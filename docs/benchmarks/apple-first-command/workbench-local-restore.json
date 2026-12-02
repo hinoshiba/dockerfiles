@@ -1,0 +1,117 @@
+{
+  "revision": "37ebec2e0f107a13bb96fd188c57c1ef38ce5350",
+  "command": [
+    "/usr/bin/python3",
+    "verify-workbench.py",
+    "--repo",
+    "$CHECKOUT",
+    "--bgzf",
+    "$FIXTURE/output/snapshot.tar.gz",
+    "--xz",
+    "$FIXTURE/output/snapshot.tar.xz",
+    "--frames",
+    "$FIXTURE/frames.json",
+    "--scratch",
+    "$FIXTURE",
+    "--output",
+    "workbench-local-restore.json"
+  ],
+  "scriptSha256": "0cc1768900549a2bcc54bae3c05c114e4cc630ef41cd1f97b6efddfdb3073235",
+  "os": "macOS-26.5.2-arm64-arm-64bit",
+  "python": "3.9.6",
+  "cpu": "Apple M1 Pro",
+  "cacheState": "OS file cache unspecified, source files reused; each restore used a fresh process and new sparse output",
+  "clock": "monotonic from compressed file open through digest, restoring/closing sparse file, EXT4 and logical size verification; no fsync, network or VM",
+  "startedUtc": "2026-12-02T09:03:08.548159+00:00",
+  "samples": [
+    {
+      "pair": 1,
+      "codec": "bgzf",
+      "elapsedSeconds": 4.071583,
+      "maxRSSBytes": 54083584,
+      "compressedBytes": 892614211,
+      "compressedSHA256": "sha256:c00b06cec21d77eae4c4b3386a6bc944a086942c0521464db07959e8e1780060",
+      "rawTarBytes": 3558072320,
+      "rawTarSHA256": "58ec5651e6266cddfa9eb038bc8bf91ef4c3c151e8e3f9dafec7539044623b27",
+      "logicalBytes": 549755813888,
+      "ext4Magic": "53ef"
+    },
+    {
+      "pair": 1,
+      "codec": "xz",
+      "elapsedSeconds": 6.888065,
+      "maxRSSBytes": 476430336,
+      "compressedBytes": 541371152,
+      "compressedSHA256": "sha256:c4518f04953d402ea60a584295940cb467dee2592dbd192cb6f789c71e2ac02b",
+      "rawTarBytes": 3558072320,
+      "rawTarSHA256": "58ec5651e6266cddfa9eb038bc8bf91ef4c3c151e8e3f9dafec7539044623b27",
+      "logicalBytes": 549755813888,
+      "ext4Magic": "53ef"
+    },
+    {
+      "pair": 2,
+      "codec": "xz",
+      "elapsedSeconds": 6.890247,
+      "maxRSSBytes": 445513728,
+      "compressedBytes": 541371152,
+      "compressedSHA256": "sha256:c4518f04953d402ea60a584295940cb467dee2592dbd192cb6f789c71e2ac02b",
+      "rawTarBytes": 3558072320,
+      "rawTarSHA256": "58ec5651e6266cddfa9eb038bc8bf91ef4c3c151e8e3f9dafec7539044623b27",
+      "logicalBytes": 549755813888,
+      "ext4Magic": "53ef"
+    },
+    {
+      "pair": 2,
+      "codec": "bgzf",
+      "elapsedSeconds": 5.171881,
+      "maxRSSBytes": 50282496,
+      "compressedBytes": 892614211,
+      "compressedSHA256": "sha256:c00b06cec21d77eae4c4b3386a6bc944a086942c0521464db07959e8e1780060",
+      "rawTarBytes": 3558072320,
+      "rawTarSHA256": "58ec5651e6266cddfa9eb038bc8bf91ef4c3c151e8e3f9dafec7539044623b27",
+      "logicalBytes": 549755813888,
+      "ext4Magic": "53ef"
+    },
+    {
+      "pair": 3,
+      "codec": "bgzf",
+      "elapsedSeconds": 5.07453,
+      "maxRSSBytes": 53100544,
+      "compressedBytes": 892614211,
+      "compressedSHA256": "sha256:c00b06cec21d77eae4c4b3386a6bc944a086942c0521464db07959e8e1780060",
+      "rawTarBytes": 3558072320,
+      "rawTarSHA256": "58ec5651e6266cddfa9eb038bc8bf91ef4c3c151e8e3f9dafec7539044623b27",
+      "logicalBytes": 549755813888,
+      "ext4Magic": "53ef"
+    },
+    {
+      "pair": 3,
+      "codec": "xz",
+      "elapsedSeconds": 6.073287,
+      "maxRSSBytes": 444694528,
+      "compressedBytes": 541371152,
+      "compressedSHA256": "sha256:c4518f04953d402ea60a584295940cb467dee2592dbd192cb6f789c71e2ac02b",
+      "rawTarBytes": 3558072320,
+      "rawTarSHA256": "58ec5651e6266cddfa9eb038bc8bf91ef4c3c151e8e3f9dafec7539044623b27",
+      "logicalBytes": 549755813888,
+      "ext4Magic": "53ef"
+    }
+  ],
+  "medians": {
+    "bgzf": {
+      "elapsedSeconds": 5.07453,
+      "maxRSSBytes": 53100544
+    },
+    "xz": {
+      "elapsedSeconds": 6.888065,
+      "maxRSSBytes": 445513728
+    }
+  },
+  "inputArm64Manifest": "sha256:544a78164cbf2b4e34da4433987147eff4c8b709ad351b425d4098f2b9beb51f",
+  "encoderAndVerificationSeconds": 169.124624,
+  "localReaderTests": {
+    "xzCapable": "xz",
+    "legacy-d7586701399e7bb20906ebc8e838948ef49bd9a9": "bgzf",
+    "noOptionalLzma": "bgzf"
+  }
+}

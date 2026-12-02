@@ -266,7 +266,18 @@ class PublishedVolumeTests(unittest.TestCase):
                               {'logical': 2**30, 'allocated': 2**20}, self.recipe,
                               bgzf_digest=descriptor(b'original', DISK)['digest'], frame_sizes=[32, 32])
 
-    def test_workbench_uploads_only_the_original_bgzf(self):
+    def test_selected_release_targets_use_dual_format_disks(self):
+        from publish_apple_rootfs import publish_plan
+        for names in (('workbench',), ('claude-codex',), ('workbench', 'claude-codex')):
+            with self.subTest(names=names), patch('publish_apple_rootfs.publish') as publish:
+                targets = {name: {'tags': [name + ':week']} for name in names}
+                builds = {name: {'containerimage.digest': self.canonical} for name in names}
+                publish_plan(targets, builds)
+                self.assertEqual([call.args[:2] for call in publish.call_args_list],
+                                 [([name + ':week'], self.canonical) for name in names])
+                self.assertTrue(all(call.kwargs == {'compact': True} for call in publish.call_args_list))
+
+    def test_compatibility_artifact_can_still_be_created_without_xz(self):
         layer = descriptor(b'bgzf', DISK)
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
@@ -283,14 +294,14 @@ class PublishedVolumeTests(unittest.TestCase):
             self.assertIsNone(volumes.compact)
             self.assertFalse((folder / 'snapshot.tar.xz').exists())
 
-    def test_legacy_volume_can_complete_an_ai_retry_unchanged(self):
+    def test_legacy_workbench_release_can_finish_without_changing_its_original_index(self):
         layer = descriptor(b'bgzf', DISK)
         manifest = artifact_manifest(self.source, layer, {'logical': 2**30, 'allocated': 2**20}, self.recipe)
         regular = encode(manifest)
         volume = descriptor(regular, MANIFEST)
         final = encode(supplemented(self.index, self.source, volume, self.canonical))
         final_key = descriptor(final, INDEX)['digest']
-        tags = ['example.test/ai:latest', 'example.test/ai:week']
+        tags = ['example.test/workbench:latest', 'example.test/workbench:week']
         records = {record['digest']: record for record in (layer, manifest['config'])}
         def registry(*args):
             if args[:3] == ('manifest', 'fetch', '--descriptor'):

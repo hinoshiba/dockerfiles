@@ -58,7 +58,7 @@ class ImageChangePlanTests(unittest.TestCase):
             'dockerfiles/shared/guest-init.sh': composites,
             'dockerfiles/.dockerignore': composites,
             'scripts/build_apple_rootfs.py': composites,
-            'scripts/apple_rootfs_xz.py': ['claude-codex'],
+            'scripts/apple_rootfs_xz.py': composites,
             'scripts/publish_apple_rootfs.py': composites,
             'scripts/native_composite_release.py': composites,
             '.github/workflows/publish_native_composites.yml': composites,

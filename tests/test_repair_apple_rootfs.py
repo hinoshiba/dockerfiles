@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'scripts'))
-from publish_apple_rootfs import INDEX, MANIFEST, descriptor, encode
+from publish_apple_rootfs import INDEX, MANIFEST, descriptor, encode, find_volume
 from repair_apple_rootfs import preflight, repair_plan
 
 
@@ -57,8 +57,10 @@ class AppleReleaseRepairTests(unittest.TestCase):
             self.fail(f'Unexpected registry command during preflight: {command}')
 
         with patch('repair_apple_rootfs.recipe_digest', return_value='test-recipe'), \
-                patch('publish_apple_rootfs.oras', side_effect=read_only_registry) as registry:
+                patch('publish_apple_rootfs.oras', side_effect=read_only_registry) as registry, \
+                patch('repair_apple_rootfs.find_volume', wraps=find_volume) as inspect_volume:
             preflight(plan, metadata)
+            self.assertEqual([call.kwargs for call in inspect_volume.call_args_list], [{'allow_compact': True}] * 2)
             self.assertTrue(all(any(call.args[-1] == tag for call in registry.call_args_list) for tag in tags))
             stale = encode({'mediaType': INDEX, 'manifests': []})
             other = descriptor(stale, INDEX)['digest']

@@ -12,6 +12,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 
 
 INDEX = 'application/vnd.oci.image.index.v1+json'
@@ -183,7 +184,7 @@ def reusable_volume(repository, digest, subject, recipe, allow_compact=False, *,
             or value.get('annotations', {}).get(RECIPE) != recipe):
         return None
     compact_digest = value['annotations'].get(XZ_MANIFEST)
-    # A new AI release must acquire a dual-format volume. Only an already
+    # A new release must acquire a dual-format volume. Only an already
     # published index can authorize completing an original BGZF-only release.
     if allow_compact and compact_digest is None and not exact_retry:
         return None
@@ -357,6 +358,16 @@ def publish(tags, digest, directory, compact=False):
     print(f'{repository}: {subject["digest"]} + {artifact.bgzf["digest"]} -> {final["digest"]}', flush=True)
 
 
+def publish_plan(targets, builds):
+    for name in ('workbench', 'claude-codex'):
+        if name not in targets:
+            continue
+        started = time.monotonic()
+        with tempfile.TemporaryDirectory(prefix='apple-release-') as scratch:
+            publish(targets[name]['tags'], builds[name]['containerimage.digest'], Path(scratch), compact=True)
+        print(f'Published Apple root volumes for {name} in {time.monotonic() - started:.1f}s', flush=True)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--plan', type=Path, required=True)
@@ -364,7 +375,4 @@ if __name__ == '__main__':
     args = parser.parse_args()
     targets = json.loads(args.plan.read_text())['target']
     builds = json.loads(args.metadata.read_text())
-    for name in ('workbench', 'claude-codex'):
-        if name in targets:
-            with tempfile.TemporaryDirectory(prefix='apple-release-') as scratch:
-                publish(targets[name]['tags'], builds[name]['containerimage.digest'], Path(scratch), compact=name == 'claude-codex')
+    publish_plan(targets, builds)

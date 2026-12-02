@@ -289,6 +289,11 @@ class CompactReleaseTests(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 self.select([entry], entry['digest'])
 
+    def test_python_without_optional_xz_support_selects_the_compatibility_disk(self):
+        entry = self.entry(self.manifest)
+        with patch.dict(sys.modules, {'apple_rootfs_xz': None}):
+            self.assertIsNone(self.select([entry], entry['digest']))
+
     def test_a_verified_legacy_template_can_be_reused_without_an_xz_download(self):
         with tempfile.TemporaryDirectory() as directory:
             cache = Path(directory)
@@ -300,6 +305,12 @@ class CompactReleaseTests(unittest.TestCase):
             with patch.object(rootfs.Delivery, 'resolve', return_value=delivery):
                 selected = rootfs.Delivery.for_image('hinoshiba/claude-codex:latest', cache)
                 self.assertEqual(selected.layer, self.legacy)
+                regular = saved.parent.with_name('redirected')
+                saved.parent.rename(regular)
+                saved.parent.symlink_to(regular, target_is_directory=True)
+                delivery.layer = self.layer
+                selected = rootfs.Delivery.for_image('hinoshiba/claude-codex:latest', cache)
+                self.assertEqual(selected.layer, self.layer)
 
 
 class CacheTests(unittest.TestCase):
