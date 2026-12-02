@@ -15,6 +15,9 @@ import uuid
 
 HERE = Path(__file__).resolve().parent
 CAPTURE = HERE / 'capture-screen-redraw.py'
+ITERM_SIGNER = ('anchor apple generic and identifier "com.googlecode.iterm2" and '
+                'certificate leaf[field.1.2.840.113635.100.6.1.13] exists and '
+                'certificate leaf[subject.OU] = "H7V7XYVQ7D"')
 
 
 def run(*args, **kwargs):
@@ -85,7 +88,7 @@ def main():
         parser.error('ImageMagick 7 (magick) is required for RGBA comparison')
     app = args.iterm_app.resolve()
     info = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
-    run('codesign', '--verify', '--strict', '--deep', '-R=anchor apple generic and identifier "com.googlecode.iterm2"', app)
+    run('/usr/bin/codesign', '--verify', '--strict', '--deep', '-R=' + ITERM_SIGNER, app)
     index = image_digest(args.image)
     with tempfile.TemporaryDirectory(prefix='iterm-screen-') as fixture:
         root = Path(fixture)
