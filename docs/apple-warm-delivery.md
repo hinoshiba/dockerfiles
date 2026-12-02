@@ -46,6 +46,8 @@ python3 tests/benchmark-warm-apple.py --target codex \
 
 AI の場合は 1 つの HOME を使い続け、通常の `make target=codex` または `make target=claude` で両方の CLI を起動し、外部通信を制限したゲストで 4 プラグインを実行します。各回の前後で上流の latest を確認します。JSON にはバイナリが起動した時間、両コマンドが検証を終えた時間、プラグインが使用可能になった時間、ゲストの受信バイト、保持した npm アーカイブのバイト数を記録します。[測定スクリプト](../tests/benchmark-warm-apple.py)
 
+過去の通常 OCI が既定だった Workbench と現在の準備済み Workbench を比較する場合は、上の Workbench コマンドに `--previous-stock-digest "$OLD_INDEX" --digest "$NEW_INDEX"` を加えます。2つの公開 index を固定して、それぞれのバージョンが既定の起動方式で個別の HOME を準備し、同じ専用サービスで毎回新しい VM を起動します。各試行で旧版の通常 OCI スナップショットと新版の準備済みディスクを区別し、Cargo と rustfmt の両方を実行します。
+
 ## AI ディスク取得中の Workbench
 
 同じ Mac・同じ HOME で、新しい AI ディスクを取得している間に、すでに準備済みの Workbench で Cargo と rustfmt を起動しました。両方とも実際の Apple VM です。AI の XZ を要求した時点で Workbench を開始し、毎回 Codex のコマンド終了とゲスト・ボリュームの回収も確認しました。比較には 202648 の固定した公開 index と M1 Pro を使っています。[各回のコマンド、時間、起動段階](benchmarks/public-apple-concurrent-workbench.json)
