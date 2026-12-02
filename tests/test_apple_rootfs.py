@@ -2,6 +2,7 @@ import base64
 from concurrent.futures import Future, ThreadPoolExecutor
 import copy
 import fcntl
+import gzip
 import io
 import json
 from pathlib import Path
@@ -48,6 +49,28 @@ class SparseFilesystemTests(unittest.TestCase):
             data = target.read_bytes()
             self.assertEqual(data[998:1004], b'\0\0xx\0\0')
             self.assertEqual(data[8191:8196], b'\0xx\0\0')
+
+    def test_disk_has_its_final_sparse_size_before_reading_extent_data(self):
+        logical = 256 * 1024**2
+        extent = 4096
+        with tempfile.TemporaryDirectory() as directory:
+            archive, target = Path(directory) / 'archive', Path(directory) / 'snapshot'
+            sparse_tar(archive, size=logical, extents=((extent, extent), (logical - extent, extent)))
+            with gzip.open(archive, 'rb') as source:
+                stream = Mock(wraps=source)
+                observed_sizes = []
+
+                def read(length):
+                    if length == extent:
+                        observed_sizes.append(target.stat().st_size)
+                    return source.read(length)
+
+                stream.read.side_effect = read
+                rootfs.unpack_from_stream(stream, target, logical, 2 * extent)
+            self.assertEqual(observed_sizes, [logical, logical])
+            with target.open('rb') as disk:
+                disk.seek(logical - extent - 1)
+                self.assertEqual(disk.read(2), b'\0x')
 
     def test_untrusted_names_members_geometry_and_extents_are_rejected(self):
         cases = [dict(name='../escape'), dict(extra=True), dict(size=2048),

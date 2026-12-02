@@ -489,6 +489,9 @@ def unpack_from_stream(source, output, logical, allocated):
             or source.read(map_padding).strip(b'\0')):
         raise ValueError('Sparse archive sizes disagree')
     with output.open('xb') as disk:
+        # A sparse file at its final size keeps APFS from reserving space past
+        # each streamed extent as though the file were growing sequentially.
+        disk.truncate(logical)
         for offset, remaining in extents:
             disk.seek(offset)
             while remaining:
@@ -497,7 +500,6 @@ def unpack_from_stream(source, output, logical, allocated):
                     raise ValueError('Truncated prepared root filesystem extent')
                 disk.write(block)
                 remaining -= len(block)
-        disk.truncate(logical)
     trailer = source.read(32769)
     if not 1024 + (-member.size % 512) <= len(trailer) <= 32768 or trailer.strip(b'\0'):
         raise ValueError('Unexpected data after the prepared root filesystem')
