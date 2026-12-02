@@ -37,6 +37,8 @@ Workbench は新旧それぞれの専用 HOME に各公開版を準備し、同�
 
 現行のランチャーだけを使う補足試験では、同じ初期化済み HOME で可変タグ `202648` を 3 回指定しました。各回でトークン取得 1 件と manifest 照会 1 件があり、同じ公開 digest と両 CLI の最新版を確認しました。両コマンドの中央値は 10.923 秒、全 4 プラグインの操作完了は 11.515 秒、ゲスト受信量は 727,845 B でした。[試験と再現コマンド](https://github.com/hinoshiba/dockerfiles/pull/483)
 
+この比較の後、ローカルに取り込み済みの公式 Workbench を不変の index で指定する通常の `make target=workbench` も改善しました。フルの digest、Linux arm64 の manifest と設定を Apple のローカルストアで確認できた場合に再 pull を省きます。公開版での 3 対は **3.169 → 1.440 秒（54.57% 短縮）**、ネイティブの pull 呼び出しは毎回 1 → 0、全回で非 root の Cargo と rustfmt が動きました。可変タグ、別のプラットフォーム、明示 pull は従来の取得を行います。これは `e211fab` に入った追加の変更で、空の環境・準備済みディスクの比較は上記の `7f96549` での値です。[各試行と対象条件](benchmarks/apple-first-command/public-workbench-installed-pin.json)・[実装と確認手順](https://github.com/hinoshiba/dockerfiles/pull/488)
+
 ## 個別に測った効果と負担
 
 | 変更 | 実測と条件 |
