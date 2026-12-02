@@ -765,7 +765,7 @@ class Launcher:
             import apple_rootfs  # Load trusted repository code before constraining the import path.
             import apple_kernel
             with contextlib.suppress(ImportError):  # lzma is optional; BGZF works without it.
-                import apple_rootfs_xz
+                import apple_rootfs_macos_xz
 
         # All repository modules are loaded. Late stdlib imports while the guest
         # is running must only consult the host's Python installation.
