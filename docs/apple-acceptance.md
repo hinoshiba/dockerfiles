@@ -207,3 +207,19 @@ python3 tests/workbench-screen-soak.py --image "$WORKBENCH_IMAGE" \
 タイムアウト時は選択した非公開ディレクトリに、該当ペア・起動番号、Make とゲストの有無、ウィンドウのタイトル、ゲストとホストのログ位置を保存します。取得した PTY 末尾は別ファイルに保存します。実際の Vim が生存する場合は、画面の状態を採取したあとにテスト用ファイルへの書き込みを確認します。90 秒以内の起動準備と初期のタイトル出力は従来どおり必須で、診断後もプロセスは失敗を返します。
 
 長時間試験は同じ一般ユーザーのシェルを動かし続け、再接続するたびにプロセス ID とシェル変数を照合します。端末を 116×38、91×28、40×24 に変更し、ゲスト内でも `stty size` を確認します。最後にシェルの終了とテスト用ゲストの削除を確認します。
+
+### GNU Screen 4.9.1 の起動中にウィンドウ一覧を照会する対照試験
+
+`screen -Q windows` は選択中のウィンドウに一時メッセージを出します。メッセージ表示中に繰り返すと、Screen が Vim の PTY を読むタイミングまで変わります。起動試験では、新しい Vim のタイトルがログに届き、未操作のウィンドウに初期バッファが描画されたことを先に確認してから、セッション状態と 3 窓の名前を確認します。
+
+専用の Apple サービスに Workbench を取得して、通常ユーザーのテスト HOME から次のコマンドを実行できます。制御試験は同じ Screen・Vim・初期サイズ・レイアウトを使い、Vim 起動の直前にゲートを設けて、5 秒間の連続照会と受動観察を交互に 3 対実行します。各試行の後半はキー入力もリサイズも行わず 7 秒間待ちます。
+
+```sh
+fixture=$(mktemp -d)
+mkdir -m 700 "$fixture/home" "$fixture/work"
+cp tests/screen-readiness-control.py "$fixture/work/control.py"
+HOME="$fixture/home" make test engine=apple target=workbench \
+  auto_install=n ssh_agent=n ssh_files=n docker_socket=n \
+  work_dir="$fixture/work" mount="$fixture/work" \
+  cmd="python3 '$fixture/work/control.py' --output '$fixture/work/result.json'"
+```
