@@ -1,0 +1,1460 @@
+{
+  "workbenchIndex": "sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+  "workbenchArm64": "sha256:817b80e1149dc5ce1d6eb9c41f98fd5182928b37b2941214f83c1ace8976a9ce",
+  "publishedSource": "123d2d81c047eecce2aee2ff9fc6dea5f8897993",
+  "launcherProductFiles": "7f9654989af61f1bd113e1924abaf82bb66e6646",
+  "macOS": "26.5.2",
+  "appleCLI": "1.0.0",
+  "term": "xterm-256color",
+  "mac": "Apple M1 Pro",
+  "readiness": "fresh-log-and-passive-frame-before-windows",
+  "samples": [
+    {
+      "pair": 1,
+      "reference": "public-pin",
+      "layout": "default",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 4.314,
+      "markerObservedSeconds": 3.239,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 1,
+      "reference": "public-pin",
+      "layout": "default",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 7.108,
+      "markerObservedSeconds": 6.084,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 1,
+      "reference": "public-pin",
+      "layout": "custom",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 3.915,
+      "markerObservedSeconds": 3.243
+    },
+    {
+      "pair": 1,
+      "reference": "public-pin",
+      "layout": "custom",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 6.492,
+      "markerObservedSeconds": 5.945
+    },
+    {
+      "pair": 2,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 45.958,
+      "markerObservedSeconds": 44.944,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 2,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 7.27,
+      "markerObservedSeconds": 6.16,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 2,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 45.523,
+      "markerObservedSeconds": 44.907
+    },
+    {
+      "pair": 2,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 6.593,
+      "markerObservedSeconds": 5.915
+    },
+    {
+      "pair": 3,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 46.606,
+      "markerObservedSeconds": 44.889,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 3,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 7.084,
+      "markerObservedSeconds": 5.948,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 3,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 45.9,
+      "markerObservedSeconds": 44.902
+    },
+    {
+      "pair": 3,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 6.519,
+      "markerObservedSeconds": 5.931
+    },
+    {
+      "pair": 4,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 45.912,
+      "markerObservedSeconds": 44.947,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 4,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 7.025,
+      "markerObservedSeconds": 5.945,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 4,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 45.48,
+      "markerObservedSeconds": 44.913
+    },
+    {
+      "pair": 4,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 6.663,
+      "markerObservedSeconds": 6.11
+    },
+    {
+      "pair": 5,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 45.732,
+      "markerObservedSeconds": 44.923,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 5,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 7.027,
+      "markerObservedSeconds": 6.001,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 5,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 45.445,
+      "markerObservedSeconds": 44.807
+    },
+    {
+      "pair": 5,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 6.798,
+      "markerObservedSeconds": 6.207
+    },
+    {
+      "pair": 6,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 45.84,
+      "markerObservedSeconds": 44.905,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 6,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 7.231,
+      "markerObservedSeconds": 6.267,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 6,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 45.86,
+      "markerObservedSeconds": 45.28
+    },
+    {
+      "pair": 6,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 7.03,
+      "markerObservedSeconds": 6.393
+    },
+    {
+      "pair": 7,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 45.763,
+      "markerObservedSeconds": 44.889,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 7,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 7.26,
+      "markerObservedSeconds": 6.397,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 7,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 45.826,
+      "markerObservedSeconds": 45.245
+    },
+    {
+      "pair": 7,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 6.783,
+      "markerObservedSeconds": 6.117
+    },
+    {
+      "pair": 8,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 46.376,
+      "markerObservedSeconds": 45.217,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 8,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 7.273,
+      "markerObservedSeconds": 6.38,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 8,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 45.717,
+      "markerObservedSeconds": 45.087
+    },
+    {
+      "pair": 8,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 6.471,
+      "markerObservedSeconds": 5.913
+    },
+    {
+      "pair": 9,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 46.316,
+      "markerObservedSeconds": 45.438,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 9,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 7.609,
+      "markerObservedSeconds": 6.228,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 9,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 46.609,
+      "markerObservedSeconds": 45.173
+    },
+    {
+      "pair": 9,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 7.179,
+      "markerObservedSeconds": 6.526
+    },
+    {
+      "pair": 10,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 46.096,
+      "markerObservedSeconds": 45.197,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 10,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 6.801,
+      "markerObservedSeconds": 5.945,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 10,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 45.971,
+      "markerObservedSeconds": 45.383
+    },
+    {
+      "pair": 10,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 6.53,
+      "markerObservedSeconds": 5.947
+    },
+    {
+      "pair": 11,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 47.134,
+      "markerObservedSeconds": 45.863,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 11,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 7.768,
+      "markerObservedSeconds": 6.68,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 11,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 46.764,
+      "markerObservedSeconds": 46.104
+    },
+    {
+      "pair": 11,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 6.851,
+      "markerObservedSeconds": 5.934
+    },
+    {
+      "pair": 12,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 46.396,
+      "markerObservedSeconds": 45.243,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 12,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 7.166,
+      "markerObservedSeconds": 5.997,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 12,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 45.574,
+      "markerObservedSeconds": 45.082
+    },
+    {
+      "pair": 12,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 6.547,
+      "markerObservedSeconds": 5.928
+    },
+    {
+      "pair": 13,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 47.341,
+      "markerObservedSeconds": 45.465,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 13,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 7.7,
+      "markerObservedSeconds": 5.988,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 13,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 45.947,
+      "markerObservedSeconds": 45.252
+    },
+    {
+      "pair": 13,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 6.64,
+      "markerObservedSeconds": 6.053
+    },
+    {
+      "pair": 14,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 45.965,
+      "markerObservedSeconds": 45.056,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 14,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 6.792,
+      "markerObservedSeconds": 5.906,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 14,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 45.404,
+      "markerObservedSeconds": 44.863
+    },
+    {
+      "pair": 14,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 6.542,
+      "markerObservedSeconds": 5.958
+    },
+    {
+      "pair": 15,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 45.857,
+      "markerObservedSeconds": 44.889,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 15,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 7.146,
+      "markerObservedSeconds": 6.142,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 15,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 45.359,
+      "markerObservedSeconds": 44.804
+    },
+    {
+      "pair": 15,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 6.733,
+      "markerObservedSeconds": 6.189
+    },
+    {
+      "pair": 16,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 45.921,
+      "markerObservedSeconds": 44.841,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 16,
+      "reference": "local-tag-of-identical-index",
+      "layout": "default",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 7.118,
+      "markerObservedSeconds": 6.019,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "do_select",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ]
+    },
+    {
+      "pair": 16,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 1,
+      "status": "passed",
+      "seconds": 45.31,
+      "markerObservedSeconds": 44.732
+    },
+    {
+      "pair": 16,
+      "reference": "local-tag-of-identical-index",
+      "layout": "custom",
+      "boot": 2,
+      "status": "passed",
+      "seconds": 6.606,
+      "markerObservedSeconds": 6.041
+    }
+  ],
+  "activeFailureDetails": [],
+  "passed": 64,
+  "failed": 0,
+  "runner": "cbb44eddb5b1e556cf94dac68465c7274aa6c2f7",
+  "testChecksums": {
+    "workbench-screen-smoke.py": "4d347cd4d963618a6149ffdc39d5a17444ab713406700a4061596745d5a2a75c",
+    "screen_readiness.py": "387363ea9b77fa727df8c2b959711b283ed371b44378f1cfb9800e8425befe75"
+  },
+  "additionalDirectPublicPin": {
+    "host": "da2db4e56ea52d7b2aa52f7f1698a0b2e761f9aa",
+    "public": "hinoshiba/workbench:202648@sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+    "index": "sha256:b48c41e01aba012974d5ff76c0af50636044ac8568491819735124dee0d9e918",
+    "arm64": "sha256:817b80e1149dc5ce1d6eb9c41f98fd5182928b37b2941214f83c1ace8976a9ce",
+    "tests": "cbb44eddb5b1e556cf94dac68465c7274aa6c2f7",
+    "testChecksums": {
+      "workbench-screen-smoke.py": "4d347cd4d963618a6149ffdc39d5a17444ab713406700a4061596745d5a2a75c",
+      "screen_readiness.py": "387363ea9b77fa727df8c2b959711b283ed371b44378f1cfb9800e8425befe75"
+    },
+    "productTreeUnchanged": true,
+    "result": 0,
+    "boots": [
+      {
+        "pair": 1,
+        "layout": "default",
+        "boot": 1,
+        "markerObservedSeconds": 1.387,
+        "initialDisplay": {
+          "lines": 22,
+          "nonemptyLines": 22,
+          "containsVim": true,
+          "containsEmptyBuffer": true,
+          "containsScreenStart": false
+        },
+        "vimState": [
+          {
+            "name": "vim",
+            "state": "S",
+            "uid": 501,
+            "stdinTTY": true,
+            "ttyDimensions": [
+              22,
+              72
+            ],
+            "waitChannel": "do_select",
+            "children": [],
+            "activeSyscall": 72,
+            "readCalls": 376,
+            "writeCalls": 4
+          }
+        ],
+        "status": "passed",
+        "seconds": 2.787
+      },
+      {
+        "pair": 1,
+        "layout": "default",
+        "boot": 2,
+        "markerObservedSeconds": 6.275,
+        "initialDisplay": {
+          "lines": 22,
+          "nonemptyLines": 22,
+          "containsVim": true,
+          "containsEmptyBuffer": true,
+          "containsScreenStart": false
+        },
+        "vimState": [
+          {
+            "name": "vim",
+            "state": "S",
+            "uid": 501,
+            "stdinTTY": true,
+            "ttyDimensions": [
+              22,
+              72
+            ],
+            "waitChannel": "do_select",
+            "children": [],
+            "activeSyscall": 72,
+            "readCalls": 377,
+            "writeCalls": 4
+          }
+        ],
+        "status": "passed",
+        "seconds": 7.395
+      },
+      {
+        "pair": 1,
+        "layout": "custom",
+        "boot": 1,
+        "markerObservedSeconds": 1.392,
+        "status": "passed",
+        "seconds": 2.21
+      },
+      {
+        "pair": 1,
+        "layout": "custom",
+        "boot": 2,
+        "markerObservedSeconds": 6.315,
+        "status": "passed",
+        "seconds": 7.208
+      }
+    ]
+  }
+}
