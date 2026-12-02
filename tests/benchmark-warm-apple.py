@@ -38,7 +38,7 @@ def retained_packages(home, image):
     return {name: (directory / name).stat().st_size for name in names if (directory / name).is_file()}
 
 
-def measurement(repository, home, project, environment, image, reference, target, directory):
+def measurement(repository, home, project, environment, image, reference, target, directory, *, stock=False):
     env = dict(environment, HOME=str(home))
     requests = directory / 'requests'
     requests.touch()
@@ -54,8 +54,16 @@ def measurement(repository, home, project, environment, image, reference, target
     started = time.monotonic()
     _, tool = cold.first_command(args, env, repository, ai, ai, milestones)
     stages = cold.stage_receipt(events, milestones, started)
-    if 'privateCloneInstalled' not in stages:
-        raise RuntimeError('Expected a fresh private clone of the prepared disk')
+    if stock:
+        app = Path(env['CONTAINER_APP_ROOT'])
+        cold.native_pinned_reference(app, reference, image)
+        snapshot = app / 'snapshots' / image['manifest']['digest'][7:] / 'snapshot'
+        if 'privateCloneInstalled' in stages or not snapshot.is_file():
+            raise RuntimeError('Expected the ordinary local OCI image and snapshot')
+    else:
+        if 'privateCloneInstalled' not in stages:
+            raise RuntimeError('Expected a fresh private clone of the prepared disk')
+        cold.prepared_template(home, image, reference, 'compactArchive' in image)
     if ai:
         cold.verify_latest(tool, expected)
         if cold.npm_latest_versions() != expected:
@@ -63,7 +71,6 @@ def measurement(repository, home, project, environment, image, reference, target
         tool['retainedPackageBytes'] = retained_packages(home, image)
     elif len(tool['versions']) != 2:
         raise RuntimeError('Expected Cargo and rustfmt in the real Workbench guest')
-    cold.prepared_template(home, image, reference, 'compactArchive' in image)
     if json.loads(cold.run(['container', 'volume', 'ls', '--format', 'json'], env)):
         raise RuntimeError('A run left a temporary guest volume behind')
     return dict(**tool, stages=stages, launcherHTTPRequestAttempts=dict(Counter(requests.read_text().splitlines())))
@@ -74,14 +81,16 @@ def benchmark(options):
     public = PublicImage(options.candidate, options.image)
     digest = options.digest or public.current_index()[0]
     image = public.inventory(digest)
+    previous = public.inventory(options.previous_stock_digest) if options.previous_stock_digest else None
     references = {'pin': options.image + '@' + digest}
-    if not ai:
+    if not ai and previous is None:
         references = {'tag': options.image, **references}
     sources = {'old': options.baseline.resolve(), 'new': options.candidate.resolve()}
     revisions = {name: cold.run(['git', '-C', str(path), 'rev-parse', 'HEAD']).strip()
                  for name, path in sources.items()}
     rows = []
     priming = []
+    baseline_priming = []
     with cold.private_fixture(options, options.target) as (directory, app, home, project, _, env):
         cold.guard_private_start(directory, env)
         homes = dict(new=home, old=home)
@@ -89,9 +98,17 @@ def benchmark(options):
         def launch(label, mode):
             if mode == 'tag' and public.current_index()[0] != digest:
                 raise RuntimeError('The public tag changed during the comparison')
+            stock = label == 'old' and previous is not None
+            reference = options.image + '@' + options.previous_stock_digest if stock else references[mode]
+            selected = previous if stock else image
             with tempfile.TemporaryDirectory(dir=directory) as bucket:
-                result = measurement(sources[label], homes[label], project, env, image, references[mode],
-                                     options.target, Path(bucket))
+                result = measurement(sources[label], homes[label], project, env, selected, reference,
+                                     options.target, Path(bucket), stock=stock)
+            if previous is not None:
+                result.update(delivery='stock-oci' if stock else 'prepared-ext4', image=reference,
+                              publicIndex=selected['index']['digest'], manifest=selected['manifest']['digest'],
+                              makeTarget='test', appleRootfsArgument=None)
+
             if not cold.owns(app):
                 raise RuntimeError('The benchmark no longer owns the Apple endpoint')
             return result
@@ -102,12 +119,18 @@ def benchmark(options):
             # Old launchers rewrite their legacy reference. Give each version an
             # independent warm receipt while APFS shares the identical disk blocks.
             homes['old'] = directory / 'previous-home'
-            caches = Path('Library/Caches/dockerfiles')
-            (homes['old'] / caches.parent).mkdir(parents=True)
-            subprocess.run(['cp', '-cRp', str(home / caches), str(homes['old'] / caches)], check=True)
+            if previous is not None:
+                # A historical ordinary launcher needs its own clean HOME and local image.
+                homes['old'].mkdir(mode=0o700)
+            else:
+                caches = Path('Library/Caches/dockerfiles')
+                (homes['old'] / caches.parent).mkdir(parents=True)
+                subprocess.run(['cp', '-cRp', str(home / caches), str(homes['old'] / caches)], check=True)
         for label in sources:
             for mode in references:
-                launch(label, mode)
+                warmup = launch(label, mode)
+                if previous is not None and label == 'old':
+                    baseline_priming.append(warmup)
         for pair in range(1, options.samples + 1):
             for mode in references:
                 for label in (('old', 'new') if pair % 2 else ('new', 'old')):
@@ -118,9 +141,12 @@ def benchmark(options):
             raise RuntimeError('The final public tag differs from the initial tag')
     if ai and len({tuple(sorted(row['aiVersions'].items())) for row in rows}) != 1:
         raise RuntimeError('The two vendors changed versions between compared samples')
-    return dict(image=options.image, publicIndex=digest, arm64=image['manifest']['digest'], sources=revisions,
-                target=options.target, samples=rows, candidatePriming=priming, sharedHome=ai,
-                foreground=ai, privateServiceStopped=True, privateStoreRemoved=not directory.exists())
+    report = dict(image=options.image, publicIndex=digest, arm64=image['manifest']['digest'], sources=revisions,
+                  target=options.target, samples=rows, candidatePriming=priming, sharedHome=ai,
+                  foreground=ai, privateServiceStopped=True, privateStoreRemoved=not directory.exists())
+    if previous is not None:
+        report['baselinePriming'] = baseline_priming
+    return report
 
 
 if __name__ == '__main__':
@@ -128,6 +154,7 @@ if __name__ == '__main__':
     parser.add_argument('--target', choices=('workbench', 'claude', 'codex'), default='workbench')
     parser.add_argument('--image', help='Official mutable repository and tag, defaulting to latest')
     parser.add_argument('--digest', help='Immutable index expected for this comparison')
+    parser.add_argument('--previous-stock-digest', help='Compare a previous pinned default OCI Workbench against the prepared candidate')
     parser.add_argument('--baseline', required=True, type=Path)
     parser.add_argument('--candidate', required=True, type=Path)
     parser.add_argument('--output', required=True, type=Path)
@@ -140,4 +167,9 @@ if __name__ == '__main__':
     opts.image = opts.image or repository + ':latest'
     if opts.samples < 1 or '@' in opts.image or cold.public_product_reference(opts.image)[0] != repository:
         parser.error('Use the target’s official public tag and a positive sample count')
+    if opts.previous_stock_digest:
+        if (opts.target != 'workbench' or not opts.digest or opts.previous_stock_digest == opts.digest):
+            parser.error('--previous-stock-digest needs two distinct Workbench indexes and --digest')
+        for pin in (opts.previous_stock_digest, opts.digest):
+            cold.public_product_reference(opts.image + '@' + pin)
     opts.output.write_text(json.dumps(benchmark(opts), indent=2) + '\n')
