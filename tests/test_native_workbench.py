@@ -1,5 +1,6 @@
 from pathlib import Path
 import sys
+import asyncio
 import contextlib
 import concurrent.futures
 import os
@@ -14,7 +15,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from native_workbench import Project, Session, automatic_probe, native_command
+from native_workbench import HEADER, Project, Session, automatic_probe, native_command, receive
 
 
 class NativeCommandTests(unittest.TestCase):
@@ -118,6 +119,96 @@ class NativeSessionTests(unittest.TestCase):
                     self.assertRegex(pinned, r'^localhost/[a-z0-9]+(?:-[a-z0-9]+)*@sha256:[a-f0-9]{64}$')
                 cli.assert_any_call('image', 'tag', 'tool:1', pinned)
                 cli.assert_any_call('image', 'delete', pinned)
+
+
+class NativeOutputTests(unittest.IsolatedAsyncioTestCase):
+    async def test_each_channel_and_exit_status_survive_shared_socket_backpressure(self):
+        await self.exercise_backpressure()
+
+    async def test_disconnect_and_cancel_clean_up_the_blocked_native_child(self):
+        for stop in ('disconnect', 'cancel'):
+            with self.subTest(stop=stop):
+                await self.exercise_backpressure(stop)
+
+    async def exercise_backpressure(self, stop=None):
+        session = Session('true', ['tool:1'])
+        session.session_id = 'output-test'
+        session.images['tool:1'] = 'local-image'
+        data = {b'O': bytes(range(256)) * 400 + b'\n\n', b'R': b'stderr\x00' * 15000}
+        child = mock.Mock(stdin=None, returncode=None if stop else 17, wait=mock.AsyncMock(return_value=17))
+        for name, kind in (('stdout', b'O'), ('stderr', b'R')):
+            pipe = asyncio.StreamReader()
+            pipe.feed_data(data[kind])
+            pipe.feed_eof()
+            setattr(child, name, pipe)
+
+        sender, peer = socket.socketpair()
+        sender.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
+        peer.setblocking(False)
+        reader, writer = await asyncio.open_unix_connection(sock=sender)
+        writer.transport.set_write_buffer_limits(high=0)
+        blocked = asyncio.Event()
+        waiting = maximum = 0
+        drain = writer.drain
+
+        async def observe_drain():
+            nonlocal waiting, maximum
+            if not writer.transport.get_write_buffer_size():
+                return await drain()
+            waiting += 1
+            maximum = max(maximum, waiting)
+            blocked.set()
+            try:
+                await drain()
+            finally:
+                waiting -= 1
+
+        try:
+            with mock.patch('native_workbench.asyncio.create_subprocess_exec', return_value=child) as spawn, \
+                    mock.patch.object(writer, 'drain', observe_drain):
+                handler = asyncio.create_task(session.handle(reader, writer))
+                try:
+                    argv = ['run', '--rm', '--read-only', '--network', 'none', 'tool:1', 'true']
+                    request = json.dumps(argv).encode()
+                    await asyncio.get_running_loop().sock_sendall(peer, HEADER.pack(b'Q', len(request)) + request)
+                    # Let both ready child pipes reach the writer before the peer starts reading.
+                    await asyncio.wait_for(blocked.wait(), 3)
+                    if stop:
+                        if stop == 'disconnect':
+                            peer.close()
+                        else:
+                            handler.cancel()
+                        with contextlib.suppress(asyncio.CancelledError):
+                            await asyncio.wait_for(handler, 3)
+                        child.kill.assert_called_once_with()
+                        self.assertEqual([call.args[1] for call in spawn.call_args_list], ['run', 'delete'])
+                        self.assertFalse(session.busy)
+                        return
+                    client, connection = await asyncio.open_unix_connection(sock=peer)
+                    try:
+                        self.assertEqual(await receive(client), (b'A', b''))
+                        received = {b'O': bytearray(), b'R': bytearray()}
+                        while True:
+                            kind, payload = await asyncio.wait_for(receive(client), 3)
+                            if kind == b'X':
+                                self.assertEqual(payload, bytes([17]))
+                                break
+                            received[kind].extend(payload)
+                        self.assertEqual(received, data)
+                        self.assertEqual(maximum, 1)
+                    finally:
+                        connection.close()
+                        await connection.wait_closed()
+                finally:
+                    if not handler.done():
+                        handler.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await handler
+        finally:
+            peer.close()
+            writer.close()
+            with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+                await writer.wait_closed()
 
 
 class NativeClientTests(unittest.TestCase):

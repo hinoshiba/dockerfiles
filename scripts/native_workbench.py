@@ -303,6 +303,7 @@ class Session:
             stdin=asyncio.subprocess.PIPE if interactive else subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
         output_bytes = 0
+        output_lock = asyncio.Lock()
 
         async def output(pipe, kind):
             nonlocal output_bytes
@@ -310,8 +311,10 @@ class Session:
                 output_bytes += len(data)
                 if output_bytes > MAX_IO:
                     raise ValueError('output exceeds 16 MiB')
-                send(writer, kind, data)
-                await writer.drain()
+                # macOS system Python allows a single drain waiter per connection.
+                async with output_lock:
+                    send(writer, kind, data)
+                    await writer.drain()
 
         async def input_stream():
             received = 0
