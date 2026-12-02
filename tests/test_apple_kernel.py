@@ -222,14 +222,17 @@ class AppleKernelTests(unittest.TestCase):
         self.download.side_effect = slow
         first_runtime = SimpleNamespace(call=self.service.call)
         second_runtime = SimpleNamespace(call=self.service.call)
+        first_lookup, second_lookup = Mock(), Mock()
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-            first = pool.submit(kernel.prepare, first_runtime, False, self.root)
+            first = pool.submit(kernel.prepare, first_runtime, False, self.root, on_new_store=first_lookup)
             self.assertTrue(entered.wait(3))
-            second = pool.submit(kernel.prepare, second_runtime, True, self.root)
+            second = pool.submit(kernel.prepare, second_runtime, True, self.root, on_new_store=second_lookup)
             release.set()
             self.assertTrue(first.result(timeout=5))
             second.result(timeout=5)
         self.download.assert_called_once()
+        first_lookup.assert_called_once_with()
+        second_lookup.assert_not_called()
         self.assertEqual(first_runtime.new_apple_init, (self.root.resolve(), self.service.init_image))
         self.assertFalse(hasattr(second_runtime, 'new_apple_init'))
 
@@ -269,9 +272,66 @@ class AppleKernelTests(unittest.TestCase):
             runtime.ensure.side_effect = start
             launcher = Launcher(Options(), runtime)
             launcher.ensure_runtime('test')
-            self.assertEqual(launcher.initial_ai_lookup.result(), launcher.o.image)
+            self.assertEqual(launcher.initial_image_lookup.result(), launcher.o.image)
             self.assertEqual(resolve.call_args.args, (launcher.o.image,))
             self.assertIn('config_pool', resolve.call_args.kwargs)
+
+    def test_workbench_only_resolves_metadata_if_creating_the_native_store(self):
+        for creates_store in (True, False):
+            with self.subTest(creates_store=creates_store):
+                entered, booting = threading.Event(), threading.Event()
+
+                def resolve(image, *, config_pool, cold_public_ai):
+                    self.assertFalse(cold_public_ai)
+                    entered.set()
+                    self.assertTrue(booting.wait(3))
+                    return image
+
+                def ensure(*, compact_kernel, on_new_store):
+                    self.assertTrue(compact_kernel)
+                    self.assertFalse(entered.is_set())
+                    if creates_store:
+                        on_new_store()
+                        self.assertTrue(entered.wait(3))
+                    booting.set()
+
+                with patch.dict(os.environ, DF_TARGET='workbench', DF_CREATER='hinoshiba',
+                                DF_LOCALIMG='', DF_NATIVE_IMAGES='', DF_APPLE_ROOTFS='auto',
+                                CONTAINER_DEFAULT_PLATFORM='linux/arm64', CONTAINER_APP_ROOT=str(self.root)), \
+                        patch('launch.shutil.which', return_value='/usr/local/bin/container'), \
+                        patch('apple_rootfs.Delivery.resolve', side_effect=resolve) as lookup:
+                    runtime = Mock(engine='apple')
+                    runtime.ensure.side_effect = ensure
+                    launcher = Launcher(Options(), runtime)
+                    launcher.ensure_runtime('start')
+                    if creates_store:
+                        self.assertEqual(launcher.initial_image_lookup.result(), launcher.o.image)
+                    else:
+                        self.assertIsNone(launcher.initial_image_lookup)
+                        lookup.assert_not_called()
+
+    def test_worker_limit_leaves_workbench_foreground_resolution_available(self):
+        with patch.dict(os.environ, DF_TARGET='workbench', DF_CREATER='hinoshiba', DF_LOCALIMG='',
+                        DF_NATIVE_IMAGES='', DF_APPLE_ROOTFS='auto', CONTAINER_DEFAULT_PLATFORM='linux/arm64',
+                        CONTAINER_APP_ROOT=str(self.root)), patch('launch.shutil.which', return_value='container'), \
+                patch('concurrent.futures.ThreadPoolExecutor.submit', side_effect=RuntimeError("can't start new thread")):
+            runtime = Mock(engine='apple')
+            runtime.ensure.side_effect = lambda *, compact_kernel, on_new_store: on_new_store()
+            launcher = Launcher(Options(), runtime)
+            launcher.ensure_runtime('test')
+            self.assertIsNone(launcher.initial_image_lookup)
+            runtime.ensure.assert_called_once()
+
+    def test_workbench_nonlaunch_and_native_session_defer_registry_lookup(self):
+        for action, native_images in [('attach', ''), ('pull', ''), ('native-workbench', ''), ('all', 'ubuntu')]:
+            with self.subTest(action=action), patch.dict(
+                    os.environ, DF_TARGET='workbench', DF_CREATER='hinoshiba', DF_LOCALIMG='',
+                    DF_NATIVE_IMAGES=native_images, DF_APPLE_ROOTFS='auto', CONTAINER_DEFAULT_PLATFORM='linux/arm64',
+                    CONTAINER_APP_ROOT=str(self.root)), patch('apple_rootfs.Delivery.resolve') as lookup:
+                runtime = Mock(engine='apple')
+                Launcher(Options(), runtime).ensure_runtime(action)
+                lookup.assert_not_called()
+                runtime.ensure.assert_called_once_with(compact_kernel=action in ('all', 'native-workbench'))
 
     def test_existing_template_cache_defers_lookup_until_native_image_preference_is_known(self):
         from apple_rootfs import cache_path

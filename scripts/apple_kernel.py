@@ -161,7 +161,7 @@ def prefetch_init(runtime, root, reference):
                 process.wait()
 
 
-def prepare(runtime, available, app_root):
+def prepare(runtime, available, app_root, *, on_new_store=None):
     # Apple's default Application Support path is based on the login user's
     # home. An explicit --app-root is needed for isolated/custom stores.
     root = store_path(app_root)
@@ -187,6 +187,8 @@ def prepare(runtime, available, app_root):
             if not new_store(root):
                 return False
             pending.write_text('starting')
+            if on_new_store is not None:
+                on_new_store()
         if not running:
             opts = ['--app-root', str(app_root)] if app_root else []
             runtime.call(['system', 'start', *opts, '--disable-kernel-install'])

@@ -211,19 +211,41 @@ elif argv[:1] == ["run"]:
         return [json.loads(line) for line in self.calls_path.read_text().splitlines()]
 
     def test_early_root_stream_requires_a_confirmed_empty_native_image_inventory(self):
-        for status, output, preferred in [(0, 'hinoshiba/claude-codex:latest\n', True), (1, '', False)]:
-            with self.subTest(status=status), mock.patch.dict(os.environ, self.env, clear=True), \
-                    mock.patch.dict(os.environ, DF_TARGET='codex', DF_APPLE_ROOTFS='auto'), \
+        for target, status, preferred in [('codex', 0, True), ('codex', 1, False),
+                                           ('workbench', 0, True), ('workbench', 1, False)]:
+            with self.subTest(target=target, status=status), mock.patch.dict(os.environ, self.env, clear=True), \
+                    mock.patch.dict(os.environ, DF_TARGET=target, DF_APPLE_ROOTFS='auto'), \
                     mock.patch('apple_kernel.active_root', return_value=self.base), contextlib.ExitStack() as resources:
                 runtime = mock.Mock(engine='apple', new_apple_init=(self.base, 'vminit'))
-                runtime.call.return_value = subprocess.CompletedProcess([], status, output, '')
-                runtime.image_exists.return_value = preferred
                 launcher = Launcher(Options(), runtime)
-                launcher.initial_ai_lookup = mock.Mock()
+                runtime.call.return_value = subprocess.CompletedProcess([], status, launcher.o.image if preferred else '', '')
+                runtime.image_exists.return_value = preferred
+                launcher.initial_image_lookup = mock.Mock()
                 self.assertIsNone(launcher.prepared_root(resources))
-                launcher.initial_ai_lookup.result.assert_not_called()
+                launcher.initial_image_lookup.result.assert_not_called()
                 if status == 0:
                     runtime.image_exists.assert_called_once_with(launcher.o.image)
+
+    def test_workbench_cold_registry_failure_obeys_explicit_or_auto_delivery(self):
+        from concurrent.futures import Future
+        from urllib.error import HTTPError
+
+        for mode in ('auto', 'y'):
+            with self.subTest(mode=mode), mock.patch.dict(os.environ, self.env, clear=True), \
+                    mock.patch.dict(os.environ, DF_TARGET='workbench', DF_APPLE_ROOTFS=mode), \
+                    mock.patch('apple_kernel.active_root', return_value=self.base), \
+                    mock.patch('apple_rootfs.guest_volume') as volume, contextlib.ExitStack() as resources:
+                runtime = mock.Mock(engine='apple', new_apple_init=(self.base, 'vminit'))
+                runtime.call.return_value = subprocess.CompletedProcess([], 0, '', '')
+                launcher = Launcher(Options(), runtime)
+                launcher.initial_image_lookup = Future()
+                launcher.initial_image_lookup.set_exception(HTTPError('https://registry.test', 503, 'Unavailable', {}, None))
+                if mode == 'auto':
+                    self.assertIsNone(launcher.prepared_root(resources))
+                else:
+                    with self.assertRaises(HTTPError):
+                        launcher.prepared_root(resources)
+                volume.assert_not_called()
 
     def test_cold_plugins_and_warm_package_reuse_follow_volume_selection(self):
         for cached, bad_shim, retain in [(False, False, 'y'), (True, False, 'y'), (True, False, 'n'), (False, True, 'y')]:
@@ -263,7 +285,7 @@ elif argv[:1] == ["run"]:
                 runtime = mock.Mock(engine='apple', new_apple_init=(self.base, 'vminit'))
                 runtime.call.return_value = subprocess.CompletedProcess([], 0, '', '')
                 launcher = Launcher(Options(), runtime)
-                launcher.initial_ai_lookup = mock.Mock()
+                launcher.initial_image_lookup = mock.Mock()
                 with mock.patch.object(launcher, 'ai_prefetch_options', return_value=(True, True)):
                     prepared = launcher.prepared_root(resources)
                     if bad_shim:
