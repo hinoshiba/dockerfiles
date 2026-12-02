@@ -4,23 +4,25 @@ Apple M1 Pro（10コア、16 GiB）、macOS 26.5.2、Apple container 1.0.0 で�
 
 ## 今回の変更前後を同じ Mac で比較
 
-各コールド試行は Apple のサービスを停止した状態から開始し、空の専用イメージストアと HOME を作りました。通常の `make` で起動し、サービス、カーネル、vminit、取得・展開、一般ユーザーの初期化を含めています。順番は旧・新、新・旧、旧・新とし、各列は 3 回の中央値です。インターネット帯域は制限していません。
+各コールド試行は Apple のサービスを停止した状態から開始し、空の専用イメージストアと HOME を作りました。今回の 3 対は `make test` に実コマンドを渡し、配布方法は既定値のまま、サービス、カーネル、vminit、取得・展開、一般ユーザーの初期化を含めています。順番は旧・新、新・旧、旧・新とし、各列は 3 回の中央値です。インターネット帯域は制限していません。
 
 | 操作 | 開始時（秒） | 最終版（秒） | 短縮率 | 各試行 |
 | --- | ---: | ---: | ---: | --- |
 | 空から Workbench の Cargo・rustfmt | 69.469 | 19.421 | 72.04% | [通常の既定値での全 6 回](benchmarks/apple-optimization-2026-12-02/cold-workbench.json) |
 | 空から最新版の Codex → Claude、両コマンド終了 | 40.387 | 40.020 | 0.91% | [両 CLI の全 6 回](benchmarks/apple-optimization-2026-12-02/cold-codex.json) |
-| 同じ起動で全 4 プラグインの操作完了 | 40.929 | 40.534 | 0.97% | [各プラグインの版、ハッシュ、実行時刻](benchmarks/apple-optimization-2026-12-02/cold-codex.json) |
+| 同じ起動で全 4 プラグインの操作完了 | 40.929 | 40.534 | 0.96% | [各プラグインの版、ハッシュ、実行時刻](benchmarks/apple-optimization-2026-12-02/cold-codex.json) |
 
 Workbench の旧版は OCI、新版は準備済み XZ を自動選択し、どちらも Cargo 1.100.0、rustfmt 1.11.0 を確認しました。AI の開始時点はすでに準備済みディスクを使用していました。両 CLI では Codex 0.173.0 と Claude Code 2.1.334 を実行し、`cc@sendbird`、`codex@openai-codex`、`security-guidance@claude-plugins-official`、`ecc@dockerfiles-ecc` の各機能をオフラインで検査しました。課金対象のモデル呼び出しは行っていません。
 
-AI の全機能までの 3 対は 43.064 → 48.935、40.929 → 40.534、40.763 → 40.378 秒で、今回の開始時点に対するコールド 50% 短縮には届きませんでした。新旧とも中央値に当たる第 2 対の新版では、開始から検証済みディスクの完成まで 22.546 秒かかっています。両コマンドまでのゲスト受信量は中央値 13.02 → 40.36 MB で、差の原因は特定できていません。[端末・ディスク・プラグインの時刻記録](benchmarks/apple-optimization-2026-12-02/cold-codex.json)
+AI の全機能までの 3 対は 43.064 → 48.935、40.929 → 40.534、40.763 → 40.378 秒で、今回の開始時点に対するコールド 50% 短縮には届きませんでした。新旧とも中央値に当たる第 2 対の新版では、開始から検証済みディスクの完成まで 22.546 秒かかっています。両コマンドまでのゲスト受信量は中央値 13.02 → 40.36 MB で、差の原因は特定できていません。準備済みディスクの取得要求から検証完了までを仮にゼロとしても、他の段階を固定すると両 CLI まで 20.98 秒残り、開始時の半分に相当する 20.19 秒を上回ります。[重複を除いた時間内訳](https://github.com/hinoshiba/dockerfiles/issues/445#issuecomment-7343697737)・[端末・ディスク・プラグインの時刻記録](benchmarks/apple-optimization-2026-12-02/cold-codex.json)
+
+同じ最終公開版で通常のフォアグラウンド起動 `make target=claude` も 1 回計測しました。Claude は 40.597 秒、続く Codex の完了は 40.626 秒、全プラグインの操作完了は 41.174 秒でした。[通常起動の各時刻](benchmarks/apple-optimization-2026-12-02/cold-claude-foreground.json)
 
 ## 個別に測った効果と負担
 
 | 変更 | 実測と条件 |
 | --- | --- |
-| Workbench の公開ディスク | 最終版は BGZF 884,721,795 B、XZ 541,637,452 B。空の環境には小さい形式を選び、古いクライアントには同じ内容の BGZF を配布する。最終公開ジョブの準備・検証・公開は Workbench 356.5 秒、AI 383.2 秒。[公開記録](benchmarks/apple-optimization-2026-12-02/release.json) |
+| Workbench の公開ディスク | 最終版は BGZF 884,721,795 B、XZ 541,637,452 B。空の環境には小さい形式を選び、BGZF に対応する旧クライアントには同じ内容の BGZF を配布する。最終公開ジョブの準備・検証・公開は Workbench 356.5 秒、AI 383.2 秒。[公開記録](benchmarks/apple-optimization-2026-12-02/release.json) |
 | XZ 展開のメモリ | 先行公開版の取得・展開時の最大 RSS は Workbench 375.6 → 317.9 MiB、AI 407.5 → 303.9 MiB。所要時間はそれぞれ 0.30 秒と 0.10 秒増えた。公開バイト、全 extent の位置と内容は新旧で一致した。[8 回の実測](benchmarks/apple-first-command/macos-xz-restore.json) |
 | 起動後の EXT4 書き込み | 同一の準備済みユーザーキャッシュを持つ実 AI ゲストで、コマンド開始から 120 秒の仮想ブロック端末への書き込みが 8,557,682,688 → 167,936 B。APFS クローン割当の最大増加は逆に 180,224 → 311,296 B。物理 SSD の書込量は未計測。[ゲストとホストの各時点の値](https://github.com/hinoshiba/dockerfiles/issues/448) |
 | 取得中の別ゲストへの影響 | 同じ HOME で新しい AI ディスクを取得しているとき、準備済み Workbench の Cargo と rustfmt が 15.659 → 2.576 秒（83.55% 短縮、3 対）。単独の補足は 2.437 → 2.433 秒。明示的な掃除は実行中の取得を引き続き待つ。[各回の時刻](benchmarks/public-apple-concurrent-workbench.json) |
@@ -29,6 +31,12 @@ AI の全機能までの 3 対は 43.064 → 48.935、40.929 → 40.534、40.763
 | PR のビルド費用 | Workbench・AI の両方を検証する runner 時間合計は 16 分 48 秒 → 7 分 1.5 秒（58.18% 減）。8 イメージ全体では 23 分 54 秒 → 13 分 19 秒（44.28% 減）。別のホスト専用 PR では不要な 841 runner 秒を観測し、検証したマージ結果の正しい親との差分を使うようにした。[共有ビルドの実測](https://github.com/hinoshiba/dockerfiles/pull/456)・[変更対象の判定](https://github.com/hinoshiba/dockerfiles/pull/470) |
 
 各行は別々の比較です。時間、転送サイズ、ゲスト受信量、仮想ディスク書き込み、runner 時間は個別の指標で、請求額・総 TLS 通信量・モデルのトークン料金は測定していません。CPython の同一 bytecode の重複排除で圧縮済み Python レイヤーは 6.29 MB 小さくなりました。ARM64 BCJ は XZ の配布を 3.91% 小さくできましたが、旧デコーダーを保つと追加で 565.77 MB を保存するため採用を見送りました。ECC プラグインの登録順序変更も、実機で短縮を再現できず現行順序を保ちました。[CPython のレイヤー計測](https://github.com/hinoshiba/dockerfiles/issues/431)・[BCJ の比較](https://github.com/hinoshiba/dockerfiles/issues/440)・[ECC の比較](https://github.com/hinoshiba/dockerfiles/issues/432)
+
+## 公開直後の動作と復旧
+
+最終版の通常 OCI タグの昇格完了から Apple ディスク付きの両タグがそろうまで、Workbench は 6 分 42 秒、AI は 13 分 05 秒かかりました。先行公開時はそれぞれ 7 分 00 秒、14 分 06 秒です。空の Mac でこの間に起動すると、`apple_rootfs=auto` は通常 OCI を使い、`apple_rootfs=y` は準備済みディスクが必要なため失敗します。直前の完成済み index を digest で固定すると、そのディスクが利用できます。BGZF と XZ を併存させるため、レジストリでは XZ の分だけ Workbench 541,637,452 B、AI 588,859,944 B の追加オブジェクトを保持します。[公開スケジュールと修復手順](apple-rootfs-publication.md#公開済みイメージのディスク配布を再開する)
+
+Apple ディスクのジョブだけが失敗した場合は、元の Actions 実行で `gh run rerun <run-id> --failed` を実行できます。手動の修復では元の週と通常 OCI の digest を使用します。使い捨ての OCI レジストリで、一方のタグのみ更新された状態からの修復、繰り返し実行、選択した週タグが別のリリースに移った場合の拒否、および両 CPU 向け manifest・来歴・両形式のディスクの保持を確認しました。[復旧テストの実行](https://github.com/hinoshiba/dockerfiles/actions/runs/46868707989/job/143416844389)
 
 ## 操作・セキュリティの回帰
 
