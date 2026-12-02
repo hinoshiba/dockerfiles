@@ -248,6 +248,15 @@ macOS 26 以降です。Intel Mac と Linux は Docker を使用します。
 container には適用されないので、普段の作業では `screen` の detach と、別端末からの
 `make target=workbench` による追加シェルも確認してください。
 
+iTerm2 で Screen の右ペインや上下分割の Vim を使い、文字入力後にカーソルが左端へ飛ぶ場合は、
+更新した Mac 側の checkout から `make attach target=workbench engine=apple` で入り直してください。
+名前付きの Workbench を使っている場合は、普段の `cname` も指定します。既定の Screen では
+`Ctrl-t` に続けて `d` で作業を切り離せます。新しい接続で `screen -r` を実行すると元の編集を再開できます。
+Apple container 1.0.0 の対話接続では、Mac の端末がゲストの LF に CR を追加し、Screen が
+同じ桁のまま下へ移動する操作で物理カーソルが左端に戻る場合がありました。ランチャーは
+対話接続中だけこの変換を抑え、終了時にホストの端末設定を復元します。
+[Apple の対話接続処理](https://github.com/apple/container/blob/1.0.0/Sources/Services/ContainerAPIService/Client/ProcessIO.swift#L46-L54)・[端末フラグの設定](https://github.com/apple/containerization/blob/0.33.3/Sources/ContainerizationOS/Terminal.swift#L142-L148)・[M1 Pro と iTerm2 で照合したカーソル座標](benchmarks/public-workbench-split-cursor.json)
+
 ## 回帰確認の一覧
 
 コマンド別の合格条件、実機での `make check-apple`、1Password の対話確認、性能比較の再現手順は [Mac の受け入れテスト](apple-acceptance.md) にまとめています。

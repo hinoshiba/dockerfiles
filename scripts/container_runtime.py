@@ -5,14 +5,19 @@ This is deliberately not a Docker API shim. Image stores, container lifecycles,
 and supported maintenance commands stay specific to the selected engine.
 """
 
+from contextlib import ExitStack
+import errno
 import json
 import os
 from pathlib import Path, PurePosixPath
 import platform
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import termios
+from threading import current_thread, main_thread
 from typing import List, Optional, Sequence
 
 
@@ -158,6 +163,47 @@ class Runtime:
             timeout=timeout,
         )
 
+    def _guest_call(self, args: Sequence[str], options: Sequence[str]):
+        flags = set(options)
+        interactive = flags.intersection(('-i', '--interactive', '-it', '-ti'))
+        tty = flags.intersection(('-t', '--tty', '-it', '-ti'))
+        if (self.engine != 'apple' or not interactive or not tty or flags.intersection(('-d', '--detach'))
+                or not os.isatty(0) or not os.isatty(1) or os.fstat(0).st_rdev != os.fstat(1).st_rdev):
+            return self.call(args)
+
+        original = termios.tcgetattr(1)
+        if not original[1] & termios.ONLCR:
+            return self.call(args)
+
+        # Apple's interactive client enables OPOST after cfmakeraw(). A second
+        # LF-to-CRLF translation here would reset Screen's physical column.
+        def terminate(signum, _frame):
+            raise SystemExit(128 + signum)
+
+        def restore():
+            try:
+                termios.tcsetattr(1, termios.TCSANOW, original)
+            except termios.error as error:
+                # Closing the terminal window can revoke the PTY before cleanup.
+                if error.args[0] not in (errno.EIO, errno.ENOTTY, errno.ENXIO):
+                    raise
+
+        with ExitStack() as cleanup:
+            if current_thread() is main_thread():
+                for sig in (signal.SIGTERM, signal.SIGHUP):
+                    previous = signal.getsignal(sig)
+                    if previous == signal.SIG_DFL:
+                        cleanup.callback(signal.signal, sig, previous)
+                        signal.signal(sig, terminate)
+            # The native client also makes its inherited stdin nonblocking.
+            # An interrupted client may exit before resetting that file status flag.
+            cleanup.callback(os.set_blocking, 0, os.get_blocking(0))
+            guest = original.copy()
+            guest[1] &= ~termios.ONLCR
+            cleanup.callback(restore)
+            termios.tcsetattr(1, termios.TCSANOW, guest)
+            return self.call(args)
+
     def ensure(self, compact_kernel=False, *, on_new_store=None):
         if shutil.which(self.binary) is None:
             if self.engine != "apple":
@@ -225,10 +271,13 @@ class Runtime:
                 finally:
                     os.close(slave)
                     os.close(master)
-        return self.call(["run", *resources, *args])
+        return self._guest_call(["run", *resources, *args], options)
 
-    def exec(self, args: Sequence[str]):
-        return self.call(["exec", *args])
+    def exec(self, args: Sequence[str], command: Optional[Sequence[str]] = None):
+        if command is None:
+            # Legacy callers pass a complete argv: a guest argument may itself be "--tty".
+            return self.call(["exec", *args])
+        return self._guest_call(["exec", *args, *command], args)
 
     def pull(self, image: str, *, for_run: bool = False):
         if self.engine == "docker":
