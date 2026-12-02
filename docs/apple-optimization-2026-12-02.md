@@ -51,3 +51,5 @@ Apple ディスクのジョブだけが失敗した場合は、元の Actions �
 - 使い捨て SSH Agent からの署名、読み取り専用・書き込み可能なマウント、Docker socket の無効化、ネストした Apple / Docker 実行、Compose・Dev Container、Claude / Codex のローカル MCP を実機で検査しました。個人の 1Password の鍵・承認画面は対話手順で確認できます。[Mac の受け入れテスト](apple-acceptance.md)
 - プライベートキャッシュに別タグの壊れた記録があっても、必要な Workbench は起動できます。自動掃除は不明な所有者のテンプレートを残し、明示した全イメージの掃除では破損した記録も回収できます。[実機での回復確認](https://github.com/hinoshiba/dockerfiles/issues/459)
 - 通常の `make target=workbench` は互換性を確認できる子コマンドを Apple に振り分けます。`make target=workbench docker_backend=docker` で Docker に固定でき、既存シェルでは `WORKBENCH_DOCKER_BACKEND=docker` を指定できます。[コマンド別の振り分け条件](container-runtimes.md#通常の-workbench-で-docker-コマンドの実行先を選ぶ)
+- Mac の Python 3.9 でスキップされる Linux 向けの3ケースを、ネットワーク無効の非 root Linux ゲストでも個別に実行しました。npm のバージョン変化に伴うキャッシュ更新、オフライン時のインストールからアンインストール、署名済み APT ミラーへの切り替えと全候補破損時の拒否がすべて成功しました。
+- 実ゲストから取得した Screen・Vim の描画を、配布元の署名を検証した iTerm2 3.7.9 で再生しました。CJK を含むツリーの表示直後と再描画後を比べると、先行公開版で 40 列・91 列、分割レイアウトとも Metal と従来レンダラーの差は 0 ピクセルでした。元の問題がある Vim 設定に戻した対照試験では 87,770〜191,353 ピクセルの差を検出しました。[対照試験の全件](benchmarks/apple-optimization-2026-12-02/iterm-negative-control.json)・[実行可能な iTerm2 テスト](https://github.com/hinoshiba/dockerfiles/pull/472)

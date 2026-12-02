@@ -1,0 +1,27 @@
+{
+  "index": "sha256:0ed0b903111102f5f482f7991aaa77baba308a86f4421d03d75fcad741358116",
+  "iTerm2": "3.7.9",
+  "cases": [
+    {
+      "columns": 91,
+      "rows": 28,
+      "stableVimTitle": false,
+      "beforePtySHA256": "30cf1696f92d28e20bed6f3653a6c09936e3998a27c70fdb83e4d586c4b88ddf",
+      "afterPtySHA256": "4f1d43512f7c4d352a1f6f0dd62bfad00b9e37ae11a35c4045ab839aa3d19265",
+      "gpuChangedPixels": 191353,
+      "legacyChangedPixels": 190205
+    },
+    {
+      "columns": 40,
+      "rows": 24,
+      "stableVimTitle": false,
+      "beforePtySHA256": "4d618704736890893e242e05551dd0e443887451d1f7f64c686c41c9eec07e2f",
+      "afterPtySHA256": "b503001b7583bf932f942c2d2f133a7a4c3c0d4f5d1e57ad3be1b1b552436a27",
+      "gpuChangedPixels": 88237,
+      "legacyChangedPixels": 87770
+    }
+  ],
+  "source": "5c877f91c202c9fca481fa0ae24f2c4f9b8116fb",
+  "historicalVimSHA256": "4af9ea7d85ad45f55d14a7a4d1776b8227adca01f22f7d762a8865e13218c497",
+  "testCodeRevision": "44ac5d0122038a747491169306ef2271db6f0a87"
+}
