@@ -5,6 +5,7 @@ import fcntl
 import gzip
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import struct
@@ -372,6 +373,62 @@ class CacheTests(unittest.TestCase):
             rootfs.reclaim(cache, all_images=True)
             self.assertFalse(snapshots[1].exists())
             self.assertTrue(lease.exists())
+
+    def test_damaged_reference_keeps_other_launches_and_explicit_cleanup_usable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            layer = rootfs.descriptor(b'old', rootfs.LAYER)
+            delivery = rootfs.Delivery(None, layer, 8192, 4096, {})
+            image = 'hinoshiba/workbench:old'
+            delivery.remember(image, cache)
+            reference = rootfs.reference_path(cache, image)
+            disk = cache / 'images' / layer['digest'][7:] / 'snapshot'
+            disk.parent.mkdir(parents=True)
+            disk.touch()
+            reference.write_bytes(b'{"layer":')
+            rootfs.reclaim(cache)
+            rootfs.reclaim(cache, 'hinoshiba/claude-codex:latest')
+            self.assertTrue(disk.is_file())
+            self.assertTrue(reference.is_file())
+            delivery.remember(image, cache)
+            rootfs.reclaim(cache)
+            self.assertTrue(disk.is_file())
+            reference.write_bytes(b'incomplete')
+            rootfs.reclaim(cache, all_images=True)
+            self.assertFalse(reference.exists())
+            self.assertFalse(disk.exists())
+
+    def test_nonregular_reference_can_be_removed_without_reading_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            references = cache / 'references'
+            references.mkdir()
+            record = references / ('b' * 64)
+            os.mkfifo(record, 0o600)
+            rootfs.reclaim(cache)
+            self.assertTrue(record.is_fifo())
+            rootfs.reclaim(cache, all_images=True)
+            self.assertFalse(record.exists())
+
+    def test_cleanup_stays_inside_the_cache_directories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp) / 'cache'
+            cache.mkdir(mode=0o700)
+            elsewhere = Path(tmp) / 'elsewhere'
+            elsewhere.mkdir()
+            owned = elsewhere / ('a' * 64)
+            owned.mkdir()
+            (cache / 'images').symlink_to(elsewhere)
+            references = cache / 'references'
+            references.mkdir()
+            rootfs.reclaim(cache)
+            rootfs.reclaim(cache, all_images=True)
+            self.assertTrue(owned.is_dir())
+            (cache / 'images').unlink()
+            references.rename(cache / 'saved-references')
+            references.symlink_to(elsewhere)
+            rootfs.reclaim(cache, all_images=True)
+            self.assertTrue(owned.is_dir())
 
     def test_unowned_or_unlabeled_volume_is_never_deleted(self):
         runtime = Mock()
