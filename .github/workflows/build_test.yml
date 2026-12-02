@@ -64,11 +64,6 @@ jobs:
             claude-codex.tags=${{ env.MYNAME }}/claude-codex:latest
           push: false
           load: true
-      - name: Record both loaded image identities
-        if: steps.pair_build.outcome == 'success'
-        run: |
-          docker image inspect --format '{{join .RepoTags ", "}} {{.Os}}/{{.Architecture}} {{.Id}}' \
-            "$MYNAME/workbench:latest" "$MYNAME/claude-codex:latest" >> "$GITHUB_STEP_SUMMARY"
       - name: Build test (all).
         if: ${{ !matrix.images[1] }}
         id: single_build
@@ -118,3 +113,8 @@ jobs:
           make install
           make target=${{ matrix.images[0] }} builder=${{ env.MYNAME }} cmd="echo ok" test
         if: matrix.lock != 'composites'
+      - name: Record both loaded image identities
+        if: steps.pair_build.outcome == 'success'
+        run: |
+          docker image inspect --format '{{json .RepoTags}} {{.Os}}/{{.Architecture}} {{.Id}}' \
+            "$MYNAME/workbench:latest" "$MYNAME/claude-codex:latest" >> "$GITHUB_STEP_SUMMARY"
