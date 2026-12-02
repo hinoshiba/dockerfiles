@@ -97,7 +97,7 @@ class SocketTests(unittest.TestCase):
 
 class NestedAgentTests(unittest.TestCase):
     def setUp(self):
-        self.options = SimpleNamespace(docker_socket='', docker_ssh_agent='', ssh_agent='', ssh_files_disabled=False,
+        self.options = SimpleNamespace(docker_socket='', docker_ssh_agent='', ssh_agent='', ssh_files_disabled=False, autorm='',
                                        home=Path('/Users/example'), target='workbench',
                                        ai=False, user='example')
         self.runtime = SimpleNamespace(engine='docker')
@@ -190,10 +190,22 @@ class NestedAgentTests(unittest.TestCase):
 
     def test_apple_workbench_passes_desktop_hint_for_nested_launchers(self):
         self.runtime.engine = 'apple'
-        with patch('launch.shutil.which', return_value=None):
+        with patch.dict(os.environ, {'SSH_AUTH_SOCK': '/run/parent-agent.sock'}), \
+                patch('launch.is_socket', return_value=True), patch('launch.shutil.which', return_value=None):
             args = []
             self.launcher.ssh(args)
         self.assertIn('DOCKERFILES_DOCKER_SSH_SOCK=/run/host-services/ssh-auth.sock', args)
+        self.assertNotIn('DOCKERFILES_DOCKER_SSH_EXPLICIT=1', args)
+
+    def test_absent_parent_agent_does_not_enable_desktop_agent_for_children(self):
+        self.runtime.engine = 'apple'
+        for target in ('workbench', 'codex'):
+            self.options.target = target
+            self.options.ai = target == 'codex'
+            with self.subTest(target=target), patch('launch.shutil.which', return_value=None):
+                args = []
+                self.launcher.ssh(args)
+                self.assertEqual(args, [])
 
     def test_apple_custom_daemon_hint_is_preserved(self):
         self.runtime.engine = 'apple'
@@ -202,12 +214,15 @@ class NestedAgentTests(unittest.TestCase):
             args = []
             self.launcher.ssh(args)
         self.assertIn('DOCKERFILES_DOCKER_SSH_SOCK=/run/colima-agent.sock', args)
+        self.assertIn('DOCKERFILES_DOCKER_SSH_EXPLICIT=1', args)
+        self.assertNotIn('--ssh', args)
 
     def test_direct_apple_ai_launch_also_preserves_nested_docker_agent(self):
         self.runtime.engine = 'apple'
         self.options.target = 'codex'
         self.options.ai = True
-        with patch('launch.shutil.which', return_value=None):
+        with patch.dict(os.environ, {'SSH_AUTH_SOCK': '/run/parent-agent.sock'}), \
+                patch('launch.is_socket', return_value=True), patch('launch.shutil.which', return_value=None):
             args = []
             self.launcher.ssh(args)
         self.assertIn('DOCKERFILES_DOCKER_SSH_SOCK=/run/host-services/ssh-auth.sock', args)

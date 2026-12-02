@@ -3,6 +3,7 @@
 import contextlib
 import datetime
 import grp
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -25,6 +26,7 @@ from image_build import build_args as image_build_args, build_layout
 
 AI_PACKAGE_MOUNT = Path('/run/dockerfiles-ai-packages')
 AI_PLUGIN_MOUNT = Path('/run/dockerfiles-ai-plugins')
+SSH_SOURCE_LABEL = 'io.github.hinoshiba.ssh-agent-path-sha256'
 
 
 class Options:
@@ -43,6 +45,8 @@ class Options:
                                    or os.environ.get('DOCKERFILES_SSH_FILES_DISABLED') == '1')
         self.auto_install = os.environ.get('DF_AUTO_INSTALL', 'y') != 'n'
         self.work_dir = str(Path(self.work_dir or os.getcwd()).absolute())
+        if self.mount:
+            self.mount = os.path.abspath(self.mount)
         self.image_target = 'claude-codex' if self.target in ('claude', 'codex') else self.target
         self.creater = 'localhost' if self.localimg else (self.creater or 'hinoshiba')
         self.name = 'localhost' if self.localimg else (self.cname or self.target)
@@ -119,12 +123,7 @@ class Launcher:
         inherited_opt_out = os.environ.get('DOCKERFILES_SSH_AGENT_DISABLED') == '1'
         return self.o.ssh_agent == 'n' or (inherited_opt_out and not self.o.ssh_agent)
 
-    def ssh(self, args):
-        if self.o.ssh_files_disabled:
-            self.env(args, 'DOCKERFILES_SSH_FILES_DISABLED', '1')
-        if self.ssh_disabled():
-            self.env(args, 'DOCKERFILES_SSH_AGENT_DISABLED', '1')
-            return
+    def host_ssh_agent(self):
         configured = ''
         if shutil.which('ssh') and (self.o.home / '.ssh/config').is_file():
             result = subprocess.run(['ssh', '-F', str(self.o.home / '.ssh/config'), '-G', 'github.com'], text=True,
@@ -135,26 +134,45 @@ class Launcher:
                     if value not in ('none', 'SSH_AUTH_SOCK', '$SSH_AUTH_SOCK'):
                         configured = os.path.expandvars(os.path.expanduser(value))
                     break
+        source = self.o.ssh_agent or (configured if is_socket(configured) else '') or os.environ.get('SSH_AUTH_SOCK', '')
+        if source and self.runtime.engine == 'apple':
+            source = os.path.abspath(source)
+        return source, configured
+
+    @staticmethod
+    def use_apple_agent(source):
+        if not source or not is_socket(source):
+            raise RuntimeError('SSH agent socket not found; set ssh_agent to a live host agent socket')
+        # Apple reads this variable from the caller on every run or start.
+        os.environ['SSH_AUTH_SOCK'] = source
+
+    def ssh(self, args):
+        if self.o.ssh_files_disabled:
+            self.env(args, 'DOCKERFILES_SSH_FILES_DISABLED', '1')
+        if self.ssh_disabled():
+            self.env(args, 'DOCKERFILES_SSH_AGENT_DISABLED', '1')
+            return
+        source, configured = self.host_ssh_agent()
         daemon_source = self.o.docker_ssh_agent or os.environ.get('DOCKERFILES_DOCKER_SSH_SOCK', '')
         if daemon_source and not os.path.isabs(daemon_source):
             raise RuntimeError('docker_ssh_agent must be an absolute path visible to the Docker daemon')
-        if self.runtime.engine == 'apple' and (self.o.target == 'workbench' or self.o.ai) and self.o.docker_socket != 'n':
-            # A socket forwarded into Apple's VM is not visible to the Docker
-            # daemon. Nested launchers must use that daemon's own agent bridge.
-            self.env(args, 'DOCKERFILES_DOCKER_SSH_SOCK',
-                     daemon_source or '/run/host-services/ssh-auth.sock')
-        # IdentityAgent overrides SSH_AUTH_SOCK in OpenSSH (common with
-        # 1Password). An explicit Make option takes precedence over both.
-        source = self.o.ssh_agent or (configured if is_socket(configured) else '') or os.environ.get('SSH_AUTH_SOCK', '')
+        if (self.runtime.engine == 'apple' and (self.o.target == 'workbench' or self.o.ai)
+                and self.o.docker_socket != 'n' and (source or self.o.docker_ssh_agent)):
+            # An explicit Docker agent can also be selected for children alone.
+            # Without a parent agent, never introduce Desktop's default identity.
+            self.env(args, 'DOCKERFILES_DOCKER_SSH_SOCK', daemon_source or '/run/host-services/ssh-auth.sock')
+            if self.o.docker_ssh_agent:
+                self.env(args, 'DOCKERFILES_DOCKER_SSH_EXPLICIT', '1')
         if self.runtime.engine == 'docker' and daemon_source:
             source = daemon_source
         if not source:
             return
         if self.runtime.engine == 'apple':
-            if not is_socket(source):
-                raise RuntimeError('SSH agent socket not found: ' + source)
-            os.environ['SSH_AUTH_SOCK'] = source
+            self.use_apple_agent(source)
             args.append('--ssh')
+            if self.o.autorm and (self.o.ssh_agent or configured):
+                # Remember the chosen path without disclosing the host path in the guest.
+                args.extend(['--label', SSH_SOURCE_LABEL + '=' + hashlib.sha256(os.fsencode(source)).hexdigest()])
         else:
             if daemon_source:
                 # daemon_source belongs to the Docker host, which may be a
@@ -465,12 +483,57 @@ class Launcher:
         marker.parent.mkdir(exist_ok=True)
         marker.touch()
 
+    @staticmethod
+    def apple_shares_path(config, path):
+        mounts = {Path(m['destination']): m for m in config['mounts']}
+        for parent in (path, *path.parents):
+            if parent in mounts:
+                mount = mounts[parent]
+                if 'virtiofs' not in mount['type']:
+                    return False
+                host_path = Path(mount['source']) / path.relative_to(parent)
+                return host_path.resolve() == path.resolve()
+        return False
+
     def check_reuse(self, record=None):
         ssh_disabled = self.ssh_disabled()
         docker_disabled = self.o.docker_socket == 'n' and (self.o.ai or self.o.target == 'workbench')
         if ssh_disabled or docker_disabled or self.o.ssh_files_disabled:
             self.runtime.require_disabled_integrations(self.o.name, ssh_agent=ssh_disabled, docker_socket=docker_disabled,
                                                        ssh_files=self.o.ssh_files_disabled, record=record)
+        if self.runtime.engine != 'apple' or not record:
+            return
+        config = record['configuration']
+        if self.o.mount and not self.apple_shares_path(config, Path(self.o.mount)):
+            raise RuntimeError('Existing container does not include the requested mount; use a new cname')
+        if self.o.target == 'workbench' and self.o.docker_socket and not docker_disabled:
+            requested = Path(self.o.docker_socket).expanduser().resolve()
+            if not any(m['destination'] == '/var/run/docker.sock' and Path(m['source']).resolve() == requested
+                       for m in config['mounts']):
+                raise RuntimeError('Existing container does not match docker_socket; use a new cname')
+        if self.o.target == 'workbench' and self.o.docker_ssh_agent and not ssh_disabled and not docker_disabled:
+            env = dict(item.split('=', 1) for item in config['initProcess']['environment'] if '=' in item)
+            if (env.get('DOCKERFILES_DOCKER_SSH_SOCK') != self.o.docker_ssh_agent
+                    or env.get('DOCKERFILES_DOCKER_SSH_EXPLICIT') != '1'):
+                raise RuntimeError('Existing container does not match docker_ssh_agent; use a new cname')
+        if self.o.ssh_agent and not ssh_disabled:
+            if not config['ssh']:
+                raise RuntimeError('Existing container was created without an SSH agent; use a new cname')
+            self.check_saved_agent(config, os.path.abspath(self.o.ssh_agent))
+
+    @staticmethod
+    def check_saved_agent(config, source):
+        expected = (config.get('labels') or {}).get(SSH_SOURCE_LABEL)
+        if expected:
+            matches = source and hashlib.sha256(os.fsencode(source)).hexdigest() == expected
+        else:
+            # Older images recorded the source of the forwarded IdentityAgent alias.
+            env = dict(item.split('=', 1) for item in config['initProcess']['environment'] if '=' in item)
+            alias = env.get('SSH_AGENT_ALIAS')
+            matches = all(source and os.path.realpath(m['source']) == os.path.realpath(source)
+                          for m in config['mounts'] if m['destination'] == alias)
+        if not matches:
+            raise RuntimeError('Set ssh_agent to the socket selected for this retained container, or use a new cname')
 
     @contextlib.contextmanager
     def automatic_socket(self, detached):
@@ -531,6 +594,10 @@ class Launcher:
                 self.check_reuse(record)
                 if state == 'running':
                     return True
+                if self.runtime.engine == 'apple' and record['configuration']['ssh']:
+                    source, _ = self.host_ssh_agent()
+                    self.check_saved_agent(record['configuration'], source)
+                    self.use_apple_agent(source)
                 self.runtime.start(self.o.name)
                 return False
         with contextlib.ExitStack() as resources:
@@ -715,7 +782,12 @@ class Launcher:
                 self.env(args, 'HOME', '/tmphome')
             self.ssh(args)
             if self.o.mount:
-                self.mount(args, self.o.mount)
+                destination = Path(self.o.mount)
+                existing = self.mount_sources.get(destination)
+                if existing is None:
+                    self.mount(args, destination)
+                elif existing != destination:
+                    raise RuntimeError('Extra mount conflicts with existing mount at ' + str(destination))
             masks = {}
             if self.o.ai:
                 ssh_home = Path('/home') / self.o.user / '.ssh'

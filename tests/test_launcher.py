@@ -16,7 +16,7 @@ from unittest import mock
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts"))
-from launch import Launcher, Options
+from launch import Launcher, Options, SSH_SOURCE_LABEL
 from container_runtime import Runtime
 
 
@@ -580,6 +580,27 @@ elif argv[:1] == ["run"]:
         self.assertEqual(mounts[str(self.home / ".gitconfig.add")], (str(self.home / ".gitconfig"), True))
         self.assertEqual(mounts["/var/run/docker.sock"], (str(self.docker_socket.resolve()), False))
 
+    def test_repeated_workspace_mount_preserves_original_access_on_both_engines(self):
+        for engine in ("apple", "docker"):
+            for target, path, readonly in (("workbench", self.home / "Downloads", True),
+                                            ("workbench", self.home / "git", False),
+                                            ("codex", self.work, False)):
+                with self.subTest(engine=engine, target=target, path=path):
+                    env = dict(self.env, DF_TARGET=target, DF_ENGINE=engine, DF_WORK_DIR=str(self.work),
+                               DF_MOUNT=os.path.relpath(path), DF_DOCKER_SOCKET="n", DF_SSH_AGENT="n")
+                    with mock.patch.dict(os.environ, env, clear=True):
+                        runtime = FakeRuntime()
+                        runtime.engine = engine
+                        Launcher(Options(), runtime).start(testing=True)
+                    run, = runtime.runs
+                    mounts = self.mounts(run)
+                    self.assertEqual(mounts[str(path)], (str(path), readonly))
+                    self.assertEqual(run.count("--volume" if engine == "apple" else "--mount"), len(mounts))
+
+    def test_extra_mount_cannot_replace_forwarded_docker_socket(self):
+        with self.assertRaisesRegex(RuntimeError, "Extra mount conflicts"):
+            self.apple_launch(DF_MOUNT="/var/run/docker.sock")
+
     def test_apple_uses_native_ssh_forwarding_without_overriding_guest_socket(self):
         agent_path = self.base / "agent.sock"
         agent = socket.socket(socket.AF_UNIX)
@@ -589,6 +610,61 @@ elif argv[:1] == ["run"]:
         self.assertIn("--ssh", call)
         self.assertNotIn("SSH_AUTH_SOCK", self.envs(call))
         self.assertNotIn("/run/host-services/ssh-auth.sock", self.mounts(call))
+
+    def test_retained_apple_guest_reselects_identityagent_and_rejects_a_different_agent(self):
+        configured = self.configured_agent()
+        other = self.agent_socket("ambient.sock")
+        args = self.apple_launch(DF_AUTORM="n", DF_SSH_FILES="n", DF_TEST_IDENTITY_AGENT=str(configured))
+        label = next(arg for arg in args if arg.startswith(SSH_SOURCE_LABEL + "="))
+        self.assertNotIn(str(configured), args)
+        config = {"ssh": True, "mounts": [], "labels": dict([label.split("=", 1)]),
+                  "initProcess": {"environment": []}}
+        runtime = mock.Mock(engine="apple")
+        runtime.lookup_container.return_value = ("stopped", {"configuration": config})
+        runtime.start.side_effect = lambda name: self.assertEqual(os.environ["SSH_AUTH_SOCK"], str(configured))
+        env = dict(self.env, DF_TARGET="workbench", DF_TEST_IDENTITY_AGENT=str(configured), SSH_AUTH_SOCK=str(other))
+        with mock.patch.dict(os.environ, env, clear=True):
+            launcher = Launcher(Options(), runtime)
+            launcher.start()
+            os.environ["DF_TEST_IDENTITY_AGENT"] = "none"
+            os.environ["SSH_AUTH_SOCK"] = str(other)
+            with self.assertRaisesRegex(RuntimeError, "selected for this retained container"):
+                launcher.start()
+            del config["labels"]
+            config["initProcess"]["environment"].append("SSH_AGENT_ALIAS=/run/old-alias")
+            config["mounts"].append({"destination": "/run/old-alias", "source": str(configured)})
+            with self.assertRaisesRegex(RuntimeError, "selected for this retained container"):
+                launcher.start()
+            launcher.o.ssh_agent = str(configured)
+            launcher.start()
+        self.assertEqual(runtime.start.call_count, 2)
+
+    def test_retained_apple_guest_rejects_changed_child_agent_on_reattach(self):
+        config = {"ssh": True, "initProcess": {"environment": [
+            "DOCKERFILES_DOCKER_SSH_SOCK=/run/host-services/ssh-auth.sock"]}}
+        env = dict(self.env, DF_TARGET="workbench", DF_DOCKER_SSH_AGENT="/run/host-services/ssh-auth.sock")
+        with mock.patch.dict(os.environ, env, clear=True):
+            launcher = Launcher(Options(), FakeRuntime())
+            with self.assertRaisesRegex(RuntimeError, "docker_ssh_agent"):
+                launcher.check_reuse({"configuration": config})
+            config["initProcess"]["environment"].append("DOCKERFILES_DOCKER_SSH_EXPLICIT=1")
+            launcher.check_reuse({"configuration": config})
+
+    def test_retained_apple_guest_honors_an_explicit_project_or_docker_socket(self):
+        shared = self.home / "git"
+        mount = {"source": str(shared), "destination": str(shared), "type": {"virtiofs": {}}}
+        socket_mount = dict(mount, source=str(self.docker_socket), destination="/var/run/docker.sock")
+        record = {"configuration": {"mounts": [mount, socket_mount]}}
+        env = dict(self.env, DF_TARGET="workbench", DF_MOUNT=str(self.work), DF_DOCKER_SOCKET=str(self.docker_socket))
+        with mock.patch.dict(os.environ, env, clear=True):
+            launcher = Launcher(Options(), FakeRuntime())
+            launcher.check_reuse(record)
+            socket_mount["source"] = str(self.base / "another.sock")
+            with self.assertRaisesRegex(RuntimeError, "does not match docker_socket"):
+                launcher.check_reuse(record)
+            record["configuration"]["mounts"].append(dict(mount, source="/other", destination=str(self.work)))
+            with self.assertRaisesRegex(RuntimeError, "requested mount"):
+                launcher.check_reuse(record)
 
     def test_nested_docker_can_only_be_omitted_explicitly(self):
         call = self.apple_launch(DF_DOCKER_SOCKET="n")

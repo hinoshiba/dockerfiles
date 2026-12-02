@@ -23,6 +23,12 @@ if [ "${DOCKERFILES_ENGINE:-}" = apple ] && [ ! -e /run/workbench-apple-links.re
     touch /run/workbench-apple-links.ready
 fi
 
+if [ "${DOCKERFILES_ENGINE:-}" = apple ]; then
+    export LOCAL_HOME
+    export DOCKERFILES_WORKBENCH_HOME_ALIAS="/home/$LOCAL_WHOAMI"
+    export DOCKERFILES_GUEST_SSH_SOCK="${SSH_AUTH_SOCK:-}"
+fi
+
 # Explicit root mode still receives the shared directories and agent forwarding.
 if [ "${WORKBENCH_ROOT:-}" = 1 ]; then
     [ "$#" -gt 0 ] || set -- /bin/bash
@@ -37,28 +43,39 @@ LOCAL_HOSTNAME=${LOCAL_HOSTNAME:-container}
 PATH_DOCKERFILES=${PATH_DOCKERFILES:-${LOCAL_HOME}/git/github.com/hinoshiba/dockerfiles}
 
 exec_usershell() {
+    local socket_generation=docker
+    if [ "${DOCKERFILES_ENGINE:-}" = apple ]; then
+        # The account persists across VM restarts, but Apple recreates the socket inodes.
+        read -r socket_generation </proc/sys/kernel/random/boot_id
+    fi
+    if [[ ! -f /run/workbench-sockets.ready || $(</run/workbench-sockets.ready) != "$socket_generation" ]]; then
+        stage_guest_sockets "$LOCAL_HOME" "$LOCAL_HOME/.host.ssh" required
+        if [ "${DOCKERFILES_ENGINE:-}" = apple ] && [ -S /run/dockerfiles-native.sock ]; then
+            chown "${LOCAL_UID:-9001}:${LOCAL_GID:-9001}" /run/dockerfiles-native.sock
+            chmod 600 /run/dockerfiles-native.sock
+        fi
+        printf '%s\n' "$socket_generation" > /run/workbench-sockets.ready
+    fi
     cd "${LOCAL_HOME}"
     if [ "${1:-}" = /usr/local/bin/exec_user.sh ]; then shift; fi
     [ "$#" -gt 0 ] || set -- /bin/bash
     flock -u 9
     exec 9>&-
     exec sudo -H -u "${LOCAL_WHOAMI}" env \
-        HOME="${LOCAL_HOME}" USER="${LOCAL_WHOAMI}" LOGNAME="${LOCAL_WHOAMI}" \
+        HOME="${LOCAL_HOME}" LOCAL_HOME="${LOCAL_HOME}" USER="${LOCAL_WHOAMI}" LOGNAME="${LOCAL_WHOAMI}" \
+        DOCKERFILES_WORKBENCH_HOME_ALIAS="${DOCKERFILES_WORKBENCH_HOME_ALIAS:-}" \
         SSH_AUTH_SOCK="${SSH_AUTH_SOCK:-}" \
+        SSH_AGENT_ALIAS="${SSH_AGENT_ALIAS:-}" \
         DOCKERFILES_SSH_AGENT_DISABLED="${DOCKERFILES_SSH_AGENT_DISABLED:-}" \
         DOCKERFILES_SSH_FILES_DISABLED="${DOCKERFILES_SSH_FILES_DISABLED:-}" \
+        DOCKERFILES_GUEST_SSH_SOCK="${DOCKERFILES_GUEST_SSH_SOCK:-}" \
+        DOCKERFILES_DOCKER_SSH_EXPLICIT="${DOCKERFILES_DOCKER_SSH_EXPLICIT:-}" \
         DOCKERFILES_DOCKER_SSH_SOCK="${DOCKERFILES_DOCKER_SSH_SOCK:-}" \
         PATH="${LOCAL_HOME}/.cargo/bin:/usr/local/go/bin:${PATH}" \
         DOCKERFILES_DOCKER_ROUTING="${DOCKERFILES_DOCKER_ROUTING:-}" \
         WORKBENCH_DOCKER_BACKEND="${WORKBENCH_DOCKER_BACKEND:-auto}" \
         PATH_DOCKERFILES="${PATH_DOCKERFILES}" "$@"
 }
-
-if [ "${DOCKERFILES_ENGINE:-}" = apple ] && [ -S /run/dockerfiles-native.sock ]; then
-    # Apple forwards a guest-local socket owned by root on every VM start.
-    chown "${LOCAL_UID:-9001}:${LOCAL_GID:-9001}" /run/dockerfiles-native.sock
-    chmod 600 /run/dockerfiles-native.sock
-fi
 
 if getent passwd "${LOCAL_WHOAMI}" >/dev/null; then
     exec_usershell "$@"
@@ -81,8 +98,6 @@ sudo -u "${LOCAL_WHOAMI}" cp /etc/dotfiles/bashrc "${LOCAL_HOME}/.bashrc"
     if [ -n "${SSH_AUTH_SOCK:-}" ]; then printf 'export SSH_AUTH_SOCK=%q\n' "${SSH_AUTH_SOCK}"; fi
     if [ -n "${DOCKERFILES_DOCKER_SSH_SOCK:-}" ]; then printf 'export DOCKERFILES_DOCKER_SSH_SOCK=%q\n' "${DOCKERFILES_DOCKER_SSH_SOCK}"; fi
 } >> "${LOCAL_HOME}/.bashrc"
-stage_guest_sockets "$LOCAL_HOME" "$LOCAL_HOME/.host.ssh" required
-
 # COPY creates the root of each toolkit directory with mode 0755. Cargo and
 # rustup write state there; only these two directory inodes need a new owner.
 for directory in .cargo .rustup; do

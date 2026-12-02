@@ -10,6 +10,8 @@
 | --- | --- |
 | Make の互換性 | `make check` の launcher テストで build・pull・test・start・attach・stop、名前・タグ、root、TTY、終了コード、ポートの loopback 公開を確認。workbench の `cmd` は Bash として、Claude/Codex の `ARGS` は引用符とドル記号を保った引数として届く |
 | Apple workbench → Docker | `make check-apple` で一般ユーザーの UID と sudo、Docker サーバー疎通、`docker compose run`、`devcontainer up/exec`、内側の `make test engine=docker` を実行。スペースを含む共有パスに書いたファイルが Mac に戻る。Make 経由で作成したファイルはホストの利用者が所有する |
+| 保持した workbench の再起動 | 一般ユーザーのまま Docker サーバーのバージョンを取得し、標準と `IdentityAgent` の両方から署名する。同じ VM への再接続と、停止・再起動でブート ID が変わった後に同じ操作を繰り返し、Mac 側ソケットの所有者とモードを照合する |
+| Docker 子への bind mount | `tests/apple_runtime_smoke.py --image <Apple の Workbench> --docker-image <Docker の Workbench>` で、親と子に別々の使い捨て Agent を用意する。子の `docker run`、`docker create`、Compose と生成プロジェクトで選んだ鍵だけが署名できること、子から Docker API が応答すること、共有パスの読み書きと読み取り専用指定を確認する |
 | SSH・1Password | 実機テストは使い捨ての鍵と Agent で、Apple の `SSH_AUTH_SOCK` と OpenSSH の `IdentityAgent` 用の別名から署名・検証する。Docker Desktop のブリッジは別経路。実際に利用者の鍵が選ばれることは下記の対話確認で検証する |
 | SSH ファイルの共有を省いた起動 | `ssh_files=n` でゲストからホストの SSH 設定・鍵の代用ファイル・既知ホスト記録が見えず、転送した Agent で署名・検証できる。子 workbench でも同じ設定を引き継ぐ |
 | ファイル共有 | Downloads と SSH 設定への書き込みは失敗し、known_hosts の追記と work の編集は Mac に残る。Git の初期設定を一般ユーザーで読み出せる。AI 初期化は既存のキャッシュファイルの所有者を維持する |

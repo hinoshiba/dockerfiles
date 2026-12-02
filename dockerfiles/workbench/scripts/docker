@@ -4,6 +4,30 @@ if [ "${WORKBENCH_DOCKER_BACKEND:-auto}" = auto ] && [ "${1:-}" = run ] && [ -S 
     [ -z "${DOCKER_CONTENT_TRUST:-}${DOCKER_TLS:-}${DOCKER_TLS_VERIFY:-}${DOCKER_CERT_PATH:-}${DOCKER_CUSTOM_HEADERS:-}" ]; then
     exec /usr/local/bin/python3 -I /usr/local/lib/dockerfiles/native-docker.py "$@"
 fi
+needs_bind_translation() {
+    if [ "${1:-}" = compose ]; then
+        [ -n "${DOCKERFILES_WORKBENCH_HOME_ALIAS:-}" ] || return 1
+        case "$PWD ${COMPOSE_FILE:-} $*" in
+            *"$DOCKERFILES_WORKBENCH_HOME_ALIAS/work"*|*"$DOCKERFILES_WORKBENCH_HOME_ALIAS/git"*) return 0 ;;
+        esac
+        return 1
+    fi
+    case "${1:-}:${2:-}" in run:*|create:*|container:run|container:create) ;; *) return 1 ;; esac
+    if [ -n "${DOCKERFILES_WORKBENCH_HOME_ALIAS:-}" ]; then
+        case "$*" in *"$DOCKERFILES_WORKBENCH_HOME_ALIAS/work"*|*"$DOCKERFILES_WORKBENCH_HOME_ALIAS/git"*) return 0 ;; esac
+    fi
+    [ -n "${DOCKERFILES_GUEST_SSH_SOCK:-}" ] || return 1
+    case "$*" in *"$DOCKERFILES_GUEST_SSH_SOCK"*) return 0 ;; esac
+    [ -n "${SSH_AGENT_ALIAS:-}" ] || return 1
+    alias_path=$SSH_AGENT_ALIAS
+    case "$alias_path" in "$HOME/.host.ssh/"*) alias_path="$HOME/.ssh/${alias_path#"$HOME/.host.ssh/"}" ;; esac
+    # Docker CSV quotes embedded quotes twice. The prefix still identifies possible candidates.
+    case "$*" in *"${alias_path%%\"*}"*|*"${SSH_AGENT_ALIAS%%\"*}"*) return 0 ;; esac
+    return 1
+}
+if needs_bind_translation "$@"; then
+    exec /usr/local/bin/python3 -I /usr/local/lib/dockerfiles/native-docker.py --docker-fallback "$@"
+fi
 if [ -n "${DOCKERFILES_MAKE_DOCKER_CONFIG:-}" ]; then
     exec /usr/local/bin/docker-with-make-config.sh "$@"
 fi

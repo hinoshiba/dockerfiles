@@ -166,3 +166,14 @@ class ProjectTemplates(unittest.TestCase):
         self.assertEqual(stop, ['stop', 'target=cvemaker'])
         result = self.command('bash', '-ec', 'source "$1"; pwd -P', '--', WORKBENCH / 'scripts/dockerfiles.sh')
         self.assertEqual(result.stdout.strip(), str(checkout))
+
+    def test_work_git_keeps_project_when_entered_through_guest_home_alias(self):
+        self.recorder('make')
+        alias = self.home.parent / 'guest home'
+        alias.symlink_to(self.home, target_is_directory=True)
+        self.command('bash', '-ec', 'cd "$1" && bash "$2" python', 'bash',
+                     alias / 'git' / self.project.name, WORKBENCH / 'scripts/work-git.sh')
+        start, stop = map(json.loads, self.record.read_text().splitlines())
+        self.assertIn('mount=' + str(self.home / 'git'), start)
+        self.assertIn('work_dir=' + str(self.project), start)
+        self.assertIn('stop', stop)
