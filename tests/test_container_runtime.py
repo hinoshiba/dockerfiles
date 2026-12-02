@@ -315,6 +315,59 @@ class RuntimeTests(unittest.TestCase):
             docker.pull("repo:tag", for_run=True)
             call.assert_called_once_with(["pull", "repo:tag"])
 
+    def test_execution_reuses_only_the_exact_installed_native_workbench_index(self):
+        runtime = self.apple()
+        digest = "sha256:" + "a" * 64
+        manifest = "sha256:" + "b" * 64
+        image = "hinoshiba/workbench:202648@" + digest
+        native = {"os": "linux", "architecture": "arm64"}
+        variant = {"platform": native, "config": native, "digest": manifest}
+        descriptor = {"digest": digest, "mediaType": "application/vnd.oci.image.index.v1+json"}
+        configuration = {"name": "docker.io/hinoshiba/workbench@" + digest, "descriptor": descriptor}
+        record = {"configuration": configuration, "variants": [variant]}
+        valid = [record, dict(record, variants=[dict(variant, platform=dict(native, variant="v8"))])]
+        invalid = [
+            dict(record, configuration=dict(configuration, name="docker.io/hinoshiba/workbench:latest")),
+            dict(record, configuration=dict(configuration, descriptor=dict(descriptor, digest=manifest))),
+            dict(record, configuration=dict(configuration, descriptor=dict(descriptor, mediaType="manifest"))),
+            dict(record, variants=[]), dict(record, variants=[variant, variant]),
+            dict(record, variants=[dict(variant, platform=dict(native, architecture="amd64"))]),
+            dict(record, variants=[dict(variant, platform=dict(native, variant="8"))]),
+            dict(record, variants=[dict(variant, config=dict(native, architecture="amd64"))]),
+            dict(record, variants=[dict(variant, digest="abbreviated")]),
+            dict(record, variants=[{"platform": native}]),
+        ]
+        for candidate in valid + invalid:
+            expected = ["inspect"] if candidate in valid else ["inspect", "pull"]
+            with self.subTest(candidate=candidate), patch.object(runtime, "call",
+                    return_value=completed(json.dumps([candidate]))) as call:
+                runtime.pull(image, for_run=True)
+                self.assertEqual([event.args[0][1] for event in call.call_args_list], expected)
+        for result in (completed("not found", 1), completed("[]"), completed("invalid JSON"),
+                       subprocess.TimeoutExpired("inspect", 10)):
+            with self.subTest(result=result), patch.object(runtime, "call", side_effect=[result, completed()]) as call:
+                runtime.pull(image, for_run=True)
+                self.assertEqual(call.call_args.args[0], ["image", "pull", "--platform", "linux/arm64", image])
+
+    def test_mutable_foreign_other_platform_and_explicit_pulls_keep_registry_refresh(self):
+        digest = "sha256:" + "a" * 64
+        image = "hinoshiba/workbench:latest@" + digest
+        cases = [(self.apple(), image, "linux/amd64", True), (self.apple(), image, "linux/arm64/v8", True),
+                 (self.apple(), image, "", False), (Runtime("docker"), image, "", True)]
+        for reference in ("hinoshiba/workbench:latest", "hinoshiba/workbench:latest@sha256:abc",
+                          "localhost/hinoshiba/workbench@" + digest, "hinoshiba/claude-codex@" + digest):
+            cases.append((self.apple(), reference, "", True))
+        for runtime, reference, platform, for_run in cases:
+            with self.subTest(reference=reference, platform=platform, for_run=for_run), patch.dict(
+                    os.environ, CONTAINER_DEFAULT_PLATFORM=platform), patch.object(runtime, "call") as call:
+                runtime.pull(reference, for_run=for_run)
+                if runtime.engine == "docker":
+                    command = ["pull", reference]
+                else:
+                    selection = ["--platform", platform or "linux/arm64"] if for_run else []
+                    command = ["image", "pull", *selection, reference]
+                call.assert_called_once_with(command)
+
     def test_cached_entrypoint_follows_the_selected_apple_variant(self):
         runtime = self.apple()
         def variant(arch, value, entrypoint):
