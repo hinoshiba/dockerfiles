@@ -55,6 +55,11 @@ test -S /var/run/docker.sock
 docker version --format '{{.Server.Version}}'
 docker compose version
 export CHILD_IMAGE="$child_creator/$child_target:$child_tag"
+(
+    cd "/home/$USER/work"
+    docker run --rm --network none --mount "type=bind,src=$(pwd -P),dst=/work,readonly" \\
+        "$CHILD_IMAGE" sh -ec 'test "$(cat /work/shared)" = host'
+)
 docker compose -p "$(basename "$(dirname "$HOME")")" -f "$HOME/work/compose.yaml" \\
     run --rm --no-deps -T --user "$(id -u):$(id -g)" fixture \\
     sh -ec 'test "$(cat /work/shared)" = host; printf compose > /work/compose-result'
@@ -114,6 +119,47 @@ def check_output(*command):
     return subprocess.check_output(command, text=True).strip()
 
 
+def retained_socket_roundtrip(launch, env, docker_socket):
+    name = 'df-retained-sockets-' + uuid.uuid4().hex[:12]
+    make = [*launch, 'autorm=n', 'cname=' + name, 'docker_socket=' + docker_socket]
+    checks = r'''set -eu
+test "$(id -u)" != 0
+test "$DOCKERFILES_GUEST_SSH_SOCK" = "$SSH_AUTH_SOCK"
+test "$SSH_AGENT_ALIAS" = "$HOME/.1password/agent.sock"
+ssh-add -T "$HOME/work/fixture.pub"
+SSH_AUTH_SOCK="$SSH_AGENT_ALIAS" ssh-add -T "$HOME/work/fixture.pub"
+docker version --format '{{.Server.Version}}'
+printf 'retained-boot=%s\n' "$(cat /proc/sys/kernel/random/boot_id)"
+'''
+
+    def attach():
+        output = subprocess.check_output([*make, 'attach', 'cmd=' + checks], env=env, text=True, timeout=90)
+        boots = re.findall(r'^retained-boot=([0-9a-f-]{36})$', output, re.MULTILINE)
+        if len(boots) != 1:
+            raise RuntimeError('Retained workbench did not complete its socket checks')
+        return boots[0]
+
+    def host_socket_permissions():
+        metadata = [Path(docker_socket).stat(), (Path(env['HOME']) / '.1password/agent.sock').stat()]
+        return [(info.st_uid, info.st_gid, info.st_mode) for info in metadata]
+
+    # Stop the VM directly: make stop also deletes the retained container.
+    original_permissions = host_socket_permissions()
+    try:
+        subprocess.run([*make, 'start'], env=env, check=True, timeout=120)
+        initial_boot = attach()
+        if attach() != initial_boot:
+            raise RuntimeError('Reattach unexpectedly replaced the workbench VM')
+        subprocess.run(['container', 'stop', name], env=env, check=True, timeout=60)
+        subprocess.run([*make, 'start'], env=env, check=True, timeout=120)
+        if attach() == initial_boot:
+            raise RuntimeError('Retained workbench did not start a new VM')
+        if host_socket_permissions() != original_permissions:
+            raise RuntimeError('Workbench changed a macOS socket owner or permissions')
+    finally:
+        subprocess.run([*make, 'stop'], env=env, check=True, timeout=120)
+
+
 def devcontainer_roundtrip(make, env, workspace, child_image, socket, docker_env):
     project = workspace / 'devcontainer project'
     config = project / '.devcontainer'
@@ -127,9 +173,34 @@ def devcontainer_roundtrip(make, env, workspace, child_image, socket, docker_env
     }))
     exchange = project / 'exchange'
     exchange.write_text('from-host')
+    (project / 'compose.yaml').write_text("""services:
+  read:
+    image: "${CHILD_IMAGE}"
+    pull_policy: never
+    network_mode: none
+    volumes:
+      - type: bind
+        source: .
+        target: /project
+        read_only: true
+        bind: {create_host_path: false}
+""")
     label = 'dockerfiles.fixture=' + uuid.uuid4().hex
     script = project / 'verify.sh'
     script.write_text("""set -eu
+cd "/home/$USER/work/devcontainer project"
+test -z "${SSH_AUTH_SOCK:-}"
+docker run --rm --network none --mount "type=bind,src=$PWD,dst=/project,readonly" \\
+    "$3" sh -ec 'test "$(cat /project/exchange)" = from-host'
+docker run --rm --network none -v "$PWD:/project:ro" \\
+    "$3" sh -ec 'test "$(cat /project/exchange)" = from-host'
+export CHILD_IMAGE=$3
+for config in default explicit; do
+    options=()
+    if [[ $config = explicit ]]; then options=(-f "$PWD/compose.yaml"); fi
+    docker compose "${options[@]}" -p "$4" run --rm --no-deps -T read \\
+        sh -ec 'test "$(cat /project/exchange)" = from-host'
+done
 devcontainer --version
 timeout 90s devcontainer up --workspace-folder "$1" --id-label "$2"
 timeout 30s devcontainer exec --workspace-folder "$1" --id-label "$2" sh -ec '
@@ -139,7 +210,7 @@ timeout 30s devcontainer exec --workspace-folder "$1" --id-label "$2" sh -ec '
     printf from-devcontainer > /workspace/exchange
 '
 """)
-    command = shlex.join(['bash', str(script), str(project), label])
+    command = shlex.join(['bash', str(script), str(project), label, child_image, 'df' + uuid.uuid4().hex])
     docker = ['docker', '--host', 'unix://' + socket]
     try:
         subprocess.run([*make, 'ssh_agent=n', 'docker_socket=' + socket, 'cmd=' + command],
@@ -212,6 +283,86 @@ exec sudo -u fixture_agent ssh-agent -a /agent/ssh.sock bash -eu -c '
         else:
             raise RuntimeError('Docker fixture agent did not become ready')
         yield mountpoint + '/ssh.sock'
+
+
+def raw_nested_binds(make, env, workspace, docker_image, docker_socket, daemon_agent):
+    # Choose a path outside every default share. -w selects the directory and
+    # mount= makes it available at the same absolute path to both engines.
+    project = workspace.parents[1] / 'additional project'
+    project.mkdir()
+    for name in ('fixture.pub', 'nested.pub'):
+        shutil.copy2(workspace / name, project / name)
+    (project / 'exchange').write_text('host')
+    (project / 'verify-agent.sh').write_text("""set -eu
+test "$(id -u)" != 0
+ssh-add -T /project/nested.pub
+if ssh-add -T /project/fixture.pub >/dev/null 2>&1; then exit 1; fi
+test "$(cat /project/exchange)" = host
+if touch /project/unexpected 2>/dev/null; then exit 1; fi
+""")
+    # Compose resolves relative project paths in the client and socket bind
+    # sources in the daemon. Pass the daemon's explicit socket source to it.
+    (project / 'compose.yaml').write_text("""services:
+  verify:
+    image: "${CHILD_IMAGE}"
+    pull_policy: never
+    network_mode: none
+    user: "${CHILD_USER}"
+    entrypoint: ["/bin/bash", "/project/verify-agent.sh"]
+    environment:
+      SSH_AUTH_SOCK: /agent
+    volumes:
+      - type: bind
+        source: "${DOCKERFILES_DOCKER_SSH_SOCK:?missing daemon agent}"
+        target: /agent
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: .
+        target: /project
+        read_only: true
+        bind: {create_host_path: false}
+""")
+    (project / 'raw-binds.sh').write_text("""set -euo pipefail
+cd "$1"
+export CHILD_IMAGE=$2 CHILD_USER=$(id -u):$(id -g)
+ssh-add -T fixture.pub
+if ssh-add -T nested.pub >/dev/null 2>&1; then exit 1; fi
+common=(--network none --user "$CHILD_USER" --env SSH_AUTH_SOCK=/agent --entrypoint /bin/bash)
+docker run --rm "${common[@]}" --mount "type=bind,src=$SSH_AUTH_SOCK,dst=/agent,readonly" \\
+    --mount "type=bind,src=$PWD,dst=/project,readonly" "$CHILD_IMAGE" /project/verify-agent.sh
+child=$(docker create "${common[@]}" -v "$HOME/.1password/agent.sock:/agent:ro" \\
+    -v "$PWD:/project:ro" "$CHILD_IMAGE" /project/verify-agent.sh)
+trap 'docker rm -f "$child" >/dev/null' EXIT
+docker start --attach "$child"
+test "$(docker inspect --format '{{.State.ExitCode}}' "$child")" = 0
+docker compose -p "$3" run --rm --no-deps -T verify
+template go
+make d-attach "TARGET=${CHILD_IMAGE%:*}" "VERSION=${CHILD_IMAGE##*:}" 'OPT=--rm --interactive --network none --pull never' <<'PROJECT'
+set -eu
+test "$(id -u)" != 0
+test "$(cat exchange)" = host
+ssh-add -T nested.pub
+if ssh-add -T fixture.pub >/dev/null 2>&1; then exit 1; fi
+printf template > template-result
+PROJECT
+parent_version=$(docker version --format '{{.Server.Version}}')
+api=(--rm --network none --mount 'type=bind,src=/var/run/docker.sock,dst=/var/run/docker.sock')
+socket_gid=$(docker run "${api[@]}" --entrypoint stat "$CHILD_IMAGE" -c %g /var/run/docker.sock)
+child_version=$(docker run "${api[@]}" --user "$CHILD_USER" --group-add "$socket_gid" --entrypoint /bin/sh "$CHILD_IMAGE" \\
+    -ec 'test "$(id -u)" != 0; test -w /var/run/docker.sock; exec /usr/bin/docker version --format "{{.Server.Version}}"')
+test -n "$parent_version" && test "$parent_version" = "$child_version"
+docker run --rm --network none --user "$CHILD_USER" -v "$PWD:/project" --entrypoint /bin/sh \\
+    "$CHILD_IMAGE" -ec 'printf nested-docker > /project/result'
+""")
+    command = shlex.join(['bash', str(project / 'raw-binds.sh'), str(project), docker_image,
+                          'df' + uuid.uuid4().hex])
+    subprocess.run([*make, 'mount=' + str(project), 'work_dir=' + str(project),
+                    'docker_socket=' + docker_socket, 'docker_ssh_agent=' + daemon_agent,
+                    'cmd=' + command], env=env, check=True)
+    if ((project / 'result').read_text() != 'nested-docker' or
+            (project / 'template-result').read_text() != 'template' or (project / 'unexpected').exists()):
+        raise RuntimeError('Nested bind lost the host write or its read-only restriction')
 
 
 def smoke(image, child_image, docker_socket, docker_image, ai_image=None):
@@ -309,11 +460,18 @@ def smoke(image, child_image, docker_socket, docker_image, ai_image=None):
             '--volume', str(ai_config) + ':/home/ai_fixture/.codex-cstm:ro',
         ]
         env = {'HOME': str(home), 'PATH': os.environ['PATH'], 'LC_ALL': 'C'}
-        make = ['make', '-C', str(checkout), 'test', 'engine=apple', 'auto_install=n', 'target=workbench',
-                'creater=' + creator, 'tag=' + tag, 'work_dir=' + str(workspace)]
+        launch = ['make', '-C', str(checkout), 'engine=apple', 'auto_install=n', 'target=workbench',
+                  'creater=' + creator, 'tag=' + tag, 'work_dir=' + str(workspace)]
+        make = [*launch, 'test']
         devcontainer_roundtrip(make, env, workspace, child_image, docker_socket, docker_env)
+        # The fixture IdentityAgent has not started. Docker should still work
+        # without introducing a different SSH identity into nested launchers.
+        no_agent = ('set -eu; test -z "${SSH_AUTH_SOCK:-}${DOCKERFILES_DOCKER_SSH_SOCK:-}"; '
+                    'test -z "${DOCKERFILES_SSH_AGENT_DISABLED:-}"; docker version --format "{{.Server.Version}}"')
+        subprocess.run([*make, 'docker_socket=' + docker_socket, 'cmd=' + no_agent], env=env, check=True)
         with test_agent(private, socket) as public_key:
             shutil.copy2(public_key, workspace / 'fixture.pub')
+            retained_socket_roundtrip(launch, env, docker_socket)
             command = shlex.join(['bash', str(workspace / 'check.sh'), *child, str(os.getuid())])
             subprocess.run([*make, 'docker_socket=' + docker_socket, 'cmd=' + command], env=env, check=True)
             if (workspace / 'child-result').read_text() != 'child' or (ssh / 'known_hosts').read_text() != 'guest\n':
@@ -389,6 +547,7 @@ for agent in "$SSH_AUTH_SOCK" "$HOME/.1password/agent.sock"; do
 done
 """)
                 with docker_test_agent(docker, docker_env, docker_image, workspace / 'nested.pub') as daemon_agent:
+                    raw_nested_binds(make, env, workspace, docker_image, docker_socket, daemon_agent)
                     command = shlex.join(['bash', str(nested), docker_creator, docker_tag])
                     subprocess.run([*make, 'docker_socket=' + docker_socket, 'docker_ssh_agent=' + daemon_agent,
                                     'cmd=' + command], env=env, check=True)

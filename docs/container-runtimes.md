@@ -112,8 +112,60 @@ daemon から参照できないため、既定では従来の Docker Desktop 用
 
 Docker Desktop 経由の転送は Desktop 側の Agent 設定を使用します。Apple 側の
 `ssh_agent` を指定しても、Desktop 側の Agent が自動で同じものへ切り替わるわけではありません。
-1Password の鍵が必要な場合は、workbench 内だけでなく、その先の Docker コンテナ内でも
-`ssh-add -l` で確認してください。Agent を公開 TCP ポートへ中継することはありません。
+1Password の鍵が必要な場合は、期待する公開鍵を読み取り専用で渡し、親と子のそれぞれで
+`ssh-add -T /path/to/expected.pub` を実行すると、その鍵で署名できることを確認できます。
+
+### Workbench から Docker の子にディレクトリやソケットを渡す
+
+`~/git` と `~/work` のプロジェクトは Mac と workbench に同じ絶対パスで共有されます。
+それ以外のプロジェクトを使う場合は、Mac で実際のプロジェクトディレクトリに移動してから次のように起動します。
+名前付き VM のマウントと Docker 側の Agent は作成時に決まるため、設定を変えるときは新しい `cname` を選んでください。
+
+```sh
+# Mac のプロジェクトディレクトリで実行。Docker Desktop 側の Agent を子に指定する例
+project=$(pwd -P)
+make -C "$HOME/git/github.com/hinoshiba/dockerfiles" target=workbench engine=apple \
+    cname=workbench-project mount="$project" work_dir="$project" \
+    docker_ssh_agent=/run/host-services/ssh-auth.sock
+```
+
+workbench の一般ユーザーのシェルはホームから始まります。共有したプロジェクトに `cd` してから、
+次のように子のマウント元とアクセス権を指定できます。Docker は bind 元をデーモン側で解決します。
+ゲスト専用の `/tmp` に生成したファイルを子に渡す場合は、先に共有ディレクトリへ配置してください。[Docker の bind mount](https://docs.docker.com/engine/storage/bind-mounts/#considerations-and-constraints)
+
+```sh
+# Workbench 内の共有プロジェクトで実行
+docker run --rm --mount "type=bind,src=$(pwd -P),dst=/src,readonly" alpine:3.22 ls /src
+```
+
+ローカルの Docker に向けた `docker run` と `docker create` は、`-v` と `--mount type=bind` の
+マウント元に書いた `/home/$USER/work`、`/home/$USER/git` とその配下を、対応する共有パスに変換します。
+プロジェクト内のシンボリックリンクを経由する場合は、共有先で `pwd -P` を使って実パスを指定してください。
+`docker_ssh_agent` を明示して起動すると、同じコマンドで元の `$SSH_AUTH_SOCK` または転送された
+`IdentityAgent` の別名を bind 元に使えます。子の `SSH_AUTH_SOCK` には子のマウント先を設定します。
+Docker の接続先を上書きする場合や `/usr/bin/docker` を直接使う場合は、そのデーモンから見えるパスを指定してください。
+
+Compose の `./:/src` などの相対 bind は、共有したプロジェクトの Compose ファイルを基準に解決されます。
+`/home/$USER/work` と `/home/$USER/git` 経由で入ったプロジェクトでは、workbench が
+Compose の作業ディレクトリと `docker compose -f "$PWD/compose.yaml" …` のファイル指定に共有元のパスを使います。
+ソケットの `source` にはデーモン側のパスを指定します。以下は Agent 転送を必要とするサービスに追加する設定です。一般ユーザーで実行するサービスには
+そのソケットに接続できる UID または補助グループが必要です。[Docker Desktop の SSH Agent 転送](https://docs.docker.com/desktop/features/networking/networking-how-tos/#ssh-agent-forwarding)
+
+```yaml
+environment:
+  SSH_AUTH_SOCK: /run/agent.sock
+volumes:
+  - type: bind
+    source: "${DOCKERFILES_DOCKER_SSH_SOCK:?SSH agent forwarding is required}"
+    target: /run/agent.sock
+    read_only: true
+    bind:
+      create_host_path: false
+```
+
+保持した Apple VM を再起動するときは `make start target=workbench cname=<名前>` を使います。
+ランチャーは起動のたびに Mac 側の Agent を選び、ゲストは新しいソケットのアクセス権を設定します。
+初回に `ssh_agent=<path>` を明示し、通常の SSH 設定からそのパスを選べない場合は、再起動にも同じ引数を指定してください。[Apple の SSH 転送元選択](https://github.com/apple/container/blob/1.0.0/Sources/Services/RuntimeLinux/Server/RuntimeService.swift#L74-L87)
 
 `.ai-ignore` 用の一時マスクは、共有する `~/.shared_cache` 内に作成し、AI コンテナの
 終了時に削除します。これにより Apple workbench 内から Docker を起動する場合も、

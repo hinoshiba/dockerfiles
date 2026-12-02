@@ -211,6 +211,169 @@ class NativeOutputTests(unittest.IsolatedAsyncioTestCase):
                 await writer.wait_closed()
 
 
+class DockerSocketMountTests(unittest.TestCase):
+    guest = '/run/guest agent.sock'
+    daemon = '/run/configured agent.sock'
+    help = """
+      --rm                               Automatically remove the container
+  -d, --detach                           Run container in background
+      --init                             Use init
+  -q, --quiet                            Suppress output
+  -i, --interactive                      Keep stdin open
+  -t, --tty                              Allocate a terminal
+  -e, --env list                         Set environment variables
+      --mount mount                      Attach a filesystem mount
+  -v, --volume list                      Bind mount a volume
+      --health-start-interval duration   Time between health checks
+  -f, --file stringArray                 Compose configuration files
+  -p, --project-name string              Project name
+      --env-file stringArray             Specify an alternate environment file
+      --project-directory string         Specify an alternate working directory
+"""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.home = Path(directory.name)
+        self.alias = str(self.home / '.host.ssh/agent.sock')
+        (self.home / '.ssh').symlink_to(self.home / '.host.ssh')
+        self.user_alias = str(self.home / '.ssh/agent.sock')
+        env = mock.patch.dict(os.environ, {'HOME': str(self.home), 'DOCKERFILES_GUEST_SSH_SOCK': self.guest,
+            'DOCKERFILES_DOCKER_SSH_SOCK': self.daemon, 'DOCKERFILES_DOCKER_SSH_EXPLICIT': '1',
+            'SSH_AUTH_SOCK': self.guest, 'SSH_AGENT_ALIAS': self.alias}, clear=True)
+        env.start()
+        self.addCleanup(env.stop)
+        spec = importlib.util.spec_from_file_location('native_client', ROOT / 'dockerfiles/workbench/scripts/native-docker.py')
+        self.client = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.client)
+        help_cli = mock.patch.object(self.client.subprocess, 'check_output', return_value=self.help)
+        self.help_cli = help_cli.start()
+        self.addCleanup(help_cli.stop)
+
+    def test_run_and_create_translate_only_bind_sources(self):
+        for command in (['run'], ['create'], ['container', 'run'], ['container', 'create']):
+            volume = self.guest + ':/container/socket:ro'
+            args = [*command, '--rm', '-e', 'SSH_AUTH_SOCK=' + self.guest, '--mount=type=bind,readonly,source=' +
+                    self.user_alias + ',dst=/agent', '-itv' + volume, '--volume=' + self.alias + ':/alias',
+                    '--mount', 'type=volume,src=named,dst=' + self.guest, 'image', '--mount',
+                    'type=bind,source=' + self.guest + ',dst=/child', '-v', volume]
+            expected = args.copy()
+            expected[len(command) + 3] = '--mount=type=bind,readonly,source=' + self.daemon + ',dst=/agent'
+            expected[len(command) + 4] = '-itv' + self.daemon + ':/container/socket:ro'
+            expected[len(command) + 5] = '--volume=' + self.daemon + ':/alias'
+            with self.subTest(command=command):
+                self.assertEqual(self.client.docker_argv(args), expected)
+
+    def test_mount_csv_quotes_and_separate_volume_value(self):
+        daemon = '/path/with,comma'
+        args = ['run', '-v', self.guest + ':/one', '--mount',
+                '"dst=/with,comma",type=bind,src=' + self.alias + ',readonly', 'image']
+        with mock.patch.dict(os.environ, DOCKERFILES_DOCKER_SSH_SOCK=daemon):
+            self.assertEqual(self.client.docker_argv(args), ['run', '-v', daemon + ':/one', '--mount',
+                '"dst=/with,comma",type=bind,"src=' + daemon + '",readonly', 'image'])
+
+    def test_unmapped_agents_alternate_daemons_and_option_values_pass_through(self):
+        volume = self.guest + ':/agent'
+        for args in (['--host', 'tcp://alternate', 'run', '-v', volume, 'image'],
+                     ['compose', 'run', 'app', '-v', volume], ['run', '--', 'image', '-v', volume],
+                     ['run', '-e', '-v', 'image', '-v', volume], ['run', '-v', volume, '--context=remote', 'image'],
+                     ['run', '-it', '--mount', 'type=bind,src=/path,dst=' + self.guest, 'image']):
+            self.assertEqual(self.client.docker_argv(args), args)
+        args = ['run', '-v', volume, 'image']
+        for env in ({'DOCKER_CONTEXT': 'other'}, {'DOCKER_HOST': 'ssh://other'},
+                    {'DOCKER_CONFIG': '/other'}, {'DOCKERFILES_SSH_AGENT_DISABLED': '1'}):
+            with mock.patch.dict(os.environ, env):
+                self.assertEqual(self.client.docker_argv(args), args)
+        with mock.patch.dict(os.environ, SSH_AUTH_SOCK='/run/newly-selected-agent'):
+            selected = ['run', '-v', os.environ['SSH_AUTH_SOCK'] + ':/agent', 'image']
+            self.assertEqual(self.client.docker_argv(selected), selected)
+        (self.home / '.docker').mkdir()
+        (self.home / '.docker/config.json').write_text('{"currentContext": "other"}')
+        self.assertEqual(self.client.docker_argv(args), args)
+
+    def test_option_arity_comes_from_local_client_and_unknown_flags_do_not_run(self):
+        args = ['run', '-dtq', '--init', '--net', 'none', '--health-start-interval', '2s',
+                '-v', self.guest + ':/agent', 'image']
+        translated = self.client.docker_argv(args)
+        self.assertEqual(translated[-2], self.daemon + ':/agent')
+        self.help_cli.assert_called_once_with(['/usr/bin/docker', 'run', '--help'], text=True, timeout=5)
+        with self.assertRaisesRegex(ValueError, 'unknown Docker option'):
+            self.client.docker_argv(['run', '--new-option', '-v', self.guest + ':/agent', 'image'])
+
+    def test_work_and_git_guest_home_alias_require_direct_shared_paths(self):
+        guest_home = self.home / 'guest alias'
+        mac_home = self.home / 'host home'
+        mac_home.mkdir()
+        guest_home.symlink_to(mac_home)
+        for folder in ('work', 'git'):
+            (mac_home / folder).mkdir()
+        with mock.patch.dict(os.environ, DOCKERFILES_WORKBENCH_HOME_ALIAS=str(guest_home),
+                             LOCAL_HOME=str(mac_home), DOCKERFILES_SSH_AGENT_DISABLED='1'):
+            for folder in ('work', 'git'):
+                logical = str(guest_home / folder / 'project with spaces')
+                physical = str(mac_home / folder / 'project with spaces')
+                args = ['run', '--rm', '-v', logical + ':/project', '--mount',
+                        'type=bind,src=' + logical + ',dst=/work,readonly', 'image', '-v', logical + ':/data']
+                self.assertEqual(self.client.docker_argv(args), ['run', '--rm', '-v', physical + ':/project', '--mount',
+                                 'type=bind,src=' + physical + ',dst=/work,readonly', 'image', '-v', logical + ':/data'])
+            (mac_home / 'work/link').symlink_to(self.home)
+            for source in (guest_home / 'work/link/outside', guest_home / 'work/../private'):
+                with self.assertRaisesRegex(ValueError, 'physical source'):
+                    self.client.docker_argv(['create', '-v', str(source) + ':/project', 'image'])
+            for source in (guest_home / 'Downloads', guest_home / '.ssh', '/tmp/private'):
+                args = ['run', '-v', str(source) + ':/other', 'image']
+                self.assertEqual(self.client.docker_argv(args), args)
+            args = ['run', '-v', str(guest_home / 'work') + ':/project', 'image']
+            with mock.patch.dict(os.environ, DOCKER_HOST='ssh://other'):
+                self.assertEqual(self.client.docker_argv(args), args)
+            guest_home.unlink()
+            guest_home.symlink_to(self.home)
+            self.assertEqual(self.client.docker_argv(args), args)
+
+    def test_implicit_daemon_identity_does_not_substitute_another_agent(self):
+        with mock.patch.dict(os.environ, DOCKERFILES_DOCKER_SSH_EXPLICIT=''):
+            with self.assertRaisesRegex(ValueError, 'docker_ssh_agent'):
+                self.client.docker_argv(['run', '--volume', self.guest + ':/agent', 'image'])
+            args = ['run', '--volume', self.daemon + ':/agent', 'image']
+            self.assertEqual(self.client.docker_argv(args), args)
+
+    def test_compose_project_file_env_and_logical_pwd_keep_service_argv(self):
+        logical = self.home / 'guest'
+        host = self.home / 'mac'
+        project = host / 'git/example'
+        project.mkdir(parents=True)
+        logical.symlink_to(host)
+        cwd = logical / 'git/example'
+        physical_file = str(project / 'service.yaml')
+        file = str(cwd / 'service.yaml')
+        oldcwd = os.getcwd()
+        self.addCleanup(os.chdir, oldcwd)
+        os.chdir(cwd)
+        base = dict(DOCKERFILES_WORKBENCH_HOME_ALIAS=str(logical), LOCAL_HOME=str(host),
+                    PWD=str(cwd), COMPOSE_PATH_SEPARATOR='|', COMPOSE_FILE=file + '|other.yaml')
+        with mock.patch.dict(os.environ, base):
+            args = ['compose', '--project-directory=' + str(cwd), '-p', 'example', '-f', file,
+                    '-frelative.yaml', '--env-file', str(cwd / 'alternate.env'), 'run', 'service', '-f', file]
+            self.assertEqual(self.client.docker_argv(args),
+                             ['compose', '--project-directory=' + str(project), '-p', 'example', '-f', physical_file,
+                              '-frelative.yaml', '--env-file', str(project / 'alternate.env'), 'run', 'service', '-f', file])
+            self.assertEqual(os.environ['PWD'], str(project))
+            self.assertEqual(os.environ['COMPOSE_FILE'], physical_file + '|other.yaml')
+        # Discovery from the shell does not require invoking Docker to read flag metadata.
+        self.help_cli.reset_mock()
+        with mock.patch.dict(os.environ, base):
+            args = ['compose', 'up']
+            self.assertEqual(self.client.docker_argv(args), args)
+            self.assertEqual(os.environ['PWD'], str(project))
+            self.help_cli.assert_not_called()
+        for argv, env in ((['compose', '-f', file, 'up'], {'DOCKER_CONTEXT': 'remote'}),
+                          (['compose', '-f', file, '--host=ssh://remote', 'up'], {})):
+            with mock.patch.dict(os.environ, {**base, **env}):
+                self.assertEqual(self.client.docker_argv(argv), argv)
+                self.assertEqual(os.environ['PWD'], str(cwd))
+                self.assertEqual(os.environ['COMPOSE_FILE'], file + '|other.yaml')
+
+
 class NativeClientTests(unittest.TestCase):
     def setUp(self):
         resources = contextlib.ExitStack()
