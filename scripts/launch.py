@@ -63,6 +63,7 @@ class Options:
                                    or os.environ.get('DOCKERFILES_GPG_FILES_DISABLED') == '1'
                                    or guest_gpg_policy_mount())
         self.auto_install = os.environ.get('DF_AUTO_INSTALL', 'y') != 'n'
+        self.explicit_work_dir = bool(self.work_dir)
         self.work_dir = str(Path(self.work_dir or os.getcwd()).absolute())
         if self.mount:
             self.mount = os.path.abspath(self.mount)
@@ -571,16 +572,25 @@ class Launcher:
         marker.touch()
 
     @staticmethod
-    def apple_shares_path(config, path):
-        mounts = {Path(m['destination']): m for m in config['mounts']}
+    def covering_mount(entries, destination_key, path):
+        # A nearer mount hides its parent. Duplicate destinations cannot identify one effective source.
+        mounts = {}
+        for entry in entries or []:
+            if entry.get(destination_key):
+                mount_path = Path(entry[destination_key])
+                mounts[mount_path] = None if mount_path in mounts else entry
         for parent in (path, *path.parents):
             if parent in mounts:
-                mount = mounts[parent]
-                if 'virtiofs' not in mount['type']:
-                    return False
-                host_path = Path(mount['source']) / path.relative_to(parent)
-                return host_path.resolve() == path.resolve()
-        return False
+                return mounts[parent]
+        return None
+
+    @staticmethod
+    def apple_shares_path(config, path):
+        mount = Launcher.covering_mount(config.get('mounts'), 'destination', path)
+        if not mount or 'virtiofs' not in (mount.get('type') or ()) or not mount.get('source'):
+            return False
+        host_path = Path(mount['source']) / path.relative_to(mount['destination'])
+        return host_path.resolve() == path.resolve()
 
     def matches_docker_socket(self, record):
         requested = self.o.docker_socket
@@ -605,30 +615,28 @@ class Launcher:
                 and specs[0].get('Source') in (DOCKER_SOCKET_PATH, DESKTOP_PROXY_PATH)
                 and self.runtime.is_docker_desktop())
 
-    def check_docker_binds(self, record, agent, *, check_socket):
+    def check_docker_binds(self, record, agent, *, check_socket, work_dir=None):
         # Docker resolves bind sources on its daemon, which may live on another host.
         # A local realpath could identify an entirely different socket or directory.
-        mounts = {Path(entry['Destination']): entry for entry in record.get('Mounts') or [] if entry.get('Destination')}
-
         def bind_source(destination):
-            entry = mounts.get(destination)
-            if entry and entry['Type'] == 'bind':
-                return Path(entry['Source'])
+            entries = [entry for entry in record.get('Mounts') or [] if entry.get('Destination') == str(destination)]
+            if len(entries) == 1 and entries[0].get('Type') == 'bind' and entries[0].get('Source'):
+                return Path(entries[0]['Source'])
             return None
 
         def shares_project(project):
-            for parent in (project, *project.parents):
-                if parent not in mounts:
-                    continue
-                source = bind_source(parent)
-                if source == parent:
-                    return True
-                # Desktop sometimes reports its VM's host-sharing prefix for the
-                # project. Daemon sockets must retain their exact daemon paths.
-                desktop_path = Path('/host_mnt') / parent.relative_to('/')
-                return source == desktop_path and self.runtime.is_docker_desktop()
-            return False
+            entry = self.covering_mount(record.get('Mounts'), 'Destination', project)
+            if not entry or entry.get('Type') != 'bind' or not entry.get('Source'):
+                return False
+            source, parent = Path(entry['Source']), Path(entry['Destination'])
+            if source == parent:
+                return True
+            # Only Docker Desktop maps a host project through this VM prefix.
+            desktop_path = Path('/host_mnt') / parent.relative_to('/')
+            return source == desktop_path and self.runtime.is_docker_desktop()
 
+        if work_dir and not shares_project(work_dir):
+            raise RuntimeError('Existing container does not share the requested work_dir; use a new cname')
         if self.o.mount and not shares_project(Path(self.o.mount)):
             raise RuntimeError('Existing container does not include the requested mount; use a new cname')
         if check_socket and not self.matches_docker_socket(record):
@@ -641,6 +649,21 @@ class Launcher:
                 raise RuntimeError('Existing container does not match the requested Docker SSH agent; '
                                    'use the same docker_ssh_agent or a new cname')
 
+    def check_ai_work_dir(self, record, work_dir):
+        if self.runtime.engine == 'apple':
+            config = record.get('configuration') or {}
+            process = config.get('initProcess') or {}
+            cwd, env = process.get('workingDirectory'), process.get('environment')
+            if not self.apple_shares_path(config, work_dir):
+                raise RuntimeError('Existing container does not share the requested work_dir; use a new cname')
+        else:
+            config = record.get('Config') or {}
+            cwd, env = config.get('WorkingDir'), config.get('Env')
+        # Root exec inherits the engine cwd; the ordinary AI shell also changes to WORK_DIR.
+        projects = [entry[len('WORK_DIR='):] for entry in env or [] if entry.startswith('WORK_DIR=')]
+        if not cwd or Path(cwd) != work_dir or len(projects) != 1 or Path(projects[0]) != work_dir:
+            raise RuntimeError('Existing container does not match work_dir; use a new cname')
+
     def check_reuse(self, record=None, *, running=True):
         ssh_disabled = self.ssh_disabled()
         uses_docker = self.o.ai or self.o.target == 'workbench'
@@ -648,19 +671,24 @@ class Launcher:
         gpg_files_disabled = self.o.gpg_files_disabled and self.o.target == 'workbench'
         disabled = ssh_disabled or docker_disabled or self.o.ssh_files_disabled or gpg_files_disabled
         check_gpg_children = self.o.gpg_files_disabled and uses_docker
+        work_dir = Path(self.o.work_dir) if self.o.ai and self.o.explicit_work_dir else None
+        if work_dir:
+            if record is None:
+                record = self.runtime.inspect_container(self.o.name)
+            self.check_ai_work_dir(record, work_dir)
         if self.runtime.engine == 'docker':
             agent = ''
             if not ssh_disabled and (self.o.docker_ssh_agent or self.o.ssh_agent):
                 daemon_source = self.o.docker_ssh_agent or os.environ.get('DOCKERFILES_DOCKER_SSH_SOCK')
                 agent = self.docker_agent_source(self.o.ssh_agent, daemon_source)
             check_socket = uses_docker and bool(self.o.docker_socket) and not docker_disabled
-            check_binds = self.o.mount or agent or check_socket
+            check_binds = self.o.mount or agent or check_socket or work_dir
             if not (disabled or check_binds or check_gpg_children):
                 return self.o.name
             if record is None:
                 record = self.runtime.inspect_container(self.o.name)
             if check_binds:
-                self.check_docker_binds(record, agent, check_socket=check_socket)
+                self.check_docker_binds(record, agent, check_socket=check_socket, work_dir=work_dir)
         if disabled:
             self.runtime.require_disabled_integrations(self.o.name, ssh_agent=ssh_disabled, docker_socket=docker_disabled,
                                                        ssh_files=self.o.ssh_files_disabled, gpg_files=gpg_files_disabled,
