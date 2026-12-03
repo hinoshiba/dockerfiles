@@ -257,6 +257,9 @@ class Launcher:
             if self.runtime.engine == 'apple' or destination != source:
                 self.mount(args, source, destination)
             self.env(args, 'SSH_AGENT_ALIAS', destination)
+            if (self.runtime.engine == 'apple' and self.o.target == 'workbench'
+                    and self.o.docker_socket != 'n' and self.o.docker_ssh_agent):
+                self.env(args, 'DOCKERFILES_DOCKER_SSH_ALIAS_SOURCE', daemon_source)
 
     def docker_socket(self, args):
         if self.o.docker_socket == 'n':
