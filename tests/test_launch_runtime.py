@@ -54,6 +54,7 @@ class SocketTests(unittest.TestCase):
                 (DOCKER_SOCKET_PATH, None, DOCKER_SOCKET_PATH, None, True, True),
                 (DESKTOP_PROXY_PATH, DOCKER_SOCKET_PATH, DESKTOP_PROXY_PATH, DESKTOP_PROXY_PATH, True, False),
                 (DESKTOP_PROXY_PATH, None, DESKTOP_PROXY_PATH, DESKTOP_PROXY_PATH, True, False),
+                (DESKTOP_PROXY_PATH, None, DESKTOP_PROXY_PATH, DESKTOP_PROXY_PATH, False, False),
                 (DESKTOP_PROXY_PATH, DESKTOP_PROXY_PATH, DESKTOP_PROXY_PATH, DESKTOP_PROXY_PATH, True, True),
                 (custom, custom, DESKTOP_PROXY_PATH, DESKTOP_PROXY_PATH, True, False),
                 (custom, custom, custom, custom, False, True),

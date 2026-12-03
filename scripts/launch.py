@@ -591,7 +591,7 @@ class Launcher:
             return effective == Path(requested)
         if requested == DESKTOP_PROXY_PATH:
             # An old Desktop record can look identical for a request to the default socket.
-            return selected is not None or not self.runtime.is_docker_desktop()
+            return selected is not None
         if requested != DOCKER_SOCKET_PATH or selected is None:
             return False
         # Desktop can rewrite both its creation request and effective bind to this one proxy.
