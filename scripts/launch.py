@@ -529,7 +529,7 @@ class Launcher:
                 return host_path.resolve() == path.resolve()
         return False
 
-    def check_docker_workbench_binds(self, record, agent):
+    def check_docker_binds(self, record, agent):
         # Docker resolves bind sources on its daemon, which may live on another host.
         # A local realpath could identify an entirely different socket or directory.
         mounts = {Path(entry['Destination']): entry for entry in record['Mounts']}
@@ -568,23 +568,24 @@ class Launcher:
 
     def check_reuse(self, record=None, *, running=True):
         ssh_disabled = self.ssh_disabled()
-        docker_disabled = self.o.docker_socket == 'n' and (self.o.ai or self.o.target == 'workbench')
+        uses_docker = self.o.ai or self.o.target == 'workbench'
+        docker_disabled = self.o.docker_socket == 'n' and uses_docker
         gpg_files_disabled = self.o.gpg_files_disabled and self.o.target == 'workbench'
         disabled = ssh_disabled or docker_disabled or self.o.ssh_files_disabled or gpg_files_disabled
-        check_gpg_children = self.o.gpg_files_disabled and (self.o.ai or self.o.target == 'workbench')
+        check_gpg_children = self.o.gpg_files_disabled and uses_docker
         if self.runtime.engine == 'docker':
             agent = ''
             if not ssh_disabled and (self.o.docker_ssh_agent or self.o.ssh_agent):
                 daemon_source = self.o.docker_ssh_agent or os.environ.get('DOCKERFILES_DOCKER_SSH_SOCK')
                 agent = self.docker_agent_source(self.o.ssh_agent, daemon_source)
-            check_binds = self.o.target == 'workbench' and (
+            check_binds = uses_docker and (
                 self.o.mount or agent or (self.o.docker_socket and not docker_disabled))
             if not (disabled or check_binds or check_gpg_children):
                 return self.o.name
             if record is None:
                 record = self.runtime.inspect_container(self.o.name)
             if check_binds:
-                self.check_docker_workbench_binds(record, agent)
+                self.check_docker_binds(record, agent)
         if disabled:
             self.runtime.require_disabled_integrations(self.o.name, ssh_agent=ssh_disabled, docker_socket=docker_disabled,
                                                        ssh_files=self.o.ssh_files_disabled, gpg_files=gpg_files_disabled,
@@ -598,12 +599,12 @@ class Launcher:
         config = record['configuration']
         if self.o.mount and not self.apple_shares_path(config, Path(self.o.mount)):
             raise RuntimeError('Existing container does not include the requested mount; use a new cname')
-        if self.o.target == 'workbench' and self.o.docker_socket and not docker_disabled:
+        if uses_docker and self.o.docker_socket and not docker_disabled:
             requested = Path(self.o.docker_socket).expanduser().resolve()
             if not any(m['destination'] == '/var/run/docker.sock' and Path(m['source']).resolve() == requested
                        for m in config['mounts']):
                 raise RuntimeError('Existing container does not match docker_socket; use a new cname')
-        if self.o.target == 'workbench' and self.o.docker_ssh_agent and not ssh_disabled and not docker_disabled:
+        if uses_docker and self.o.docker_ssh_agent and not ssh_disabled and not docker_disabled:
             env = dict(item.split('=', 1) for item in config['initProcess']['environment'] if '=' in item)
             if (env.get('DOCKERFILES_DOCKER_SSH_SOCK') != self.o.docker_ssh_agent
                     or env.get('DOCKERFILES_DOCKER_SSH_EXPLICIT') != '1'):

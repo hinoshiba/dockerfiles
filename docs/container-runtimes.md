@@ -110,6 +110,8 @@ daemon から参照できないため、既定では従来の Docker Desktop 用
 `docker_ssh_agent=/path/on/docker/host/agent.sock` でその daemon から見えるパスを指定します。
 この情報は `DOCKERFILES_DOCKER_SSH_SOCK` として workbench とその子コンテナに引き継ぎます。
 
+名前付きの Workbench、Claude、Codex に `make attach` する際に `docker_socket`、`docker_ssh_agent`、または `mount` を明示すると、作成時の割り当てと照合します。別の接続先やプロジェクトを使う場合は新しい `cname` で起動してください。
+
 Docker Desktop 経由の転送は Desktop 側の Agent 設定を使用します。Apple 側の
 `ssh_agent` を指定しても、Desktop 側の Agent が自動で同じものへ切り替わるわけではありません。
 1Password の鍵が必要な場合は、期待する公開鍵を読み取り専用で渡し、親と子のそれぞれで

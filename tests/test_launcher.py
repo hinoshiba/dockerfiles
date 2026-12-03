@@ -783,6 +783,41 @@ elif argv[:1] == ["run"]:
             config["initProcess"]["environment"].append("DOCKERFILES_DOCKER_SSH_EXPLICIT=1")
             launcher.check_reuse({"configuration": config})
 
+    def test_named_ai_attach_validates_the_selected_daemon_and_agent_before_exec(self):
+        daemon = str(self.docker_socket)
+        agent = '/run/daemon-agent.sock'
+        env = ['SSH_AUTH_SOCK=/guest-agent', 'DOCKERFILES_DOCKER_SSH_SOCK=' + agent]
+        for engine in ('apple', 'docker'):
+            for target in ('claude', 'codex'):
+                options = dict(self.env, DF_ENGINE=engine, DF_TARGET=target, DF_CNAME='named-ai',
+                               DF_MOUNT=str(self.work), DF_DOCKER_SOCKET=daemon, DF_DOCKER_SSH_AGENT=agent)
+                with self.subTest(engine=engine, target=target), mock.patch.dict(os.environ, options, clear=True):
+                    runtime = mock.Mock(engine=engine)
+                    launcher = Launcher(Options(), runtime)
+                    mounts = [(daemon, '/var/run/docker.sock'), (agent, '/guest-agent'), (str(self.work), str(self.work))]
+                    if engine == 'docker':
+                        record = dict(Id='inspected-ai', Config=dict(Env=env), Mounts=[
+                            dict(Type='bind', Source=source, Destination=dest) for source, dest in mounts])
+                        runtime.inspect_container.return_value = record
+                        runtime.lookup_container.return_value = ('running', None)
+                        expected = 'inspected-ai'
+                    else:
+                        config = dict(mounts=[dict(type={'virtiofs': {}}, source=source, destination=dest)
+                                              for source, dest in mounts],
+                                      initProcess=dict(environment=[*env, 'DOCKERFILES_DOCKER_SSH_EXPLICIT=1']))
+                        runtime.lookup_container.return_value = ('running', dict(configuration=config))
+                        expected = 'named-ai'
+                    launcher.attach()
+                    self.assertEqual(runtime.exec.call_args.args[1][0], expected)
+                    runtime.exec.reset_mock()
+                    for option, error in (('docker_socket', 'docker_socket'), ('docker_ssh_agent', 'docker_ssh_agent'),
+                                          ('mount', 'requested mount')):
+                        with self.subTest(option=option), mock.patch.object(launcher.o, option, '/different-endpoint'):
+                            with self.assertRaisesRegex(RuntimeError, error):
+                                launcher.attach()
+                    runtime.exec.assert_not_called()
+                    runtime.start.assert_not_called()
+
     def test_retained_apple_guest_honors_an_explicit_project_or_docker_socket(self):
         shared = self.home / "git"
         mount = {"source": str(shared), "destination": str(shared), "type": {"virtiofs": {}}}
