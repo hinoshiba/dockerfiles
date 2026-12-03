@@ -183,6 +183,25 @@ class Runtime:
         self.engine = engine
         self.binary = "container" if engine == "apple" else "docker"
         self.auto_install = auto_install
+        self._short_names_use_docker_hub = None
+
+    def apple_registry_matches_reference(self, image, *, settings=None):
+        registry, slash, _ = image.partition('/')
+        if slash and ('.' in registry or ':' in registry or registry == 'localhost'):
+            return True
+        if self._short_names_use_docker_hub is None:
+            # The native client prefixes short references with the running
+            # service's registry. Our OCI reader prefixes them with Docker Hub.
+            try:
+                if settings is None:
+                    result = self.call(['system', 'property', 'list', '--format', 'json'],
+                                       capture=True, check=False, timeout=2)
+                    settings = json.loads(result.stdout) if result.returncode == 0 else {}
+                domain = settings['registry']['domain']
+                self._short_names_use_docker_hub = domain in ('docker.io', 'registry-1.docker.io')
+            except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
+                self._short_names_use_docker_hub = False
+        return self._short_names_use_docker_hub
 
     def call(self, args: Sequence[str], capture: bool = False, check: bool = True,
              timeout: Optional[float] = None):

@@ -17,6 +17,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import apple_kernel as kernel
 from launch import Launcher, Options
+from container_runtime import Runtime
 
 
 class AppleService:
@@ -41,7 +42,7 @@ class AppleService:
         elif argv[:2] == ['system', 'status']:
             text = json.dumps(dict(status='running', appRoot=str(self.root)))
         elif argv[:3] == ['system', 'property', 'list']:
-            text = json.dumps(dict(kernel=self.config, vminit={'image': self.init_image}))
+            text = json.dumps(dict(kernel=self.config, registry={'domain': 'docker.io'}, vminit={'image': self.init_image}))
         elif argv[:3] == ['system', 'kernel', 'set']:
             assert '--force' not in argv
             name = Path(argv[-1]).name if '--recommended' not in argv else 'recommended'
@@ -363,7 +364,8 @@ class AppleKernelTests(unittest.TestCase):
             self.assertTrue(first.result(timeout=5))
             second.result(timeout=5)
         self.download.assert_called_once()
-        first_lookup.assert_called_once_with()
+        first_lookup.assert_called_once_with({'kernel': self.service.config, 'registry': {'domain': 'docker.io'},
+                                              'vminit': {'image': self.service.init_image}})
         second_lookup.assert_not_called()
         self.assertEqual(first_runtime.new_apple_init, (self.root.resolve(), self.service.init_image))
         self.assertFalse(hasattr(second_runtime, 'new_apple_init'))
@@ -383,7 +385,7 @@ class AppleKernelTests(unittest.TestCase):
                     Launcher(Options(), runtime).ensure_runtime('test')
                 runtime.ensure.assert_called_once_with(compact_kernel=expected)
 
-    def test_new_ai_store_resolves_public_metadata_while_apple_starts(self):
+    def test_new_ai_store_resolves_public_metadata_after_service_settings_while_kernel_starts(self):
         entered, finish = threading.Event(), threading.Event()
 
         def lookup(image, *, config_pool, cold_public_ai):
@@ -392,7 +394,9 @@ class AppleKernelTests(unittest.TestCase):
             self.assertTrue(finish.wait(3))
             return image
 
-        def start(**kwargs):
+        def start(*, compact_kernel, on_new_store):
+            self.assertFalse(entered.is_set())
+            on_new_store({'registry': {'domain': 'docker.io'}})
             self.assertTrue(entered.wait(3))
             finish.set()
 
@@ -423,7 +427,7 @@ class AppleKernelTests(unittest.TestCase):
                     self.assertTrue(compact_kernel)
                     self.assertFalse(entered.is_set())
                     if creates_store:
-                        on_new_store()
+                        on_new_store({'registry': {'domain': 'docker.io'}})
                         self.assertTrue(entered.wait(3))
                     booting.set()
 
@@ -442,13 +446,55 @@ class AppleKernelTests(unittest.TestCase):
                         self.assertIsNone(launcher.initial_image_lookup)
                         lookup.assert_not_called()
 
+    def test_custom_or_unconfirmed_registry_skips_early_lookup_and_cached_delivery(self):
+        from contextlib import ExitStack
+        from apple_rootfs import cache_path
+        for target in ('workbench', 'claude', 'codex'):
+            for fresh, mode, properties in [
+                    (True, 'auto', {'registry': {'domain': 'private.test'}}),
+                    (False, 'auto', {'registry': {'domain': 'private.test'}}),
+                    (True, 'y', {}), (False, 'y', {})]:
+                with self.subTest(target=target, fresh=fresh, mode=mode), ExitStack() as resources:
+                    resources.enter_context(patch.dict(os.environ, DF_TARGET=target, DF_CREATER='hinoshiba', DF_LOCALIMG='',
+                                                       DF_NATIVE_IMAGES='', DF_APPLE_ROOTFS=mode, CONTAINER_DEFAULT_PLATFORM='linux/arm64',
+                                                       CONTAINER_APP_ROOT=str(self.root)))
+                    resources.enter_context(patch('container_runtime.apple_supported', return_value=True))
+                    resources.enter_context(patch('launch.shutil.which', return_value='container'))
+                    resolve = resources.enter_context(patch('apple_rootfs.Delivery.resolve'))
+                    saved = resources.enter_context(patch('apple_rootfs.Delivery.for_image'))
+                    runtime = Runtime('apple')
+                    launcher = Launcher(Options(), runtime)
+                    state = cache_path(self.home)
+                    if fresh:
+                        if state.exists():
+                            state.rmdir()
+                    else:
+                        state.mkdir(parents=True, exist_ok=True)
+                    def ensure(*, compact_kernel, on_new_store=None):
+                        if fresh:
+                            on_new_store(properties)
+                    resources.enter_context(patch.object(runtime, 'ensure', side_effect=ensure))
+                    resources.enter_context(patch.object(runtime, 'image_exists', return_value=False))
+                    response = subprocess.CompletedProcess([], 0, json.dumps(properties), '')
+                    query = resources.enter_context(patch.object(runtime, 'call', return_value=response))
+                    launcher.ensure_runtime('test')
+                    self.assertIsNone(launcher.initial_image_lookup)
+                    if mode == 'auto':
+                        self.assertIsNone(launcher.prepared_root(resources))
+                    else:
+                        with self.assertRaisesRegex(ValueError, 'fully qualified'):
+                            launcher.prepared_root(resources)
+                    self.assertEqual(query.call_count, 0 if fresh else 1)
+                    resolve.assert_not_called()
+                    saved.assert_not_called()
+
     def test_worker_limit_leaves_workbench_foreground_resolution_available(self):
         with patch.dict(os.environ, DF_TARGET='workbench', DF_CREATER='hinoshiba', DF_LOCALIMG='',
                         DF_NATIVE_IMAGES='', DF_APPLE_ROOTFS='auto', CONTAINER_DEFAULT_PLATFORM='linux/arm64',
                         CONTAINER_APP_ROOT=str(self.root)), patch('launch.shutil.which', return_value='container'), \
                 patch('concurrent.futures.ThreadPoolExecutor.submit', side_effect=RuntimeError("can't start new thread")):
             runtime = Mock(engine='apple')
-            runtime.ensure.side_effect = lambda *, compact_kernel, on_new_store: on_new_store()
+            runtime.ensure.side_effect = lambda *, compact_kernel, on_new_store: on_new_store({'registry': {'domain': 'docker.io'}})
             launcher = Launcher(Options(), runtime)
             launcher.ensure_runtime('test')
             self.assertIsNone(launcher.initial_image_lookup)

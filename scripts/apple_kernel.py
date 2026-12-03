@@ -114,7 +114,7 @@ def active_root(runtime):
     return root
 
 
-def finish(runtime, root, pending, archive):
+def finish(runtime, root, pending, archive, *, on_new_store=None):
     kernels = root / 'kernels'
     if kernels.is_symlink() or not kernels.is_dir():
         raise RuntimeError('Cannot identify the Apple kernel store')
@@ -153,11 +153,14 @@ def finish(runtime, root, pending, archive):
             return
         raise RuntimeError('The new Apple store contains an unselected kernel. Select it with container system kernel set.')
     result = runtime.call(['system', 'property', 'list', '--format', 'json'], capture=True, check=False)
+    settings = {}
     try:
         settings = json.loads(result.stdout) if result.returncode == 0 else {}
         config = settings['kernel']
     except (KeyError, TypeError, ValueError):
         config = None
+    if on_new_store is not None:
+        on_new_store(settings if isinstance(settings, dict) else {})
     component = next((profile for profile in COMPONENTS if profile.matches(config)), None)
     if component:
         try:
@@ -243,7 +246,8 @@ def prepare(runtime, available, app_root, *, on_new_store=None):
     with (directory / 'lock').open('ab') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         running = runtime.call(['list', '--quiet'], capture=True, check=False, timeout=10).returncode == 0
-        if not pending.is_file():
+        creating = not pending.is_file()
+        if creating:
             if running:
                 if active_root(runtime) != root.resolve():
                     raise RuntimeError('The active Apple service uses a different application root')
@@ -251,8 +255,6 @@ def prepare(runtime, available, app_root, *, on_new_store=None):
             if not new_store(root):
                 return False
             pending.write_text('starting')
-            if on_new_store is not None:
-                on_new_store()
         if not running:
             opts = ['--app-root', str(app_root)] if app_root else []
             runtime.call(['system', 'start', *opts, '--disable-kernel-install'])
@@ -261,7 +263,7 @@ def prepare(runtime, available, app_root, *, on_new_store=None):
         archive = directory / 'component.tar.zst'
         archive.unlink(missing_ok=True)
         try:
-            reference = finish(runtime, root, pending, archive)
+            reference = finish(runtime, root, pending, archive, on_new_store=on_new_store if creating else None)
             if reference:
                 runtime.new_apple_init = (root.resolve(), reference)
             pending.unlink()
