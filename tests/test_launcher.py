@@ -916,10 +916,10 @@ elif argv[:1] == ["run"]:
                 mounts = []
                 if engine == 'apple':
                     record = dict(id='named', configuration=dict(initProcess=dict(environment=env), mounts=mounts))
-                    policy = dict(destination=marker, type={'tmpfs': {}})
+                    policy = dict(destination=marker, type={'tmpfs': {}}, options=['ro'])
                 else:
                     record = dict(Id='inspected-id', Config=dict(Env=env), Mounts=mounts)
-                    policy = dict(Destination=marker, Type='tmpfs')
+                    policy = dict(Destination=marker, Type='tmpfs', RW=False)
                 failed = subprocess.CompletedProcess([], 1, '', '')
                 with mock.patch.object(runtime, 'call', return_value=failed) as probe:
                     with self.assertRaisesRegex(RuntimeError, 'new cname'):
@@ -929,6 +929,11 @@ elif argv[:1] == ["run"]:
                     with self.assertRaisesRegex(RuntimeError, 'new cname'):
                         runtime.require_gpg_inheritance(record, running=False)
                     probe.assert_not_called()
+                    writable = dict(policy, options=[]) if engine == 'apple' else dict(policy, RW=True)
+                    mounts.append(writable)
+                    with self.assertRaisesRegex(RuntimeError, 'new cname'):
+                        runtime.require_gpg_inheritance(record, running=False)
+                    mounts.clear()
                     mounts.append(policy)
                     for running in (False, True):
                         runtime.require_gpg_inheritance(record, running=running)

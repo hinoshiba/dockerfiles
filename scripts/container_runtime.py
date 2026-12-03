@@ -490,13 +490,13 @@ class Runtime:
             config = record['configuration']
             environment = config['initProcess']['environment']
             name = record['id']
-            mounted = any('tmpfs' in mount.get('type', {}) and GPG_POLICY_MOUNT.fullmatch(mount['destination'])
-                          for mount in config['mounts'])
+            mounted = any('tmpfs' in mount.get('type', {}) and 'ro' in mount.get('options', ())
+                          and GPG_POLICY_MOUNT.fullmatch(mount['destination']) for mount in config['mounts'])
         else:
             environment = record['Config']['Env'] or []
             name = record['Id']
-            mounted = any(mount.get('Type') == 'tmpfs' and GPG_POLICY_MOUNT.fullmatch(mount['Destination'])
-                          for mount in record['Mounts'])
+            mounted = any(mount.get('Type') == 'tmpfs' and mount.get('RW') is False
+                          and GPG_POLICY_MOUNT.fullmatch(mount['Destination']) for mount in record['Mounts'])
         if mounted:
             return
         # Older guests have no policy mount. Check both of the actual sudo
@@ -504,12 +504,16 @@ class Runtime:
         user = next((item.partition('=')[2] for item in environment if item.startswith('LOCAL_WHOAMI=')), '')
         if running and user:
             marker = 'DOCKERFILES_GPG_FILES_DISABLED'
-            probe = self.call(['exec', '--user', '0', '--env', marker + '=1', name,
-                               '/usr/bin/sudo', '-n', '-k', '-u', user, '--',
-                               '/usr/bin/sudo', '-n', '-k', '--', '/usr/bin/printenv', marker],
-                              capture=True, check=False)
-            if probe.returncode == 0 and probe.stdout.strip() == '1':
-                return
+            try:
+                probe = self.call(['exec', '--user', '0', '--env', marker + '=1', name,
+                                   '/usr/bin/sudo', '-n', '-k', '-u', user, '--',
+                                   '/usr/bin/sudo', '-n', '-k', '--', '/usr/bin/printenv', marker],
+                                  capture=True, check=False, timeout=15)
+            except subprocess.TimeoutExpired:
+                pass
+            else:
+                if probe.returncode == 0 and probe.stdout.strip() == '1':
+                    return
         raise RuntimeError('Cannot verify gpg_files=n through sudo in this retained guest; '
                            'use a new cname with gpg_files=n')
 
