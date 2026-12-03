@@ -10,6 +10,7 @@ test "$(node --version)" = "v${EXPECTED_NODE}"
 smoke_dir="$(mktemp -d)"
 trap 'rm -rf "$smoke_dir"' EXIT
 cd "$smoke_dir"
+grep -Eq 'signed-by=/etc/apt/keyrings/docker\.asc,[A-F0-9]{40}\]' /etc/apt/sources.list.d/docker.list
 printf 'fn main() { println!("rust-ok"); }\n' > main.rs
 rustc main.rs -o rust-smoke
 test "$(./rust-smoke)" = rust-ok
