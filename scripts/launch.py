@@ -20,13 +20,23 @@ import sys
 import tempfile
 import time
 
-from container_runtime import DOCKER_SERVER_VERSION, GPG_MOUNT_LABEL, Runtime, apple_run_platform, image_repository
+from container_runtime import (DOCKER_SERVER_VERSION, GPG_MOUNT_LABEL, GPG_POLICY_MOUNT, GPG_POLICY_PREFIX,
+                               Runtime, apple_run_platform, image_repository)
 from image_build import build_args as image_build_args, build_layout
 
 
 AI_PACKAGE_MOUNT = Path('/run/dockerfiles-ai-packages')
 AI_PLUGIN_MOUNT = Path('/run/dockerfiles-ai-plugins')
 SSH_SOURCE_LABEL = 'io.github.hinoshiba.ssh-agent-path-sha256'
+
+
+def guest_gpg_policy_mount():
+    if sys.platform != 'linux':
+        return False
+    # An old image's sudo can clear the environment even on first entry.
+    # Each opt-out guest gets its own empty mount so no existing directory is hidden.
+    return any(GPG_POLICY_MOUNT.fullmatch(str(path)) and path.is_mount()
+               for path in Path('/run').glob(Path(GPG_POLICY_PREFIX).name + '*'))
 
 
 class Options:
@@ -46,7 +56,8 @@ class Options:
         self.ssh_files_disabled = (os.environ.get('DF_SSH_FILES') == 'n'
                                    or os.environ.get('DOCKERFILES_SSH_FILES_DISABLED') == '1')
         self.gpg_files_disabled = (os.environ.get('DF_GPG_FILES') == 'n'
-                                   or os.environ.get('DOCKERFILES_GPG_FILES_DISABLED') == '1')
+                                   or os.environ.get('DOCKERFILES_GPG_FILES_DISABLED') == '1'
+                                   or guest_gpg_policy_mount())
         self.auto_install = os.environ.get('DF_AUTO_INSTALL', 'y') != 'n'
         self.work_dir = str(Path(self.work_dir or os.getcwd()).absolute())
         if self.mount:
@@ -555,11 +566,12 @@ class Launcher:
                 raise RuntimeError('Existing container does not match the requested Docker SSH agent; '
                                    'use the same docker_ssh_agent or a new cname')
 
-    def check_reuse(self, record=None):
+    def check_reuse(self, record=None, *, running=True):
         ssh_disabled = self.ssh_disabled()
         docker_disabled = self.o.docker_socket == 'n' and (self.o.ai or self.o.target == 'workbench')
         gpg_files_disabled = self.o.gpg_files_disabled and self.o.target == 'workbench'
         disabled = ssh_disabled or docker_disabled or self.o.ssh_files_disabled or gpg_files_disabled
+        check_gpg_children = self.o.gpg_files_disabled and (self.o.ai or self.o.target == 'workbench')
         if self.runtime.engine == 'docker':
             agent = ''
             if not ssh_disabled and (self.o.docker_ssh_agent or self.o.ssh_agent):
@@ -567,7 +579,7 @@ class Launcher:
                 agent = self.docker_agent_source(self.o.ssh_agent, daemon_source)
             check_binds = self.o.target == 'workbench' and (
                 self.o.mount or agent or (self.o.docker_socket and not docker_disabled))
-            if not (disabled or check_binds):
+            if not (disabled or check_binds or check_gpg_children):
                 return self.o.name
             if record is None:
                 record = self.runtime.inspect_container(self.o.name)
@@ -577,6 +589,8 @@ class Launcher:
             self.runtime.require_disabled_integrations(self.o.name, ssh_agent=ssh_disabled, docker_socket=docker_disabled,
                                                        ssh_files=self.o.ssh_files_disabled, gpg_files=gpg_files_disabled,
                                                        record=record)
+        if check_gpg_children:
+            self.runtime.require_gpg_inheritance(record, running=running)
         if self.runtime.engine == 'docker':
             return record['Id']
         if not record:
@@ -675,7 +689,7 @@ class Launcher:
             if state:
                 if native_socket:
                     raise RuntimeError('This name already exists; attach to it or choose a fresh cname for the native session')
-                container = self.check_reuse(record)
+                container = self.check_reuse(record, running=state == 'running')
                 if state == 'running':
                     return container
                 if self.runtime.engine == 'apple' and record['configuration']['ssh']:
@@ -817,6 +831,8 @@ class Launcher:
         self.mount_sources.clear()
         if self.o.gpg_files_disabled:
             self.env(args, 'DOCKERFILES_GPG_FILES_DISABLED', '1')
+            if self.o.ai or self.o.target == 'workbench':
+                args.extend(['--mount', 'type=tmpfs,dst=' + GPG_POLICY_PREFIX + os.urandom(16).hex() + ',readonly'])
         if not testing and (not self.o.ai or self.o.cname):
             args += ['--name', self.o.name]
         args += self.terminal_options(not testing)
