@@ -5,6 +5,8 @@ on:
       base:
         type: string
     outputs:
+      publication_generation:
+        value: ${{ jobs.plan.outputs.publication_generation }}
       publish_groups:
         value: ${{ jobs.plan.outputs.publish_groups }}
       validation_groups:
@@ -15,6 +17,7 @@ jobs:
   plan:
     runs-on: ubuntu-24.04
     outputs:
+      publication_generation: ${{ steps.select.outputs.publication_generation }}
       images: ${{ steps.select.outputs.images }}
       validation_groups: ${{ steps.select.outputs.validation_groups }}
       publish_groups: ${{ steps.select.outputs.publish_groups }}
@@ -32,5 +35,5 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             python3 scripts/plan_image_changes.py --pr-merge "$GITHUB_SHA" "$PR_HEAD"
           else
-            python3 scripts/plan_image_changes.py --base "$BASE"
+            python3 scripts/plan_image_changes.py --base "$BASE" --push-revision "$GITHUB_SHA"
           fi >> "$GITHUB_OUTPUT"
