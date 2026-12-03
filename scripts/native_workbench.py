@@ -1,12 +1,14 @@
 """Mac-side capability for bounded, foreground children in one Apple workbench."""
 import asyncio
 import contextlib
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import shutil
 import socket
+import stat
 import struct
 import sys
 import subprocess
@@ -156,6 +158,61 @@ class Session:
     def cli(self, *args, **kwargs):
         return subprocess.run([self.binary, *args], timeout=20, capture_output=True, check=True, **kwargs)
 
+    def unique_index_member(self, descriptor, manifest):
+        # Inspect omits variants whose manifest/config is missing locally. The
+        # complete content-addressed index is required to accept an index-only Docker digest.
+        index_types = ('application/vnd.oci.image.index.v1+json',
+                       'application/vnd.docker.distribution.manifest.list.v2+json')
+        image_types = ('application/vnd.oci.image.manifest.v1+json',
+                       'application/vnd.docker.distribution.manifest.v2+json')
+        digest = descriptor.get('digest')
+        if not isinstance(digest, str) or not re.fullmatch('sha256:[a-f0-9]{64}', digest):
+            return False
+        size = descriptor.get('size')
+        if descriptor.get('mediaType') not in index_types or type(size) is not int or not 0 < size <= 8 * 1024**2:
+            return False
+        try:
+            status = json.loads(self.cli('system', 'status', '--format', 'json').stdout)
+            if not isinstance(status, dict) or status.get('status') != 'running':
+                return False
+            paths = status.get('paths', status)
+            if not isinstance(paths, dict):
+                return False
+            root = paths.get('appRoot')
+            if not isinstance(root, str) or not os.path.isabs(root) or status.get('appRoot', root) != root:
+                return False
+            flags = os.O_RDONLY | os.O_NOFOLLOW
+            directory = os.O_DIRECTORY | flags
+            with contextlib.ExitStack() as files:
+                fd = os.open(root, directory)
+                files.callback(os.close, fd)
+                for name in ('content', 'blobs', 'sha256'):
+                    fd = os.open(name, directory, dir_fd=fd)
+                    files.callback(os.close, fd)
+                fd = os.open(digest[7:], flags | os.O_NONBLOCK, dir_fd=fd)
+                files.callback(os.close, fd)
+                info = os.fstat(fd)
+                if not stat.S_ISREG(info.st_mode) or info.st_size != size:
+                    return False
+                with os.fdopen(fd, 'rb', closefd=False) as blob:
+                    data = blob.read(size + 1)
+            if len(data) != size or 'sha256:' + hashlib.sha256(data).hexdigest() != digest:
+                return False
+            index = json.loads(data)
+            if index['mediaType'] != descriptor['mediaType'] or index['schemaVersion'] != 2:
+                return False
+            candidates = []
+            for entry in index['manifests']:
+                platform = entry['platform']
+                if entry['mediaType'] not in image_types or not all(isinstance(platform[key], str) and platform[key]
+                                                                   for key in ('os', 'architecture')):
+                    return False
+                if (platform['os'], platform['architecture']) == ('linux', 'arm64'):
+                    candidates.append(entry['digest'])
+            return candidates == [manifest]
+        except (KeyError, TypeError, ValueError, OSError, RecursionError, subprocess.SubprocessError):
+            return False
+
     def pin(self, source):
         if source in self.pinned:
             return self.pinned[source]
@@ -165,20 +222,27 @@ class Session:
             image = json.loads(self.cli('image', 'inspect', source).stdout)[0]
         except (IndexError, subprocess.CalledProcessError) as error:
             raise ValueError(f'native image is not installed: {source}') from error
-        digest = image['configuration']['descriptor']['digest']
+        descriptor = image['configuration']['descriptor']
+        digest = descriptor['digest']
         variants = [v for v in image['variants'] if v['platform']['os'] == 'linux'
                     and v['platform']['architecture'] == 'arm64']
         if self.automatic and len(variants) > 1:
             raise ValueError(f'Ambiguous local linux/arm64 variants for automatic routing: {source}')
         if not variants or not re.fullmatch('sha256:[a-f0-9]{64}', digest):
             raise ValueError(f'native image requires a local linux/arm64 variant: {source}')
+        manifest = variants[0].get('digest', '')
+        if self.automatic and not re.fullmatch('sha256:[a-f0-9]{64}', manifest):
+            raise ValueError('Native arm64 manifest has no digest')
+        if self.automatic and digest != manifest and not self.unique_index_member(descriptor, manifest):
+            # Execution stays pinned to the index even if more variants are loaded during this session.
+            raise ValueError('Native index does not prove a unique linux/arm64 manifest')
         pinned = f'localhost/df-native-{self.session_id.encode().hex()}-{self.sources.index(source)}@{digest}'
         self.cli('image', 'tag', source, pinned)
         self.cleanup.callback(self.cli, 'image', 'delete', pinned)
         actual = json.loads(self.cli('image', 'inspect', pinned).stdout)[0]['configuration']['descriptor']['digest']
         if actual != digest:
             raise ValueError(f'native image reference changed while pinning: {source}')
-        self.pinned[source] = pinned, digest, variants[0].get('digest', '')
+        self.pinned[source] = pinned, digest, manifest
         return self.pinned[source]
 
     @contextlib.contextmanager

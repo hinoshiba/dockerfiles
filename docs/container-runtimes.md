@@ -209,6 +209,8 @@ Mac から `make target=workbench docker_backend=docker` または `make attach 
 
 自動振り分けは `--rm --network none` の短い操作を対象とし、`--read-only` と `--pull=never` も扱います。対象コマンドは `true`、`false`、`echo`、`pwd`、`uname -m`、`arch`、`cat /etc/os-release`、1〜5 秒の `sleep`、Go・Rust・Python・Node のバージョン表示です。対象イメージは `alpine:3.22` と、この checkout の `version/*/strict` が指定する公式言語イメージです。最初の対象コマンドで Apple 側の digest を固定し、毎回 Docker 側の Linux arm64 イメージと一致することを確認します。追加の環境変数・マウント・対話入力がある操作や、一致するイメージがない操作は Docker で実行します。明示した Docker の接続先、コンテキスト、プロキシ設定も優先します。
 
+Apple のイメージがマルチアーキテクチャの index を指す場合は、ローカルストアの index のハッシュを検証し、全体に Linux arm64 マニフェストが 1 個だけあることを確認します。Docker 側で同じ index またはそのマニフェストの digest が確認できれば Apple に振り分けます。複数の arm64 がある場合や index を検証できない場合、コマンドはそのまま Docker で実行します。照合にダウンロードは不要です。
+
 `make start` で起動した名前付き workbench には再 attach できます。仲介処理は VM の終了に合わせて終了します。以前に作った VM、`autorm=n` で保持する VM、`docker_socket=n` で隔離した通常の VM は元の設定を引き継ぎます。Docker ソケットなしで一般的なオフラインコマンドやプロジェクトテストを実行する手順は次節にあります。
 
 両エンジンに同じ `alpine:3.22` を用意し、`python3 tests/workbench-routing-smoke.py --image <creator>/workbench:<tag>` を実行すると、Mac から両方の実行中コンテナを観測し、自動選択・各種の Docker 固定・後片付けを確認できます。
