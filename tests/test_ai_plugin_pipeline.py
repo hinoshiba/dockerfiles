@@ -85,11 +85,12 @@ class EagerPluginPipelineTests(unittest.TestCase):
         # account, touching a host socket, or invoking a privileged host sudo.
         declarations = ENTRYPOINT.read_text().split('\nuser_home="/home/${LOCAL_WHOAMI}"')[0]
         declarations = declarations.replace('source /usr/local/lib/dockerfiles/guest-init.sh', '')
+        declarations = declarations.replace('source /usr/local/lib/dockerfiles/ai-session.sh',
+                                            ENTRYPOINT.with_name('ai-session.sh').read_text())
         self.harness = declarations + '''
 user_home="$PIPELINE_ROOT/home"
-guest_bins="$user_home/.local/bin"
-rustup_home="$user_home/.rustup"
-tool_env=(PIPELINE_FIXTURE=1)
+prepare_ai_session
+tool_env+=(PIPELINE_FIXTURE=1)
 install() { [[ "$*" == '-d -m 700 -o fixture /run/dockerfiles-codex' ]]; }
 npm() { exit 1; }
 setup_startup_tools

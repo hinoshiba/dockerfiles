@@ -533,6 +533,7 @@ def smoke(image, child_image, docker_socket, docker_image, ai_image=None):
         (ai_config / 'setting').write_text('shared')
         ai_volumes = [
             '--volume', str(REPO / 'dockerfiles/claude-codex/exec_user.sh') + ':/fixture/exec_user.sh:ro',
+            '--volume', str(REPO / 'dockerfiles/claude-codex/ai-session.sh') + ':/usr/local/lib/dockerfiles/ai-session.sh:ro',
             '--volume', str(REPO / 'tests/ai-user-smoke.sh') + ':/fixture/test.sh:ro',
             '--volume', str(REPO / 'tests/ai-toolchains-smoke.sh') + ':/fixture/compilers.sh:ro',
             '--volume', str(ai_cache) + ':/home/ai_fixture/.codex',

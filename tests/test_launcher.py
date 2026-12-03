@@ -3,6 +3,7 @@
 import contextlib
 import json
 import os
+import shlex
 from pathlib import Path
 import shutil
 import socket
@@ -977,7 +978,8 @@ elif argv[:1] == ["run"]:
                         options, command = execute.call_args.args
                         self.assertEqual(self.envs(options).get(marker), '1' if disabled else None)
                         expected_id = 'docker-id' if engine == 'docker' and disabled else 'named-ai'
-                        self.assertEqual(command, [expected_id, '/bin/bash'])
+                        self.assertEqual(command[0], expected_id)
+                        self.assertEqual(command[-2:], ['ai-attach', '/bin/bash'])
                         self.assertEqual(probe.call_count, int(disabled))
                         if disabled:
                             self.assertIn(expected_id, probe.call_args.args[0])
@@ -1330,6 +1332,35 @@ elif argv[:1] == ["run"]:
         self.env["DF_TEST_STATE"] = json.dumps([{"Names": "workbench-backup", "State": "running"}])
         self.invoke(daemon="n")
         self.run_call()
+
+    def test_ai_attach_executes_the_original_argv_in_the_existing_user_session(self):
+        # The mock records the requested identity and runs only the local probe.
+        sudo = self.work / 'sudo'
+        sudo.write_text('#!/bin/bash\nset -eu\n[[ $1 == -H && $2 == -u && $3 == fixture ]]\nshift 3\nunset AI_TOOLS\nexec "$@"\n')
+        sudo.chmod(0o755)
+        probe = ('printf "%s\\0" "$PWD" "$HOME" "$USER" "$LOGNAME" "$PATH" "${DISABLE_AUTOUPDATER:-}" '
+                 '"${AI_TOOLS:-}" "$RUSTUP_HOME" "$@"; exit 17')
+        arguments = ['/bin/bash', '-c', probe, 'probe', 'space and $literal', '']
+        for target in ('claude', 'codex'):
+            with mock.patch.dict(os.environ, {'DF_TARGET': target, 'DF_CMD': shlex.join(arguments)}, clear=True):
+                launcher = Launcher(Options(), FakeRuntime())
+            for mode in ('latest', 'cached', 'refresh', 'on-demand', 'on-demand-latest'):
+                with self.subTest(target=target, mode=mode):
+                    env = dict(WORK_DIR=str(self.work), LOCAL_WHOAMI='fixture', AI_TOOLS=mode,
+                               RUSTUP_HOME='/custom/rustup', PATH=str(self.work) + os.pathsep + os.defpath)
+                    process = subprocess.run(launcher.command(attach=True), env=env, capture_output=True, text=True)
+                    self.assertEqual(process.returncode, 17, process.stderr)
+                    cwd, home, user, logname, path, updater, selected, rustup, *argv = process.stdout.split('\0')[:-1]
+                    paths = path.split(os.pathsep)
+                    self.assertEqual((Path(cwd).resolve(), home, user, logname, rustup, argv),
+                                     (self.work.resolve(), '/home/fixture', 'fixture', 'fixture', '/custom/rustup', arguments[-2:]))
+                    self.assertEqual('/run/dockerfiles-codex/bin' in paths, mode == 'latest')
+                    self.assertEqual(paths[0] == '/run/dockerfiles-ai', mode.startswith('on-demand'))
+                    self.assertEqual(updater, '1' if mode in ('cached', 'refresh', 'on-demand') else '')
+                    self.assertEqual(selected, mode if mode.startswith('on-demand') else '')
+            for root in ('y', 'n'):
+                launcher.o.root = root
+                self.assertEqual(launcher.command(attach=True), arguments)
 
     def test_attach_uses_workbench_user_entrypoint(self):
         self.env["DF_TEST_STATE"] = json.dumps([{"Names": "workbench", "State": "running"}])
