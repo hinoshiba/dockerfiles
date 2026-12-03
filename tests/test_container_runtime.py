@@ -651,8 +651,75 @@ class RuntimeTests(unittest.TestCase):
             {"configuration": {"name": "ghcr.io/hinoshiba/workbench:latest"}},
         ]
         with patch.object(runtime, "call", side_effect=[completed(json.dumps(images)), completed()]) as call:
-            runtime.remove_images("hinoshiba/workbench")
+            runtime.remove_images("docker.io/hinoshiba/workbench")
         self.assertEqual(call.call_args.args[0], ["image", "delete", "--force", "docker.io/hinoshiba/workbench:202647", "docker.io/hinoshiba/workbench:latest"])
+
+    def test_apple_clean_uses_one_native_repository_for_images_and_cache(self):
+        import apple_rootfs
+        from launch import Launcher, Options
+        hub = 'docker.io/hinoshiba/workbench'
+        private = 'private.test:5000/hinoshiba/workbench'
+        local = 'localhost-registry/hinoshiba/workbench'
+        registry_hub = 'registry-1.docker.io/hinoshiba/workbench'
+        ipv6 = '[::1]:5000/hinoshiba/workbench'
+        targets = [hub, registry_hub, private, local, ipv6, 'hinoshiba/workbench', private + '-other']
+        cases = [('hinoshiba', 'private.test:5000', private), ('hinoshiba', 'docker.io', hub),
+                 ('hinoshiba', 'registry-1.docker.io', registry_hub), ('hinoshiba', '', None),
+                 ('hinoshiba', 'https://private.test/path', None),
+                 ('private.test:5000/hinoshiba', '', private), ('localhost-registry/hinoshiba', '', local),
+                 ('[::1]:5000/hinoshiba', '', ipv6)]
+        for owner, domain, expected in cases:
+            with self.subTest(owner=owner, domain=domain), tempfile.TemporaryDirectory() as directory, patch.dict(
+                    os.environ, HOME=directory, DF_REPO=directory, DF_TARGET='workbench', DF_CREATER=owner):
+                runtime = self.apple()
+                launcher = Launcher(Options(), runtime)
+                cache = apple_rootfs.cache_path(Path(directory))
+                cache.mkdir(mode=0o700, parents=True)
+                refs = ['hinoshiba/workbench:latest', private + ':latest']
+                for ref in refs:
+                    layer = apple_rootfs.descriptor(ref.encode(), apple_rootfs.LAYER)
+                    apple_rootfs.Delivery(None, layer, 8192, 4096, {}).remember(ref, cache)
+                stamp_dir = Path(directory) / '.mtx'
+                stamp_dir.mkdir()
+                stamp_prefix = 'apple.workbench.' + owner.replace('/', '_')
+                stamp = stamp_dir / (stamp_prefix + '.202648')
+                neighbor = stamp_dir / (stamp_prefix + '.extra.202648')
+                stamp.touch()
+                neighbor.touch()
+                arguments = []
+
+                def cli(argv, **kwargs):
+                    arguments.append(argv)
+                    if argv[:2] == ['system', 'property']:
+                        return completed(json.dumps({'registry': {'domain': domain}}))
+                    if argv[:2] == ['image', 'list']:
+                        return completed(json.dumps([{'configuration': {'name': name + ':latest'}} for name in targets]))
+                    if argv[:2] == ['image', 'delete']:
+                        return completed()
+                    self.fail('Unexpected CLI request')
+                with patch.object(launcher, 'check_target'), patch.object(launcher, 'ensure_runtime'), \
+                        patch.object(runtime, 'call', side_effect=cli), patch.object(apple_rootfs, 'reap') as reap:
+                    if expected is None:
+                        with self.assertRaisesRegex(ValueError, 'fully qualified creater'):
+                            launcher.dispatch('clean')
+                        reap.assert_not_called()
+                    else:
+                        launcher.dispatch('clean')
+                deletes = [argv for argv in arguments if argv[:2] == ['image', 'delete']]
+                self.assertEqual(deletes, [['image', 'delete', '--force', expected + ':latest']] if expected else [])
+                self.assertEqual(sum(argv[:2] == ['system', 'property'] for argv in arguments), int(owner == 'hinoshiba'))
+                self.assertEqual(stamp.exists(), expected is None)
+                self.assertTrue(neighbor.exists())
+                for ref, origin in zip(refs, (hub, private)):
+                    cache_origin = hub if expected == registry_hub else expected
+                    self.assertEqual(apple_rootfs.reference_path(cache, ref).exists(), origin != cache_origin)
+
+    def test_native_single_label_localhost_registry_never_uses_the_docker_hub_reader(self):
+        runtime = self.apple()
+        with patch.object(runtime, 'call') as call:
+            self.assertFalse(runtime.apple_registry_matches_reference('localhost-registry/team/workbench:latest'))
+            self.assertTrue(runtime.apple_registry_matches_reference('localhost/team/workbench:latest'))
+            call.assert_not_called()
 
     def test_docker_remove_images_uses_exact_repository(self):
         runtime = Runtime("docker")
@@ -667,7 +734,7 @@ class RuntimeTests(unittest.TestCase):
     def test_empty_cleanup_never_runs_delete_without_names(self):
         for runtime in [self.apple(), Runtime("docker")]:
             with self.subTest(engine=runtime.engine), patch.object(runtime, "call", return_value=completed("[]" if runtime.engine == "apple" else "")) as call:
-                runtime.remove_images("missing/repository")
+                runtime.remove_images("docker.io/missing/repository")
                 self.assertEqual(call.call_count, 1)
 
     def test_apple_prune_only_deletes_stopped_containers(self):

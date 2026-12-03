@@ -376,6 +376,13 @@ class PackageSeedTests(unittest.TestCase):
         self.assertLessEqual(elapsed, 1.81)
         self.assertIn('Verified npm package seeds: codex', log.getvalue())
 
+    def test_native_handoff_takes_only_completed_packages_without_grace(self):
+        partial = packages.Progress('transfer', 96, 100, 5, 2)
+        with patch.object(packages, 'progress', return_value=partial), \
+                patch.object(packages.time, 'sleep', side_effect=AssertionError('Unexpected wait')), \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.assertFalse(packages.ready_packages(Path('/unused'), wait=False))
+
     def test_missing_unknown_slow_stalled_or_failed_transfers_never_delay_start(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp) / 'packages'

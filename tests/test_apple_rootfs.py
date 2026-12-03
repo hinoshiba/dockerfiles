@@ -3,6 +3,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 import copy
 import fcntl
 import gzip
+import hashlib
 import io
 import json
 import os
@@ -539,6 +540,25 @@ class RegistryTests(unittest.TestCase):
             out = io.BytesIO()
             registry.copy('blobs', desc, out, 100)
             self.assertEqual(out.getvalue(), b'abc')
+
+    def test_native_ai_capabilities_are_read_lazily_from_the_verified_arm64_manifest(self):
+        verified = {'schemaVersion': 2, 'mediaType': rootfs.INDEX,
+                    'manifests': [{'mediaType': rootfs.MANIFEST, 'digest': 'sha256:' + '1' * 64, 'size': 123,
+                                   'platform': {'os': 'linux', 'architecture': 'arm64'}}]}
+        registry = Mock()
+        registry.metadata = {'index': json.dumps(verified)}
+        native = rootfs.NativeAI.from_index(registry, verified)
+        self.assertEqual(native.index, 'sha256:' + hashlib.sha256(registry.metadata['index'].encode()).hexdigest())
+        registry.json.assert_not_called()
+        descriptor = {'digest': 'sha256:' + '2' * 64, 'size': 42, 'mediaType': 'application/vnd.oci.image.config.v1+json'}
+        registry.json.side_effect = [{'schemaVersion': 2, 'mediaType': rootfs.MANIFEST, 'config': descriptor}, {'os': 'linux', 'architecture': 'amd64', 'config': {}}]
+        with self.assertRaisesRegex(ValueError, 'platform'):
+            _ = native.config
+        self.assertEqual([call.args for call in registry.json.call_args_list],
+                         [('manifests', verified['manifests'][0]), ('blobs', descriptor)])
+        with self.assertRaises(ValueError):
+            rootfs.NativeAI.from_index(registry, dict(verified, manifests=verified['manifests'] * 2))
+        self.assertIsNone(rootfs.NativeAI.from_index(registry, dict(verified, manifests=[{'artifactType': rootfs.XZ_TYPE}])))
 
     def test_only_index_bound_matching_subject_is_accepted(self):
         original = rootfs.descriptor(b'original', rootfs.MANIFEST)

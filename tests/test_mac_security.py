@@ -20,7 +20,28 @@ class MacSecurityTests(unittest.TestCase):
                                  ('4.96.99', [api]), ('4.97.0', []), ('4.101.0', [])):
             with self.subTest(version=number):
                 actual = audit.matches(audit.DOCKER_DESKTOP, audit.stable_version(number))
-                self.assertEqual([row[0] for row in actual], expected)
+                self.assertEqual([row.identifier for row in actual], expected)
+
+    def test_apple_installer_receipt_requires_the_official_package_and_stable_version(self):
+        receipt = {'pkgid': audit.APPLE_RECEIPT, 'pkg-version': '1.0.0'}
+        for data, expected in [(receipt, (1, 0, 0)), (dict(receipt, pkgid='third.party'), None),
+                               ({'pkgid': audit.APPLE_RECEIPT, 'pkg-version': '1.6.0-dev'}, None),
+                               ({}, None), ([], None), (None, None)]:
+            output = plistlib.dumps(data).decode() if data is not None else 'invalid'
+            with patch.object(audit, 'read_command', return_value=output) as command:
+                self.assertEqual(audit.package_version(), expected)
+                command.assert_called_once_with(['/usr/sbin/pkgutil', '--pkg-info-plist', audit.APPLE_RECEIPT])
+
+    def test_apple_build_and_forwarding_package_version_ranges(self):
+        contents, paths, race, tcp = ('GHSA-2v2q-4q35-h585', 'GHSA-g57j-434g-5xj2',
+                                     'GHSA-fqxg-rrf3-358v', 'GHSA-wg28-286f-56v6')
+        for number, expected in [('0.2.9', [contents, paths]), ('0.3.0', [contents, paths, tcp]),
+                                 ('1.0.0', [contents, paths, tcp]), ('1.1.0', [contents, paths, tcp]),
+                                 ('1.1.1', [paths]), ('1.2.0', [race]), ('1.5.99', [race]),
+                                 ('1.6.0', []), ('1.7.1', [])]:
+            with self.subTest(version=number):
+                matches = audit.matches(audit.APPLE_PACKAGE, audit.stable_version(number))
+                self.assertEqual([entry.identifier for entry in matches], expected)
 
     def test_apple_environment_issue_applies_to_the_launching_cli(self):
         for component, version, affected in ((audit.APPLE_CLI, '1.1.99', True), (audit.APPLE_CLI, '1.2.0', False),
@@ -82,6 +103,7 @@ class MacSecurityTests(unittest.TestCase):
             with patch.object(audit.platform, 'system', return_value='Darwin'), \
                     patch.object(audit.shutil, 'which', return_value=None), \
                     patch.object(audit, 'running_server', return_value=(None, '未確認')), \
+                    patch.object(audit, 'package_version', return_value=None), \
                     patch.object(audit, 'desktop_version', return_value=desktop), contextlib.redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(audit.main(), expected)
                 self.assertIn('未確認', out.getvalue())
@@ -92,12 +114,16 @@ class MacSecurityTests(unittest.TestCase):
                 patch.object(audit.shutil, 'which', return_value=audit.CLI_PATHS[0]), \
                 patch.object(audit, 'cli_version', return_value=(1, 1, 9)), \
                 patch.object(audit, 'running_server', return_value=((1, 7, 0), '')), \
+                patch.object(audit, 'package_version', return_value=(1, 0, 0)), \
                 patch.object(audit, 'desktop_version', return_value=(4, 45, 2)), contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(audit.main(), 1)
             rows = out.getvalue().splitlines()
-            self.assertEqual(rows[:3], ['Apple container CLI 1.1.9', 'Apple container API server 1.7.0', 'Docker Desktop.app 4.45.2'])
+            self.assertEqual(rows[:4], ['Apple container CLI 1.1.9', 'Apple container API server 1.7.0',
+                                        audit.APPLE_PACKAGE + ' 1.0.0', 'Docker Desktop.app 4.45.2'])
             self.assertEqual([row.split()[1] for row in rows if row.startswith('該当 ')],
-                             ['GHSA-xwgf-4rc5-p4m4', 'CVE-2026-114409', 'CVE-2026-123082'])
+                             ['GHSA-xwgf-4rc5-p4m4', 'GHSA-2v2q-4q35-h585', 'GHSA-g57j-434g-5xj2',
+                              'GHSA-wg28-286f-56v6', 'CVE-2026-114409', 'CVE-2026-123082'])
+            self.assertEqual(out.getvalue().count('対応 Apple container を 1.6.0 以降'), 1)
         with patch.object(audit.platform, 'system', return_value='Linux'), patch.object(audit, 'read_command') as command, \
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(audit.main(), 0)

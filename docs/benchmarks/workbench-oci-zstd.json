@@ -1,0 +1,569 @@
+{
+  "publishedIndex": "sha256:2978a19b2965a9909390d6b65951bddb6dd61cd4df3ba89d1439ac34d3a1381c",
+  "publishedManifest": "sha256:5652ba441baa16fb60e6c9dac9d01a667e3e76359d19735e881b89733f58d58d",
+  "imageConfig": "sha256:2dc221ea28d18c2e13c2818191d76874df7356dc704b1f14dc9913e081ceec9a",
+  "encoder": "*** Zstandard CLI (64-bit) v1.5.7, by Yann Collet ***",
+  "encoderArguments": [
+    "-3",
+    "-T2"
+  ],
+  "layers": [
+    {
+      "position": 1,
+      "diffID": "sha256:b36fd2f8685339f2e948335d6a25fd6fed0b7370c7bbf7a68f600d701eca682e",
+      "tarBytes": 103303168,
+      "gzipBytes": 28964379,
+      "zstdBytes": 25633494,
+      "gzipDigest": "sha256:4cd80df08cb20bc30affe4e10c7bc9f4298d8c668c6f5bf56444a8caa3bfc0cc",
+      "zstdDigest": "sha256:e44f920c10c3372c288aa8ac571f6d09a8fb3844c64fa457c58f5ea6afee041c"
+    },
+    {
+      "position": 2,
+      "diffID": "sha256:3d49b3b55cea533e0e17080a22b2c88813b09ea4725c7188ac0e6569af24a6c2",
+      "tarBytes": 6144,
+      "gzipBytes": 658,
+      "zstdBytes": 662,
+      "gzipDigest": "sha256:5cdeed424c8b7150b3617b6a225df6fed05aa0c3792dae918d71f6e9539aacff",
+      "zstdDigest": "sha256:fa2e6def1abdf76bf9d98570e1f9969d3f721d58539a6e423fc059635febe31c"
+    },
+    {
+      "position": 3,
+      "diffID": "sha256:3d3fb46f62b6e6676e01daf174cea1f8b95f89e91d00a6d269187938ab33e1ea",
+      "tarBytes": 454310400,
+      "gzipBytes": 157918836,
+      "zstdBytes": 146468221,
+      "gzipDigest": "sha256:f3934bbcbeb7cd47380699c2abd38f9014324bb790793c3a13a04d2e41eda8f6",
+      "zstdDigest": "sha256:21a8fb567e8199fcbbe083909ef28ee768c309afca9f6d4b3b4098158d7156cc"
+    },
+    {
+      "position": 4,
+      "diffID": "sha256:271300a8b534c08bdbf32c7f43c9c2278581b580665381b8b49ae0c8be6d9829",
+      "tarBytes": 2560,
+      "gzipBytes": 162,
+      "zstdBytes": 151,
+      "gzipDigest": "sha256:2215e89f71e286a613d8b4cd14673d37dd91ef177f07d68ac8bc924da79ba8c9",
+      "zstdDigest": "sha256:2add13555c8efa635aa9d517907d28b936d96c9eb4e135a62dc56c94d7190e44"
+    },
+    {
+      "position": 5,
+      "diffID": "sha256:4058cf2f61676a1352b5faf8104b87e920c26d649ac6db5effa8c2e73a44cffc",
+      "tarBytes": 1482395648,
+      "gzipBytes": 301106019,
+      "zstdBytes": 260338995,
+      "gzipDigest": "sha256:54df256336caa28cedcc0e24e40b220c19aafa496f8afd15d5d50aa249d138d2",
+      "zstdDigest": "sha256:26ede6dddcfb05604728e2910d53a37f5ff7ca9f25420fc1d26d3d90deb05f43"
+    },
+    {
+      "position": 6,
+      "diffID": "sha256:b90ffabe5fbd9769a21083a8ecf6b1e0d639a16e62e0f0b4747e76b8d8d91a0a",
+      "tarBytes": 251638272,
+      "gzipBytes": 67784496,
+      "zstdBytes": 63494428,
+      "gzipDigest": "sha256:5a6be7b01c31b15fa17b4534a03662734ab609a28af73d617538f83db4817ea0",
+      "zstdDigest": "sha256:b91dc3c3d8aa3b2cf9e4b7e11cd793b36478c74df3ca34bcf6099469ef24393a"
+    },
+    {
+      "position": 7,
+      "diffID": "sha256:b1b81bf78a46c2baea80f57f964fea7bbfaa98b6a7c300cdd6016a1c5452a548",
+      "tarBytes": 198243328,
+      "gzipBytes": 62380667,
+      "zstdBytes": 57384989,
+      "gzipDigest": "sha256:86e73a65186433da6d2255587576b2bdd200e44f294f3558fb0fb4a5d766b704",
+      "zstdDigest": "sha256:2a8fe8dd1068fba0e0e98087c79d03382e4706c4983d9746f6c315ac679be449"
+    },
+    {
+      "position": 8,
+      "diffID": "sha256:8fc572b7ced8658935924c3aa41a6b78de38b6f99177f0f2f5e715b20359b80d",
+      "tarBytes": 343499776,
+      "gzipBytes": 92650228,
+      "zstdBytes": 71940437,
+      "gzipDigest": "sha256:1bd941106d50ab9b06c61a5e64bf75e14802c4aa02867e8965d4aee2d1811c73",
+      "zstdDigest": "sha256:d626928a3cb5422d2598bf22ceaf541ed7161cdcfce8dd2c1f9e77f49e683c54"
+    },
+    {
+      "position": 9,
+      "diffID": "sha256:bda0092f35096ca0f4739619870b602283bc08d6d63997045ed8fff2a32e3c62",
+      "tarBytes": 234294784,
+      "gzipBytes": 66113515,
+      "zstdBytes": 51145668,
+      "gzipDigest": "sha256:51cf92c0de769cb90cad2fdccc3fb8cd88d5a66a94be1fe96b9ed92597a5e146",
+      "zstdDigest": "sha256:ffacf6ad9cfb9c113bf085c50ad05b4689cc12f0762376e4b26bb1b4d154f97f"
+    },
+    {
+      "position": 10,
+      "diffID": "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+      "tarBytes": 1024,
+      "gzipBytes": 32,
+      "zstdBytes": 22,
+      "gzipDigest": "sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1",
+      "zstdDigest": "sha256:798227851af38e42f1a2b1e5116c056d0f2a902868ca277411ec904729773525"
+    },
+    {
+      "position": 11,
+      "diffID": "sha256:8b95701d321f8b4d5ac05f214a5dbb6b23aba5d133ccce9ac8854795ffcf8639",
+      "tarBytes": 168508416,
+      "gzipBytes": 54119577,
+      "zstdBytes": 48825831,
+      "gzipDigest": "sha256:99c0ec8985f7ea393554d491ab30f53aafc3a2dae8518fa8477cd9ad9eb6af42",
+      "zstdDigest": "sha256:b80c1afa5b77b299a3e9e42aaf90d41f05d48e624357d46766d2fb23957efd36"
+    },
+    {
+      "position": 12,
+      "diffID": "sha256:d603a70e9d7a90adc4aed2a33ced2bf9ea6fda884ba6de5d53c714742e62a7c6",
+      "tarBytes": 6144,
+      "gzipBytes": 1811,
+      "zstdBytes": 1864,
+      "gzipDigest": "sha256:4ea77f60f32768a186c235648bb408efaf69aaa165ee0aefd4338d6b14a19899",
+      "zstdDigest": "sha256:d13532c900121c1e9f758731a94d7def1308562172e2795ec2fe0a0a9851bfec"
+    },
+    {
+      "position": 13,
+      "diffID": "sha256:9386006db4d58259d7e8a9a6c15fe92840fa23c787ad1e3c4de545f4ecc3ecd9",
+      "tarBytes": 4608,
+      "gzipBytes": 838,
+      "zstdBytes": 853,
+      "gzipDigest": "sha256:1fc9aaf9a75f7b9da9c765e11899dfcb2e269a7abf413d644803001caa8e0fa1",
+      "zstdDigest": "sha256:44bc91cad52a30ead21adf3432f04d0c128c399ad69923f372651e25f42907e7"
+    },
+    {
+      "position": 14,
+      "diffID": "sha256:bc5a32ff9bfb12c9886be0c76af22fa2c242f7408b4c1bc662350e324d7e2cc6",
+      "tarBytes": 37411840,
+      "gzipBytes": 28031681,
+      "zstdBytes": 27530463,
+      "gzipDigest": "sha256:4208caa6d2ac696c30d32b7624c8437da7ea3075c8fce31d11b88f049ed4aa19",
+      "zstdDigest": "sha256:02e1fe637e88cfcc0fc3895c5d2f12c37fa58030e7fc3a0aa74b74c3cf59f7b3"
+    },
+    {
+      "position": 15,
+      "diffID": "sha256:57c75778bff207133ecec2c9e1247a3207c593411370af3f0dbbb5dad113ea1f",
+      "tarBytes": 7680,
+      "gzipBytes": 1711,
+      "zstdBytes": 1770,
+      "gzipDigest": "sha256:c130e6174a8c343d7fe32465bd3f3aec56b61f6c689ae5fd2c2805dfd8d1bf44",
+      "zstdDigest": "sha256:1a66b1a26b415d8a0776ea853de6974c3849362f91b9cb89504e208eee0255c3"
+    },
+    {
+      "position": 16,
+      "diffID": "sha256:1b576c123ccf769bca5e910e876397f37bcb04e322bd4dad6208f073f29b1af7",
+      "tarBytes": 5120,
+      "gzipBytes": 847,
+      "zstdBytes": 889,
+      "gzipDigest": "sha256:e9def5e4e6b083987c21cf7e70f73d6d0f495712157e10df7ba8f5217d437b0a",
+      "zstdDigest": "sha256:5e24c554c11ac61922bbd2335a1911fbf5c34507d43ae03c95f283ed3aabd506"
+    },
+    {
+      "position": 17,
+      "diffID": "sha256:2f816cb29f84e3b7e5382012368d0782185375998eaf43fcc506ed903745e6bf",
+      "tarBytes": 17920,
+      "gzipBytes": 4799,
+      "zstdBytes": 5135,
+      "gzipDigest": "sha256:eda66acafc38942f5a361e59bccc22847c7bcdf5f0ed87f2a9fdcedf884c2d03",
+      "zstdDigest": "sha256:3d1e09d57492a5c447a27b6c1fa24b5eddd5792d55d66387be236fb0c82f3368"
+    },
+    {
+      "position": 18,
+      "diffID": "sha256:887918c9ebdb5c967edb59c16b79ba8e3b29fe300c7ef5f04609583893b5ad74",
+      "tarBytes": 22528,
+      "gzipBytes": 5907,
+      "zstdBytes": 6123,
+      "gzipDigest": "sha256:5aa21e5a8a5a1da55e4a73ffef31f659e890b3b7b1364f4522475f6a2c0c0595",
+      "zstdDigest": "sha256:45904b5338cd39f2225f0d9623a45b49a9e712dd8fab17deb675ac09bbe5af32"
+    },
+    {
+      "position": 19,
+      "diffID": "sha256:a7bf0201b4bcbb6452448d7b654103ec7af1836158c55e6595eadf4c404bddb6",
+      "tarBytes": 13824,
+      "gzipBytes": 3244,
+      "zstdBytes": 3369,
+      "gzipDigest": "sha256:9127dcf8adeed15e8e4d565d8c44b31fd597fc4a59127930d62ee524808f9cd0",
+      "zstdDigest": "sha256:4751abf7633ae469402e645773afdcad2853d9acbe8206b41780395d5937b5bc"
+    },
+    {
+      "position": 20,
+      "diffID": "sha256:1d1c18522e10b5c50c1a566a5ccdb9dc59cfdc330c1161aff36ce3097a45c818",
+      "tarBytes": 9216,
+      "gzipBytes": 323,
+      "zstdBytes": 288,
+      "gzipDigest": "sha256:3210c10f46f0cab44d9c0ad3f0e5487f56df7ffa243f90bd63548210056f3361",
+      "zstdDigest": "sha256:79870bbde70c3a9f1a57d814fe512174c3764b8a6fa2224ba46c280ce084a60f"
+    },
+    {
+      "position": 21,
+      "diffID": "sha256:2b9214a141188a35188a487349d544577af349cfaff31bcab2074d6139bbb5e8",
+      "tarBytes": 9728,
+      "gzipBytes": 2212,
+      "zstdBytes": 2346,
+      "gzipDigest": "sha256:f95bb6da9146aafbf798f0e8c0ef9729eeefe666b3ce4c48331f3374903b0c0f",
+      "zstdDigest": "sha256:70bef137b5d8486207fbfd1c9f5e1b554beb18baddd7b047ccb0a70216008691"
+    },
+    {
+      "position": 22,
+      "diffID": "sha256:feebd3330cda74f165b6084c55beff771debe87a9d175997c9e64ddf0476eeee",
+      "tarBytes": 4096,
+      "gzipBytes": 446,
+      "zstdBytes": 429,
+      "gzipDigest": "sha256:6f5ae140f8137e31d25c6d773ddc1fdf9a8ba1b70a093e2029a3505a70da8475",
+      "zstdDigest": "sha256:2399b507715c73a372f030ed7457bf9c4ae07629ebd38cae60d512fc567d8754"
+    },
+    {
+      "position": 23,
+      "diffID": "sha256:dae8e1d696968e7a5b784e805041e5dd614571a0bcd6f0225ed16e84784c9d9c",
+      "tarBytes": 3584,
+      "gzipBytes": 347,
+      "zstdBytes": 336,
+      "gzipDigest": "sha256:351b0a5a09143b735af4e041871421b797d433cfeb10614f6790d1d14212e79f",
+      "zstdDigest": "sha256:b7f9a6b93b11a4b9b30139609e8d60f92eb7babd051b0f1cf788ead81b748d2e"
+    },
+    {
+      "position": 24,
+      "diffID": "sha256:bfa000581cc0d6fe4b5aedecf25de28b3ceda19f0756e8705c23f5db8d6e2982",
+      "tarBytes": 5120,
+      "gzipBytes": 915,
+      "zstdBytes": 930,
+      "gzipDigest": "sha256:f523fc4da9c295c9539b542e8361f0438532b4527d4ff004ddbbe29a03e56bf0",
+      "zstdDigest": "sha256:88eef5ec73cedfa810192e48bb6e1aa12ace8e2458aeb0380af025328900caf1"
+    },
+    {
+      "position": 25,
+      "diffID": "sha256:bc63ccefb9c4f34964961e19517a2f7b3e8c91a04806067ea97ac96405bb478c",
+      "tarBytes": 3584,
+      "gzipBytes": 457,
+      "zstdBytes": 444,
+      "gzipDigest": "sha256:56fbe8e99cc394bb7cbaa0a837063c4479c2507559f4ac2ec954e3a64b519431",
+      "zstdDigest": "sha256:6b17a1be644ea8a26ba8fc352c370329daf771e9cbd18f2fee8ed960196990dc"
+    },
+    {
+      "position": 26,
+      "diffID": "sha256:8a6f36b5abd7b04b49f327c8fd08bc4d461fe321d3810e10e631c456e41ca4cd",
+      "tarBytes": 3584,
+      "gzipBytes": 359,
+      "zstdBytes": 349,
+      "gzipDigest": "sha256:7b6ee1af0d5b40f1ca5e53bed8ea8e09d13f9a6934357b4aef81d2c75b6f879e",
+      "zstdDigest": "sha256:8f8fb05c16a21fe6f1e20bba809eb978eff7be42bc3d53858831df0000777ac4"
+    },
+    {
+      "position": 27,
+      "diffID": "sha256:6b1b9389ee273d2e2bde0bb475c7bf2e6cc25c2e025448968b20416f8243260d",
+      "tarBytes": 3584,
+      "gzipBytes": 268,
+      "zstdBytes": 258,
+      "gzipDigest": "sha256:82248d1874b8cd5ad1c79f6cbfcfa4d7938e2341e9800cd05610f8125662f80e",
+      "zstdDigest": "sha256:f714f5ff909a6c7b90cc6e80acf5cec60034a5e63db9d7da253273f3c8950bdb"
+    },
+    {
+      "position": 28,
+      "diffID": "sha256:d3b954b7b1f3d5496e1802fff84fd2ad27ac8db0cfebf036e70b3ba6a9df4bdb",
+      "tarBytes": 4096,
+      "gzipBytes": 659,
+      "zstdBytes": 675,
+      "gzipDigest": "sha256:05316a25cf7adaf286b6a746e452fc6846ceeb58267fafa310ea4491ae2d63b2",
+      "zstdDigest": "sha256:d16b991b887e87c636164ed9e64e764e7ac698aa149660bebca8a710b20f68cb"
+    },
+    {
+      "position": 29,
+      "diffID": "sha256:6cff88d752df73b4babb97e066dfc19ba2ce867ddf84238026435c6f2a82f23e",
+      "tarBytes": 11264,
+      "gzipBytes": 2607,
+      "zstdBytes": 2755,
+      "gzipDigest": "sha256:d868c31ab615a3543bffaceaadc789d3f3f8313df1bb79b2122568faed9733b0",
+      "zstdDigest": "sha256:5efe866d787c118344edf5fda2ab1c12b23020e135985a1df84d6a3671f2e66c"
+    },
+    {
+      "position": 30,
+      "diffID": "sha256:ba6a85e2c9a60edda4e0a2f0e9bb59430d2823577e353e2c4825a5a2828e5774",
+      "tarBytes": 3072,
+      "gzipBytes": 300,
+      "zstdBytes": 283,
+      "gzipDigest": "sha256:10bfb5334d0d9103fa8fe41c70ce592a0ab7caacf917c726211fe099c9d33a8c",
+      "zstdDigest": "sha256:886cff630f6c5d722f27c9973c6478d0b7ef7440d9a5d75c31d38dc5ecfac479"
+    }
+  ],
+  "experiments": [
+    {
+      "appleCLI": "container CLI version 1.7.1 (build: release, commit: a15b460)",
+      "macOS": "26.5.2",
+      "chip": "Apple M1 Pro",
+      "ramBytes": 17179869184,
+      "sourceCheckout": "1d420322987a9581e1b0b0bfa32613fd10c8e7d1",
+      "benchmarkSources": {
+        "benchmark-cold-first-command.py": "sha256:99192eecbec57a5072d4ea43163008489b84e8cca700ecc67423c8c73b117c20",
+        "benchmark-cold-oci.py": "sha256:ccc0afa9bac9eff91501c74ab04ab81f4d2ae522c375d143643491d196556c51",
+        "cold_public_registry.py": "sha256:83ec085b43484a9f5f5b1a26d1acd3e136ef7508a761d84947246bb008f36273"
+      },
+      "platform": "linux/arm64",
+      "kernelFilename": "vmlinux-6.18.56-208-debug",
+      "publisherMbpsLimit": 0.0,
+      "kernel": {
+        "size": 30564864,
+        "digest": "sha256:98a1005f8cc395e99b85775b9dce2b239190520b102bf549f4225104dcd7f511",
+        "mediaType": "application/octet-stream"
+      },
+      "vminit": "ghcr.io/apple/containerization/vminit:0.54.0",
+      "trials": [
+        {
+          "codec": "gzip",
+          "startedAtUTC": "2026-12-03T11:35:07.651521+00:00",
+          "index": "sha256:6840fac102cfeffda60bb96342e97db221e38250333791401faf17e7ed84b517",
+          "manifest": "sha256:5652ba441baa16fb60e6c9dac9d01a667e3e76359d19735e881b89733f58d58d",
+          "versions": [
+            "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+            "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+          ],
+          "vminit": "ghcr.io/apple/containerization/vminit:0.54.0",
+          "imageResponseBytes": 859117148,
+          "imageResponseWindowSeconds": 1.537776,
+          "pullAndUnpackSeconds": 27.125389,
+          "lastImageResponseToPullExitSeconds": 25.557316,
+          "vmSnapshotAllocatedBytes": 3639951360,
+          "firstCommandFromEmptySeconds": 30.620815,
+          "firstImageRequestToCommandSeconds": 28.799273
+        },
+        {
+          "codec": "zstd",
+          "startedAtUTC": "2026-12-03T11:35:39.737409+00:00",
+          "index": "sha256:993577273efdb09e7d07ae3752677936d0a91dffcd9550ca2abf57bc2e71552d",
+          "manifest": "sha256:9a4b478be23b1960f2d10c423577f01b94d8e032b01c641d67eea218711399cf",
+          "versions": [
+            "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+            "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+          ],
+          "vminit": "ghcr.io/apple/containerization/vminit:0.54.0",
+          "imageResponseBytes": 752810244,
+          "imageResponseWindowSeconds": 1.333033,
+          "pullAndUnpackSeconds": 24.317629,
+          "lastImageResponseToPullExitSeconds": 22.954211,
+          "vmSnapshotAllocatedBytes": 3639951360,
+          "firstCommandFromEmptySeconds": 27.354254,
+          "firstImageRequestToCommandSeconds": 25.902043
+        },
+        {
+          "codec": "zstd",
+          "startedAtUTC": "2026-12-03T11:36:08.558238+00:00",
+          "index": "sha256:993577273efdb09e7d07ae3752677936d0a91dffcd9550ca2abf57bc2e71552d",
+          "manifest": "sha256:9a4b478be23b1960f2d10c423577f01b94d8e032b01c641d67eea218711399cf",
+          "versions": [
+            "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+            "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+          ],
+          "vminit": "ghcr.io/apple/containerization/vminit:0.54.0",
+          "imageResponseBytes": 752810244,
+          "imageResponseWindowSeconds": 1.31616,
+          "pullAndUnpackSeconds": 23.766629,
+          "lastImageResponseToPullExitSeconds": 22.419278,
+          "vmSnapshotAllocatedBytes": 3639951360,
+          "firstCommandFromEmptySeconds": 27.129391,
+          "firstImageRequestToCommandSeconds": 25.416732
+        },
+        {
+          "codec": "gzip",
+          "startedAtUTC": "2026-12-03T11:36:37.007467+00:00",
+          "index": "sha256:6840fac102cfeffda60bb96342e97db221e38250333791401faf17e7ed84b517",
+          "manifest": "sha256:5652ba441baa16fb60e6c9dac9d01a667e3e76359d19735e881b89733f58d58d",
+          "versions": [
+            "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+            "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+          ],
+          "vminit": "ghcr.io/apple/containerization/vminit:0.54.0",
+          "imageResponseBytes": 859117148,
+          "imageResponseWindowSeconds": 1.546972,
+          "pullAndUnpackSeconds": 15.107171,
+          "lastImageResponseToPullExitSeconds": 13.529944,
+          "vmSnapshotAllocatedBytes": 3639951360,
+          "firstCommandFromEmptySeconds": 18.089251,
+          "firstImageRequestToCommandSeconds": 16.715835
+        },
+        {
+          "codec": "gzip",
+          "startedAtUTC": "2026-12-03T11:36:56.531877+00:00",
+          "index": "sha256:6840fac102cfeffda60bb96342e97db221e38250333791401faf17e7ed84b517",
+          "manifest": "sha256:5652ba441baa16fb60e6c9dac9d01a667e3e76359d19735e881b89733f58d58d",
+          "versions": [
+            "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+            "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+          ],
+          "vminit": "ghcr.io/apple/containerization/vminit:0.54.0",
+          "imageResponseBytes": 859117148,
+          "imageResponseWindowSeconds": 1.52746,
+          "pullAndUnpackSeconds": 16.529195,
+          "lastImageResponseToPullExitSeconds": 14.970179,
+          "vmSnapshotAllocatedBytes": 3639951360,
+          "firstCommandFromEmptySeconds": 19.406143,
+          "firstImageRequestToCommandSeconds": 18.012628
+        },
+        {
+          "codec": "zstd",
+          "startedAtUTC": "2026-12-03T11:37:17.399642+00:00",
+          "index": "sha256:993577273efdb09e7d07ae3752677936d0a91dffcd9550ca2abf57bc2e71552d",
+          "manifest": "sha256:9a4b478be23b1960f2d10c423577f01b94d8e032b01c641d67eea218711399cf",
+          "versions": [
+            "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+            "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+          ],
+          "vminit": "ghcr.io/apple/containerization/vminit:0.54.0",
+          "imageResponseBytes": 752810244,
+          "imageResponseWindowSeconds": 1.33957,
+          "pullAndUnpackSeconds": 22.284925,
+          "lastImageResponseToPullExitSeconds": 20.914666,
+          "vmSnapshotAllocatedBytes": 3643998208,
+          "firstCommandFromEmptySeconds": 25.375594,
+          "firstImageRequestToCommandSeconds": 23.770394
+        }
+      ]
+    },
+    {
+      "appleCLI": "container CLI version 1.7.1 (build: release, commit: a15b460)",
+      "macOS": "26.5.2",
+      "chip": "Apple M1 Pro",
+      "ramBytes": 17179869184,
+      "sourceCheckout": "1d420322987a9581e1b0b0bfa32613fd10c8e7d1",
+      "benchmarkSources": {
+        "benchmark-cold-first-command.py": "sha256:99192eecbec57a5072d4ea43163008489b84e8cca700ecc67423c8c73b117c20",
+        "benchmark-cold-oci.py": "sha256:ccc0afa9bac9eff91501c74ab04ab81f4d2ae522c375d143643491d196556c51",
+        "cold_public_registry.py": "sha256:83ec085b43484a9f5f5b1a26d1acd3e136ef7508a761d84947246bb008f36273"
+      },
+      "platform": "linux/arm64",
+      "kernelFilename": "vmlinux-6.18.56-208-debug",
+      "publisherMbpsLimit": 200.0,
+      "kernel": {
+        "size": 30564864,
+        "digest": "sha256:98a1005f8cc395e99b85775b9dce2b239190520b102bf549f4225104dcd7f511",
+        "mediaType": "application/octet-stream"
+      },
+      "vminit": "ghcr.io/apple/containerization/vminit:0.54.0",
+      "trials": [
+        {
+          "codec": "gzip",
+          "startedAtUTC": "2026-12-03T11:42:16.876711+00:00",
+          "index": "sha256:6840fac102cfeffda60bb96342e97db221e38250333791401faf17e7ed84b517",
+          "manifest": "sha256:5652ba441baa16fb60e6c9dac9d01a667e3e76359d19735e881b89733f58d58d",
+          "versions": [
+            "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+            "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+          ],
+          "vminit": "ghcr.io/apple/containerization/vminit:0.54.0",
+          "imageResponseBytes": 859117148,
+          "imageResponseWindowSeconds": 34.36603,
+          "pullAndUnpackSeconds": 53.28892,
+          "lastImageResponseToPullExitSeconds": 18.892729,
+          "vmSnapshotAllocatedBytes": 3643998208,
+          "firstCommandFromEmptySeconds": 56.644646,
+          "firstImageRequestToCommandSeconds": 55.002273
+        },
+        {
+          "codec": "zstd",
+          "startedAtUTC": "2026-12-03T11:43:14.883995+00:00",
+          "index": "sha256:993577273efdb09e7d07ae3752677936d0a91dffcd9550ca2abf57bc2e71552d",
+          "manifest": "sha256:9a4b478be23b1960f2d10c423577f01b94d8e032b01c641d67eea218711399cf",
+          "versions": [
+            "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+            "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+          ],
+          "vminit": "ghcr.io/apple/containerization/vminit:0.54.0",
+          "imageResponseBytes": 752810244,
+          "imageResponseWindowSeconds": 30.114398,
+          "pullAndUnpackSeconds": 52.375883,
+          "lastImageResponseToPullExitSeconds": 22.230014,
+          "vmSnapshotAllocatedBytes": 3643998208,
+          "firstCommandFromEmptySeconds": 55.51417,
+          "firstImageRequestToCommandSeconds": 54.007305
+        },
+        {
+          "codec": "zstd",
+          "startedAtUTC": "2026-12-03T11:44:11.700975+00:00",
+          "index": "sha256:993577273efdb09e7d07ae3752677936d0a91dffcd9550ca2abf57bc2e71552d",
+          "manifest": "sha256:9a4b478be23b1960f2d10c423577f01b94d8e032b01c641d67eea218711399cf",
+          "versions": [
+            "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+            "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+          ],
+          "vminit": "ghcr.io/apple/containerization/vminit:0.54.0",
+          "imageResponseBytes": 752810244,
+          "imageResponseWindowSeconds": 30.116971,
+          "pullAndUnpackSeconds": 52.416134,
+          "lastImageResponseToPullExitSeconds": 22.268633,
+          "vmSnapshotAllocatedBytes": 3643998208,
+          "firstCommandFromEmptySeconds": 55.541026,
+          "firstImageRequestToCommandSeconds": 54.040491
+        },
+        {
+          "codec": "gzip",
+          "startedAtUTC": "2026-12-03T11:45:08.542255+00:00",
+          "index": "sha256:6840fac102cfeffda60bb96342e97db221e38250333791401faf17e7ed84b517",
+          "manifest": "sha256:5652ba441baa16fb60e6c9dac9d01a667e3e76359d19735e881b89733f58d58d",
+          "versions": [
+            "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+            "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+          ],
+          "vminit": "ghcr.io/apple/containerization/vminit:0.54.0",
+          "imageResponseBytes": 859117148,
+          "imageResponseWindowSeconds": 34.367275,
+          "pullAndUnpackSeconds": 59.706089,
+          "lastImageResponseToPullExitSeconds": 25.310939,
+          "vmSnapshotAllocatedBytes": 3643998208,
+          "firstCommandFromEmptySeconds": 62.855341,
+          "firstImageRequestToCommandSeconds": 61.399188
+        }
+      ]
+    },
+    {
+      "appleCLI": "container CLI version 1.0.0 (build: release, commit: ee848e3)",
+      "macOS": "26.5.2",
+      "chip": "Apple M1 Pro",
+      "ramBytes": 17179869184,
+      "sourceCheckout": "1d420322987a9581e1b0b0bfa32613fd10c8e7d1",
+      "benchmarkSources": {
+        "benchmark-cold-first-command.py": "sha256:99192eecbec57a5072d4ea43163008489b84e8cca700ecc67423c8c73b117c20",
+        "benchmark-cold-oci.py": "sha256:ccc0afa9bac9eff91501c74ab04ab81f4d2ae522c375d143643491d196556c51",
+        "cold_public_registry.py": "sha256:83ec085b43484a9f5f5b1a26d1acd3e136ef7508a761d84947246bb008f36273"
+      },
+      "platform": "linux/arm64",
+      "kernelFilename": "vmlinux-6.18.15-186",
+      "publisherMbpsLimit": 0.0,
+      "kernel": {
+        "size": 16151040,
+        "digest": "sha256:2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+        "mediaType": "application/octet-stream"
+      },
+      "vminit": "ghcr.io/apple/containerization/vminit:0.33.3",
+      "trials": [
+        {
+          "codec": "gzip",
+          "startedAtUTC": "2026-12-03T11:41:12.258297+00:00",
+          "index": "sha256:6840fac102cfeffda60bb96342e97db221e38250333791401faf17e7ed84b517",
+          "manifest": "sha256:5652ba441baa16fb60e6c9dac9d01a667e3e76359d19735e881b89733f58d58d",
+          "versions": [
+            "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+            "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+          ],
+          "vminit": "ghcr.io/apple/containerization/vminit:0.33.3",
+          "imageResponseBytes": 859117148,
+          "imageResponseWindowSeconds": 1.539623,
+          "pullAndUnpackSeconds": 28.019917,
+          "lastImageResponseToPullExitSeconds": 26.448265,
+          "vmSnapshotAllocatedBytes": 3701686272,
+          "firstCommandFromEmptySeconds": 31.575873,
+          "firstImageRequestToCommandSeconds": 29.625924
+        },
+        {
+          "codec": "zstd",
+          "startedAtUTC": "2026-12-03T11:41:45.091188+00:00",
+          "index": "sha256:993577273efdb09e7d07ae3752677936d0a91dffcd9550ca2abf57bc2e71552d",
+          "manifest": "sha256:9a4b478be23b1960f2d10c423577f01b94d8e032b01c641d67eea218711399cf",
+          "versions": [
+            "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+            "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+          ],
+          "vminit": "ghcr.io/apple/containerization/vminit:0.33.3",
+          "imageResponseBytes": 752810244,
+          "imageResponseWindowSeconds": 1.32276,
+          "pullAndUnpackSeconds": 25.572038,
+          "lastImageResponseToPullExitSeconds": 24.216989,
+          "vmSnapshotAllocatedBytes": 3697639424,
+          "firstCommandFromEmptySeconds": 28.428615,
+          "firstImageRequestToCommandSeconds": 27.103909
+        }
+      ]
+    }
+  ]
+}
