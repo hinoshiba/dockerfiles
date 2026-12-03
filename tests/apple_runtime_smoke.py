@@ -160,6 +160,41 @@ printf 'retained-boot=%s\n' "$(cat /proc/sys/kernel/random/boot_id)"
         subprocess.run([*make, 'stop'], env=env, check=True, timeout=120)
 
 
+def named_agent_roundtrip(launch, env, selected, other):
+    make = [*launch, 'cname=df-agent-' + uuid.uuid4().hex[:12], 'ssh_files=n', 'docker_socket=n']
+    selected_option = 'ssh_agent=' + str(selected)
+    try:
+        subprocess.run([*make, 'start', selected_option], env=env, check=True, timeout=120)
+        result = subprocess.run([*make, 'attach', 'ssh_agent=' + str(other), 'cmd=true'],
+                                env=env, capture_output=True, text=True, timeout=60)
+        if result.returncode == 0 or 'Set ssh_agent' not in result.stderr:
+            raise RuntimeError('Existing workbench did not reject a different explicit SSH agent')
+        subprocess.run([*make, 'attach', selected_option, 'cmd=ssh-add -T "$HOME/work/fixture.pub"'],
+                       env=env, check=True, timeout=60)
+    finally:
+        subprocess.run([*make, 'stop'], env=env, check=True, timeout=120)
+
+
+def linked_known_hosts_roundtrip(make, env, ssh):
+    known_hosts = ssh / 'known_hosts'
+    previous = known_hosts.read_bytes()
+    sibling = ssh / 'known_hosts.fixture'
+    sibling.write_text('fixture\n')
+    command = 'cmd=set -eu; test "$(cat "$HOME/.ssh/known_hosts")" = fixture; test ! -w "$HOME/.ssh/known_hosts"'
+    try:
+        known_hosts.unlink()
+        known_hosts.symlink_to(sibling.name)
+        subprocess.run([*make, 'docker_socket=n', 'ssh_agent=n', command], env=env, check=True, timeout=120)
+        known_hosts.unlink()
+        os.link(sibling, known_hosts)
+        subprocess.run([*make, 'docker_socket=n', 'ssh_agent=n', command], env=env, check=True, timeout=120)
+    finally:
+        known_hosts.unlink(missing_ok=True)
+        known_hosts.touch(mode=0o600)
+        known_hosts.write_bytes(previous)
+        sibling.unlink()
+
+
 def devcontainer_roundtrip(make, env, workspace, child_image, socket, docker_env):
     project = workspace / 'devcontainer project'
     config = project / '.devcontainer'
@@ -463,6 +498,7 @@ def smoke(image, child_image, docker_socket, docker_image, ai_image=None):
         launch = ['make', '-C', str(checkout), 'engine=apple', 'auto_install=n', 'target=workbench',
                   'creater=' + creator, 'tag=' + tag, 'work_dir=' + str(workspace)]
         make = [*launch, 'test']
+        linked_known_hosts_roundtrip(make, env, ssh)
         devcontainer_roundtrip(make, env, workspace, child_image, docker_socket, docker_env)
         # The fixture IdentityAgent has not started. Docker should still work
         # without introducing a different SSH identity into nested launchers.
@@ -490,6 +526,7 @@ def smoke(image, child_image, docker_socket, docker_image, ai_image=None):
             agent_keys.mkdir()
             ssh_alias = ssh / 'agent.sock'
             with test_agent(agent_keys, ssh_alias) as ssh_key:
+                named_agent_roundtrip(launch, env, socket, ssh_alias)
                 shutil.copy2(ssh_key, workspace / 'ssh-dir.pub')
                 (ssh / 'config').write_text('Host github.com\n    IdentityAgent "' + str(ssh_alias) + '"\n')
                 shutil.copy2(ssh_key, ai_cache / 'fixture.pub')
@@ -534,6 +571,9 @@ def smoke(image, child_image, docker_socket, docker_image, ai_image=None):
                 docker_creator, docker_target, docker_tag = split_image(docker_image)
                 if docker_target != 'workbench':
                     raise ValueError('The Docker image must have the form <creator>/workbench:<tag>')
+                linked_known_hosts_roundtrip(
+                    [*make, 'engine=docker', 'creater=' + docker_creator, 'tag=' + docker_tag],
+                    {**env, 'DOCKER_HOST': 'unix://' + docker_socket}, ssh)
                 nested = workspace / 'nested-ssh.sh'
                 nested.write_text("""set -eu
 make -C "$HOME/git/fixture" test engine=docker auto_install=n target=workbench \\

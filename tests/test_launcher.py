@@ -378,6 +378,36 @@ elif argv[:1] == ["run"]:
                 self.assertEqual(json.loads(self.envs(args)['DOCKERFILES_APPLE_SSH_LINKS']),
                                  {'external': '/some/unshared/host-file'})
 
+    def test_linked_known_hosts_keeps_ssh_files_read_only(self):
+        ssh = self.home / '.ssh'
+        guest = self.home / '.host.ssh'
+        original = ssh / 'config'
+        original.write_text('fixture')
+        known_hosts = ssh / 'known_hosts'
+        for link_type in ('symbolic', 'hard'):
+            if link_type == 'symbolic':
+                known_hosts.symlink_to(original.name)
+            else:
+                os.link(original, known_hosts)
+            for engine in ('docker', 'apple'):
+                with self.subTest(link=link_type, engine=engine), mock.patch.dict(os.environ, self.env, clear=True):
+                    runtime = FakeRuntime()
+                    runtime.engine = engine
+                    args = []
+                    Launcher(Options(), runtime).ssh_files(args, guest, writable_known_hosts=True)
+                    mounts = self.mounts(args)
+                    if engine == 'docker':
+                        self.assertEqual(mounts, {str(guest): (str(ssh), True)})
+                    else:
+                        expected = {str(guest / 'config'): (str(original), True)}
+                        if link_type == 'hard':
+                            expected[str(guest / 'known_hosts')] = (str(known_hosts), True)
+                        else:
+                            self.assertEqual(json.loads(self.envs(args)['DOCKERFILES_APPLE_SSH_LINKS']),
+                                             {'known_hosts': 'config'})
+                        self.assertEqual(mounts, expected)
+            known_hosts.unlink()
+
     def test_nested_workbench_uses_its_own_screen_layout_fallback(self):
         layout = self.home / ".screen_layout"
         custom = self.home / "custom layout"
@@ -639,6 +669,49 @@ elif argv[:1] == ["run"]:
             launcher.o.ssh_agent = str(configured)
             launcher.start()
         self.assertEqual(runtime.start.call_count, 2)
+
+    def test_running_apple_guest_checks_explicit_agent_even_with_automatic_removal(self):
+        selected = self.agent_socket('selected.sock')
+        other = self.agent_socket('other.sock')
+        for selection in ('SSH_AUTH_SOCK', 'DF_SSH_AGENT'):
+            with self.subTest(selection=selection):
+                run = self.apple_launch(DF_SSH_FILES='n', **{selection: str(selected)})
+                self.assertIn('--rm', run)
+                self.assertNotIn(str(selected), ' '.join(run))
+                label, = [arg for arg in run if arg.startswith(SSH_SOURCE_LABEL + '=')]
+                config = {'ssh': True, 'mounts': [], 'labels': dict([label.split('=', 1)]),
+                          'initProcess': {'environment': []}}
+                runtime = mock.Mock(engine='apple')
+                runtime.lookup_container.return_value = ('running', {'configuration': config})
+                env = dict(self.env, DF_TARGET='workbench', DF_SSH_AGENT=str(selected))
+                with mock.patch.dict(os.environ, env, clear=True):
+                    launcher = Launcher(Options(), runtime)
+                    launcher.attach()
+                    launcher.o.ssh_agent = str(other)
+                    with self.assertRaisesRegex(RuntimeError, 'selected for this retained container'):
+                        launcher.attach()
+                runtime.exec.assert_called_once()
+
+    def test_legacy_unrecorded_agent_allows_implicit_reuse_but_cannot_confirm_explicit_agent(self):
+        selected = self.agent_socket('legacy.sock')
+        config = {'ssh': True, 'mounts': [], 'initProcess': {'environment': []}}
+        runtime = mock.Mock(engine='apple')
+        record = {'configuration': config}
+        env = dict(self.env, DF_TARGET='workbench', SSH_AUTH_SOCK=str(selected))
+        with mock.patch.dict(os.environ, env, clear=True):
+            launcher = Launcher(Options(), runtime)
+            runtime.lookup_container.return_value = ('stopped', record)
+            launcher.start()
+            runtime.start.assert_called_once_with('workbench')
+            runtime.lookup_container.return_value = ('running', record)
+            launcher.attach()
+            launcher.o.ssh_agent = str(selected)
+            with self.assertRaisesRegex(RuntimeError, 'no recorded SSH agent source'):
+                launcher.attach()
+            config['initProcess']['environment'].append('SSH_AGENT_ALIAS=/run/missing')
+            with self.assertRaisesRegex(RuntimeError, 'selected for this retained container'):
+                launcher.attach()
+            runtime.exec.assert_called_once()
 
     def test_retained_apple_guest_rejects_changed_child_agent_on_reattach(self):
         config = {"ssh": True, "initProcess": {"environment": [
