@@ -261,6 +261,26 @@ elif argv[:1] == ["run"]:
                     self.assertEqual(operations, [['image', 'tag', original, alias], ['image', 'inspect', alias],
                                                   ['image', 'delete', alias]])
 
+    def test_native_ai_respects_project_npm_and_user_github_configuration(self):
+        labels = {'io.hinoshiba.apple-ai-' + key: '1'
+                  for key in ('package-prefetch', 'plugin-prefetch', 'direct-seeds')}
+        (self.home / '.gitconfig').write_text('[url "https://fixture.invalid/mirror/"]\n'
+                                               '    insteadOf = https://github.com/\n')
+        project = self.base / 'project'
+        project.mkdir()
+        with mock.patch.dict(os.environ, {**self.env, 'DF_TARGET': 'codex', 'DF_WORK_DIR': str(project)}, clear=True):
+            runtime = mock.Mock(engine='apple', new_apple_init=(self.base, 'init'))
+            launcher = Launcher(Options(), runtime)
+            (project / '.npmrc').write_text('registry=https://fixture.invalid/npm/\n')
+            launcher.native_ai = mock.Mock(config={'config': {'Labels': labels}})
+            with contextlib.ExitStack() as resources, mock.patch.object(launcher, 'pull', return_value=True) as pull, \
+                    mock.patch('apple_ai_packages.system_proxy') as proxy:
+                self.assertEqual(launcher.ai_prefetch_options(launcher.native_ai), (True, True))
+                self.assertEqual(launcher.native_ai_pull(resources), (launcher.o.image, None))
+            pull.assert_called_once_with(for_run=True)
+            proxy.assert_not_called()
+            runtime.call.assert_not_called()
+
     def test_native_ai_invalid_caps_and_cancelled_alias_leave_the_default_source_intact(self):
         from apple_rootfs import INDEX, NativeAI
         source_digest, arm_digest = 'sha256:' + 'a' * 64, 'sha256:' + 'b' * 64
