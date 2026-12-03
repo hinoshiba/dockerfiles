@@ -646,6 +646,12 @@ except subprocess.CalledProcessError as error:
 
 class SignedInstallerTests(unittest.TestCase):
     def setUp(self):
+        self.signature = (
+            '   Status: signed by a developer certificate issued by Apple for distribution\n'
+            '   Certificate Chain:\n'
+            '    1. Developer ID Installer: Apple Inc. - Containerization (UPBK2H6LZM)\n'
+            '    2. Developer ID Certification Authority\n'
+        )
         self.package = b'fixture signed installer payload'
         self.metadata = {
             'tag_name': '1.7.1',
@@ -661,12 +667,13 @@ class SignedInstallerTests(unittest.TestCase):
 
     def test_verified_official_package_is_installed_then_deleted(self):
         with patch('urllib.request.urlopen', side_effect=self.responses()) as download, \
-                patch('container_runtime.subprocess.run', return_value=completed()) as run, \
+                patch('container_runtime.subprocess.run', return_value=completed(self.signature)) as run, \
                 patch('container_runtime.os.geteuid', return_value=501):
             install_apple_package()
         self.assertEqual(download.call_count, 2)
         signature_command = run.call_args_list[0].args[0]
         self.assertEqual(signature_command[:2], ['/usr/sbin/pkgutil', '--check-signature'])
+        self.assertEqual(run.call_args_list[0].kwargs['env']['LC_ALL'], 'C')
         package = signature_command[-1]
         self.assertEqual(run.call_args_list[1].args[0], ['/usr/bin/sudo', '/usr/sbin/installer', '-pkg', package, '-target', '/'])
         self.assertFalse(Path(package).exists())
@@ -674,7 +681,7 @@ class SignedInstallerTests(unittest.TestCase):
     def test_missing_digest_still_requires_valid_package_signature(self):
         self.metadata['assets'][0].pop('digest')
         with patch('urllib.request.urlopen', side_effect=self.responses()), \
-                patch('container_runtime.subprocess.run', return_value=completed()) as run, \
+                patch('container_runtime.subprocess.run', return_value=completed(self.signature)) as run, \
                 patch('container_runtime.os.geteuid', return_value=0):
             install_apple_package()
         self.assertEqual(run.call_args_list[0].args[0][:2], ['/usr/sbin/pkgutil', '--check-signature'])
@@ -687,6 +694,22 @@ class SignedInstallerTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'SHA-256 mismatch'):
                 install_apple_package()
         run.assert_not_called()
+
+    def test_only_the_trusted_apple_installer_leaf_can_authorize_installation(self):
+        for signature in (
+            '',
+            self.signature.replace('UPBK2H6LZM', '0000000000'),
+            self.signature.replace('Developer ID Installer', 'Developer ID Application'),
+            self.signature.replace('1. Developer', '1. Another publisher\n    2. Developer'),
+            self.signature.replace('issued by Apple for distribution', 'trusted by the current user'),
+        ):
+            with self.subTest(signature=signature), \
+                    patch('urllib.request.urlopen', side_effect=self.responses()), \
+                    patch('container_runtime.subprocess.run', return_value=completed(signature)) as run:
+                with self.assertRaisesRegex(RuntimeError, 'signing identity'):
+                    install_apple_package()
+                self.assertEqual(run.call_count, 1)
+                self.assertEqual(run.call_args.args[0][0], '/usr/sbin/pkgutil')
 
     def test_bad_signature_never_runs_sudo_or_installer(self):
         with patch('urllib.request.urlopen', side_effect=self.responses()), \

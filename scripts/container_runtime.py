@@ -87,6 +87,25 @@ def image_repository(reference: str) -> str:
     return reference
 
 
+def verify_apple_installer(package):
+    try:
+        signature = subprocess.run(
+            ['/usr/sbin/pkgutil', '--check-signature', package], check=True, text=True,
+            capture_output=True, env={**os.environ, 'LC_ALL': 'C'},
+        ).stdout
+    except subprocess.CalledProcessError as error:
+        raise RuntimeError('Apple container installer signature validation failed; installation cancelled') from error
+
+    # pkgutil validates and reports the selected signature. Bind its leaf to the
+    # official publisher's team so a certificate renewal can keep the same identity.
+    status = 'Status: signed by a developer certificate issued by Apple for distribution'
+    _, _, chain = signature.partition('Certificate Chain:\n')
+    leaf = chain.lstrip().partition('\n')[0].rstrip()
+    if (status not in (line.strip() for line in signature.splitlines())
+            or not re.fullmatch(r'1\. Developer ID Installer: .+ \(UPBK2H6LZM\)', leaf)):
+        raise RuntimeError('Unexpected Apple container installer signing identity; installation cancelled')
+
+
 def install_apple_package():
     """Install only the signed package from apple/container's latest release."""
     import hashlib
@@ -124,11 +143,7 @@ def install_apple_package():
                 stream.write(chunk)
         if digest and checksum.hexdigest() != digest.split(':', 1)[1].lower():
             raise RuntimeError('Apple container installer SHA-256 mismatch; installation cancelled')
-        try:
-            subprocess.run(['/usr/sbin/pkgutil', '--check-signature', package],
-                           check=True, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        except subprocess.CalledProcessError as error:
-            raise RuntimeError('Apple container installer signature validation failed; installation cancelled') from error
+        verify_apple_installer(package)
         print('[runtime] Installing the verified package; macOS may request your administrator password.', file=sys.stderr)
         command = ['/usr/sbin/installer', '-pkg', package, '-target', '/']
         if os.geteuid() != 0:
