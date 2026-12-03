@@ -749,6 +749,7 @@ class Launcher:
             self.launch_guest(testing, native_socket, prepared, command_on_attach, resources=resources)
 
     def prepared_root(self, resources):
+        self.native_ai = None
         mode = getattr(self.o, 'apple_rootfs', 'n')
         if mode not in ('y', 'n', 'auto'):
             raise ValueError('apple_rootfs must be y, n or auto')
@@ -871,48 +872,48 @@ class Launcher:
         return packages, plugins
 
     def native_ai_pull(self, resources):
+        from http.client import HTTPException
         from apple_ai_packages import prefetch
+
         image = self.o.image
         candidate = self.native_ai
-        from http.client import HTTPException
-        staging = None
-        try:
-            packages, plugins = self.ai_prefetch_options(candidate)
-            if packages or plugins:
-                labels = candidate.config['config'].get('Labels') or {}
-                direct = packages and labels.get('io.hinoshiba.apple-ai-direct-seeds') == '1'
-                # The native pull also needs room to store and expand its layers.
-                staging = resources.enter_context(prefetch(packages, plugins, direct=direct,
-                                                  cache=self.runtime.new_apple_init[0], rootfs_bytes=8 * 1024**3))
-        except (OSError, ValueError, KeyError, TypeError, HTTPException):
-            pass
-        if not self.pull(for_run=True) or staging is None or staging.process is None:
-            return image, None
-        packages_path, plugins_path = staging.ready(wait=False)
-        if not (packages_path or plugins_path):
-            return image, None
-        pinned = image
-        try:
-            if '@' not in image:
-                pinned = 'localhost/df-native-ai-' + os.urandom(16).hex() + '@' + candidate.index
-                # Only this launch owns the alias. Register cleanup before tagging
-                # in case the Apple daemon completes a request during interruption.
-                resources.callback(self.runtime.call, ['image', 'delete', pinned], check=False, capture=True)
-                self.runtime.call(['image', 'tag', image, pinned], capture=True)
-            command = self.runtime.call(['image', 'inspect', pinned], capture=True)
-            [record] = json.loads(command.stdout)
-            [variant] = [v for v in record['variants'] if v['platform'] in (
-                {'os': 'linux', 'architecture': 'arm64'}, {'os': 'linux', 'architecture': 'arm64', 'variant': 'v8'})]
-            descriptor = record['configuration']['descriptor']
-            if (descriptor['digest'] != candidate.index or descriptor['mediaType'] != 'application/vnd.oci.image.index.v1+json'
-                    or variant['digest'] != candidate.arm['digest'] or variant['config'].get('os') != 'linux'
-                    or variant['config'].get('architecture') != 'arm64'):
-                return image, None
-        except (OSError, KeyError, TypeError, ValueError, subprocess.CalledProcessError):
-            return image, None
-        return pinned, (packages_path, plugins_path, direct)
+        with contextlib.ExitStack() as attempt:
+            staging = None
+            try:
+                packages, plugins = self.ai_prefetch_options(candidate)
+                if packages or plugins:
+                    labels = candidate.config['config'].get('Labels') or {}
+                    direct = packages and labels.get('io.hinoshiba.apple-ai-direct-seeds') == '1'
+                    # Reserve space for the native layer store and expanded root
+                    # when the staging and Apple service share a filesystem.
+                    staging = attempt.enter_context(prefetch(
+                        packages, plugins, direct=direct, cache=self.runtime.new_apple_init[0], rootfs_bytes=8 * 1024**3))
+            except (OSError, ValueError, KeyError, TypeError, AttributeError, HTTPException):
+                pass
 
-    def launch_guest(self, testing, native_socket, prepared, command_on_attach, *, resources=None):
+            if not self.pull(for_run=True) or staging is None or staging.process is None:
+                return image, None
+            try:
+                packages_path, plugins_path = staging.ready(wait=False)
+                if not (packages_path or plugins_path):
+                    return image, None
+                pinned = image
+                if '@' not in image:
+                    pinned = 'localhost/df-native-ai-' + os.urandom(16).hex() + '@' + candidate.index
+                    # Register cleanup before tagging in case Apple completes
+                    # the request while the caller is interrupted.
+                    attempt.callback(self.runtime.call, ['image', 'delete', pinned], check=False, capture=True)
+                    self.runtime.call(['image', 'tag', image, pinned], capture=True)
+                command = self.runtime.call(['image', 'inspect', pinned], capture=True)
+                [record] = json.loads(command.stdout)
+                if not candidate.matches(record):
+                    return image, None
+            except (OSError, KeyError, TypeError, ValueError, AttributeError, subprocess.SubprocessError):
+                return image, None
+            resources.enter_context(attempt.pop_all())
+            return pinned, (packages_path, plugins_path, direct)
+
+    def launch_guest(self, testing, native_socket, prepared, command_on_attach, *, resources):
         image = prepared.image if prepared else self.o.image
         seeds = None
         if not testing and not prepared:

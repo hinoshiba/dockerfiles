@@ -230,9 +230,10 @@ elif argv[:1] == ["run"]:
                 candidate = NativeAI(None, index, {'mediaType': MANIFEST, 'digest': arm})
                 candidate.config = {'config': {'Labels': {'io.hinoshiba.apple-ai-direct-seeds': '1'}}}
                 launcher.native_ai = candidate
-                config = {'os': 'linux', 'architecture': 'arm64'}
+                platform = {'os': 'linux', 'architecture': 'arm64'}
+                config = {**platform, **candidate.config}
                 image = {'configuration': {'descriptor': {'digest': index, 'mediaType': INDEX}},
-                         'variants': [{'platform': config, 'config': config, 'digest': arm if matches else 'wrong'}]}
+                         'variants': [{'platform': platform, 'config': config, 'digest': arm if matches else 'wrong'}]}
                 runtime.call.return_value = subprocess.CompletedProcess([], 0, json.dumps([image]), '')
                 pending = mock.Mock()
                 pending.ready.return_value = (self.work, self.work)
@@ -257,6 +258,51 @@ elif argv[:1] == ["run"]:
                     self.assertEqual(operations, [['image', 'inspect', original]])
                 else:
                     alias = operations[0][-1]
+                    self.assertEqual(operations, [['image', 'tag', original, alias], ['image', 'inspect', alias],
+                                                  ['image', 'delete', alias]])
+
+    def test_native_ai_invalid_caps_and_cancelled_alias_leave_the_default_source_intact(self):
+        from apple_rootfs import INDEX, NativeAI
+        source_digest, arm_digest = 'sha256:' + 'a' * 64, 'sha256:' + 'b' * 64
+        runtime = mock.Mock(engine='apple', new_apple_init=(self.base, 'init'))
+        with mock.patch.dict(os.environ, {**self.env, 'DF_TARGET': 'claude'}, clear=True):
+            launcher = Launcher(Options(), runtime)
+        original = launcher.o.image
+        candidate = NativeAI(None, source_digest, {'digest': arm_digest})
+        candidate.config = {'config': {'Labels': {'io.hinoshiba.apple-ai-direct-seeds': '1'}}}
+        launcher.native_ai = candidate
+        platform = {'os': 'linux', 'architecture': 'arm64'}
+        mismatch = {'configuration': {'descriptor': {'mediaType': INDEX, 'digest': source_digest}},
+                    'variants': [{'platform': platform, 'digest': arm_digest, 'config': {**platform, 'config': {}}}]}
+        for interrupted in (False, True):
+            with self.subTest(interrupted=interrupted):
+                pending = mock.Mock()
+                pending.ready.return_value = self.work, None
+                ended = []
+                @contextlib.contextmanager
+                def stage(*args, **kwargs):
+                    try:
+                        yield pending
+                    finally:
+                        ended.append(True)
+                operations = []
+                def call(argv, **kwargs):
+                    operations.append(argv)
+                    if argv[1] == 'inspect' and interrupted:
+                        raise KeyboardInterrupt()
+                    return subprocess.CompletedProcess(argv, 0, json.dumps([mismatch]), '')
+                runtime.call.side_effect = call
+                with contextlib.ExitStack() as resources, mock.patch('apple_ai_packages.prefetch', stage), \
+                        mock.patch.object(launcher, 'pull', return_value=True), \
+                        mock.patch.object(launcher, 'ai_prefetch_options', return_value=(True, False)):
+                    if interrupted:
+                        with self.assertRaises(KeyboardInterrupt):
+                            launcher.native_ai_pull(resources)
+                    else:
+                        self.assertEqual(launcher.native_ai_pull(resources), (original, None))
+                    self.assertEqual(ended, [True])
+                    alias = operations[0][-1]
+                    self.assertNotEqual(alias, original)
                     self.assertEqual(operations, [['image', 'tag', original, alias], ['image', 'inspect', alias],
                                                   ['image', 'delete', alias]])
 

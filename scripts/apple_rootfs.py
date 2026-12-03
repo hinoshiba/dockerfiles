@@ -187,8 +187,11 @@ def saved_reference(path, limit=2 * 1024**2):
         return None
 
 
-def read_config(reader, canonical):
+def read_config(reader, canonical, *, native=False):
     manifest = reader.json('manifests', canonical)
+    if native and (manifest.get('schemaVersion') != 2 or manifest.get('mediaType') != MANIFEST
+                   or manifest['config'].get('mediaType') != 'application/vnd.oci.image.config.v1+json'):
+        raise ValueError('Invalid native arm64 image manifest or config descriptor')
     config = reader.json('blobs', manifest['config'])
     if config.get('os') != 'linux' or config.get('architecture') != 'arm64':
         raise ValueError('Incorrect canonical image platform')
@@ -196,7 +199,6 @@ def read_config(reader, canonical):
     if not isinstance(settings, dict) or not isinstance(settings.get('Labels') or {}, dict):
         raise ValueError('Malformed canonical OCI image settings')
     return config
-
 
 
 class NativeAI:
@@ -207,7 +209,20 @@ class NativeAI:
 
     @cached_property
     def config(self):
-        return read_config(self.registry, self.arm)
+        return read_config(self.registry, self.arm, native=True)
+
+    def matches(self, record):
+        descriptor = record['configuration']['descriptor']
+        if descriptor['digest'] != self.index or descriptor['mediaType'] != INDEX:
+            return False
+        [variant] = [v for v in record['variants'] if arm64(v) and v['platform'].get('variant') in (None, 'v8')]
+        config = variant['config']
+        if variant['digest'] != self.arm['digest'] or (config.get('os'), config.get('architecture')) != ('linux', 'arm64'):
+            return False
+        expected = self.config['config'].get('Labels') or {}
+        actual = config['config'].get('Labels') or {}
+        capabilities = ('apple-ai-package-prefetch', 'apple-ai-plugin-prefetch', 'apple-ai-direct-seeds')
+        return all(actual.get('io.hinoshiba.' + key) == expected.get('io.hinoshiba.' + key) for key in capabilities)
 
     @classmethod
     def from_index(cls, registry, index):

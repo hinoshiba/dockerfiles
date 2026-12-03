@@ -550,8 +550,8 @@ class RegistryTests(unittest.TestCase):
         native = rootfs.NativeAI.from_index(registry, verified)
         self.assertEqual(native.index, 'sha256:' + hashlib.sha256(registry.metadata['index'].encode()).hexdigest())
         registry.json.assert_not_called()
-        descriptor = {'digest': 'sha256:' + '2' * 64, 'size': 42}
-        registry.json.side_effect = [{'config': descriptor}, {'os': 'linux', 'architecture': 'amd64', 'config': {}}]
+        descriptor = {'digest': 'sha256:' + '2' * 64, 'size': 42, 'mediaType': 'application/vnd.oci.image.config.v1+json'}
+        registry.json.side_effect = [{'schemaVersion': 2, 'mediaType': rootfs.MANIFEST, 'config': descriptor}, {'os': 'linux', 'architecture': 'amd64', 'config': {}}]
         with self.assertRaisesRegex(ValueError, 'platform'):
             _ = native.config
         self.assertEqual([call.args for call in registry.json.call_args_list],
