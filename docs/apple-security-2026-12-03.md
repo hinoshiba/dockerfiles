@@ -8,6 +8,8 @@ Apple M1 Pro、Apple container 1.0.0、Docker Desktop Engine 29.5.3 で確認し
 
 署名と SHA-256 を確認した 1.7.1 の CLI・サービスを同じ Mac の専用ストアで起動した。`CONTAINER_APP_ROOT` を指定した `make check_health engine=apple` は一致するストアで成功し、別のストアでは拒否した。`apple_rootfs=y` で公開 Workbench から UID 501・Linux 6.18.56 のコマンドが実行でき、終了後に専用ボリュームのリースは残らなかった。既存の SSH agent とログイン後の新しい agent で署名を確認し、明示した接続先と実際の転送元が違うケースは拒否した。Docker への切り替え、Compose、Screen の標準・独自レイアウトも実機で確認した。[SSH の回帰試験](https://github.com/hinoshiba/dockerfiles/pull/527)
 
+公式インストーラーの記録も 1.0.0 だった。この版ではビルドコンテキスト外のファイル・パスの開示、および TCP ポートを公開したときのホスト側のメモリ消費がベンダーの影響範囲に入る。最初の修正版 1.2.0 には別のビルド時の問題があり、ここで確認した一連の問題に対する修正版は 1.6.0 以降。実機試験に使用した 1.7.1 はこの条件を満たす。これらはインストールされた版と適用条件の照合結果であり、過去のアクセスやログの調査は行っていない。[バージョン別の条件と出典](options.md#mac-側の既知アドバイザリを確認する)
+
 ### 同じ推奨カーネルでのコールド起動
 
 1.7.1 が指定する Kata 4.3.1 の配布 URL・アーカイブの SHA-256・メンバー名がすべて一致するときは、Kata が公開したカーネル単体の OCI コンポーネントを使う。取得量は 676,287,269 バイトから 22,315,303 バイトへ減った。ランチャーは OCI manifest と layer を検証し、Apple サービスにも展開前に layer の SHA-256 を照合させる。選択したカーネルは両経路とも 30,564,864 バイト、SHA-256 は `98a1005f8cc395e99b85775b9dce2b239190520b102bf549f4225104dcd7f511` だった。未登録の推奨リリースは Apple の標準取得経路を使う。[Kata 4.3.1 の公式配布](https://github.com/kata-containers/kata-containers/releases/tag/4.3.1)
@@ -100,6 +102,8 @@ Mac 上の通常の Make コマンドから、当日 npm の latest だった Co
 
 GitHub Actions の「Public image security」は毎週月曜 05:23 UTC と手動実行時に、Docker Hub の `hinoshiba/workbench:latest` と `hinoshiba/claude-codex:latest` を匿名で検査する。公開 index から Linux arm64 の manifest を一意に選び、digest で固定して Trivy 0.77.0 を実行する。レポートを採用する前に、Trivy が調べた config digest と OS・CPU が OCI メタデータと一致することを確認する。[ワークフロー](../.github/workflows/public_image_security.yml)
 
+公開前は Linux の amd64 と arm64、週次検査では arm64 のイメージ設定を確認します。環境変数は `名前=値` の形式で、空の値や値中の `=` は有効です。設定の省略、`null`、空の配列も利用できます。古い Apple CLI がホスト環境から値を補う名前単独のエントリを検出すると、公開またはスキャンを中断します。診断にはイメージの環境変数名と値を含めません。[OCI イメージ設定仕様](https://github.com/opencontainers/image-spec/blob/v1.1.1/config.md#properties)・[Apple のアドバイザリ](https://github.com/apple/container/security/advisories/GHSA-xwgf-4rc5-p4m4)
+
 ローカルでは同じバージョンの Trivy を PATH に置き、次のコマンドを実行する。別の実行ファイルや DB キャッシュは `--trivy` と `--cache-dir` で指定できる。
 
 ```sh
@@ -109,4 +113,34 @@ python3 scripts/check_public_image.py claude-codex
 
 HIGH・CRITICAL の新規指摘または昇格、および全重大度の秘密検出で検査を失敗させる。ファイルシステムとイメージ設定を検査し、秘密検出の出力はルール ID と件数に限定する。Trivy の解析結果キャッシュはメモリに置く。Actions のジョブサマリーには全 HIGH・CRITICAL のパッケージ、場所、アドバイザリ、インストール版と修正版、前回の基準から消えた指摘と新しく修正版が提示された指摘を記載する。場所は Trivy の対象とパッケージのパスを使う。個別パスがなければ OS パッケージデータベース、言語グループ、実行ファイルなど Trivy の対象単位で照合する。
 
+検出件数を比較する前に、OS パッケージ、イメージにインストールされた npm と pip、Docker Compose CLI プラグインの Go モジュールがスキャン結果に含まれることを確認する。欠けている場合はその対象名を表示してジョブを終了する。すべての対象を確認できた場合は、脆弱性がゼロの結果や、更新で解消した指摘を通常どおり報告する。
+
 初期の基準は上記の両イメージを 2026-12-03 01:13 UTC 更新の DB で測定した結果で、各 Critical 26件・High 348件・秘密0件だった。各画像の計測済み manifest digest は基準ファイルに含まれる。基準を更新するときは新しい場所・ID・重大度と修正可能性を個別に確認し、その画像の実測結果だけを登録する。開発用ヘッダー、npm、Compose の適用条件は上の実機評価と追跡 Issue を参照。[基準ファイル](public-image-findings.json)・[npm の追跡](https://github.com/hinoshiba/dockerfiles/issues/512)・[Compose の追跡](https://github.com/hinoshiba/dockerfiles/issues/516)
+
+## 名前付きセッションと配布版の最終確認
+
+ビルド元 `6944b64` の公式配布について、両アーキテクチャのビルド、昇格、Apple 準備済みボリュームの公開が成功した。Mac に取得した AI イメージの一般ユーザー用スクリプトと、起動・再接続で共用する `ai-session.sh` の SHA-256 は当該コミットのソースと一致した。後者は `ac423b167b335d0e04e65c8fce4636dad5969f7a75198b2cdbd9676eeae91ee7`。[公式の公開記録](https://github.com/hinoshiba/dockerfiles/actions/runs/47087599358)
+
+| イメージ | Apple 用ディスクを含む最終 index | 動作確認した linux/arm64 manifest |
+| --- | --- | --- |
+| Workbench | `sha256:e809714797cacea913a29e569c86028c918bf3a8277361a40df102860e9705c4` | `sha256:5652ba441baa16fb60e6c9dac9d01a667e3e76359d19735e881b89733f58d58d` |
+| Claude/Codex | `sha256:a4ca0b9a381318a25ee1e769453ae57898db8cccc95e8122f5d203aab641e00f` | `sha256:beef48e41b6bf8854d3a1249155c63977bfd231a3c2708c3ce72f97933d1e6e7` |
+
+Apple と Docker で Claude と Codex の名前付きセッションをそれぞれ起動した。4通りとも `make attach` が一般ユーザーの UID・HOME・作業ディレクトリ・CLI の PATH と空白を含む引数を引き継いだ。別々の使い捨て鍵で、選択した Agent でのみ署名できることを確認した。通常の作業場所とは別に渡したマウントを読めて、Docker サーバーも応答した。Docker ソケット、daemon 側の SSH ソケット、追加マウントを個別に変えた計12回は、ゲスト内でコマンドを実行する前に拒否された。その直後に元の指定で再接続でき、明示した `root=y` では UID 0 になった。[起動ユーザーの修正](https://github.com/hinoshiba/dockerfiles/pull/556)・[実機受け入れ手順](apple-acceptance.md)
+
+この試験で Docker Desktop が `/var/run/docker.sock` を作成時と実効マウントの両方で `/run/host-services/docker.proxy.sock` と報告するケースが見つかった。元の指定を検証できず正当な再接続も拒否していた。修正版では2通りの Docker セッションが実際にこの変換を受け、同一指定での再接続と別指定の拒否が両立した。以前に作ったコンテナで元のパスを区別できない場合は、新しい `cname` で起動する。[Docker Desktop への対応](https://github.com/hinoshiba/dockerfiles/pull/577)
+
+生成プロジェクト向け SSH 修正を含む Workbench（ビルド元 `bab9a09`、arm64 manifest `sha256:b2f32f136ba61f3a652ee218a603d34e1931cdaf61d3483e5e6418a2022428c2`）を両エンジンに取得し、上記の公開 AI と組み合わせて `tests/apple_runtime_smoke.py` 全体が成功した。Apple Workbench → Docker の読み書き・読み取り専用マウント、Compose、Dev Containers、生成プロジェクト、入れ子の Make を実行した。生成プロジェクトでは通常の Agent 転送を使いながら、Git 接続先ごとの `IdentityAgent none` や別の設定も維持できる。既存プロジェクトには生成済み Makefile の更新が必要。Claude ランチャーの既定は後続のホスト側修正で `claude` となり、利用者・管理者が設定した権限モードが有効になる。[Workbench の公開記録](https://github.com/hinoshiba/dockerfiles/actions/runs/47093089555)・[SSH の実機検証](https://github.com/hinoshiba/dockerfiles/pull/575#issuecomment-7376156743)・[Claude 既定コマンド](https://github.com/hinoshiba/dockerfiles/pull/579)
+
+公開イメージの検査では Ubuntu に加え、npm・pip・Compose のパッケージ一覧がそろっていることを確認する。修正済みの検査を配布後に実行し、両ジョブが成功した。PR のマージ前には `python3 scripts/checked_pr_head.py <PR番号> --reviewed-head <SHA>` で、実際の macOS・Ubuntu の実行結果とビルド計画を照合できる。PR #556 の初回では macOS ランナーのキャンセルを通常の CLI 判定で見落としてマージした。同一 SHA の再実行と統合後の実行は成功し、新しいチェックは最初の証跡を拒否した。[配布後のスキャン](https://github.com/hinoshiba/dockerfiles/actions/runs/47092482804)・[macOS の再実行](https://github.com/hinoshiba/dockerfiles/actions/runs/47082609233/attempts/2)・[チェックの導入](https://github.com/hinoshiba/dockerfiles/pull/570)
+
+### 両 CLI と4プラグインを空の環境から使うまで
+
+`6944b64` の AI 配布版でも、各回空の Apple ストアと HOME から通常のフォアグラウンド起動を行い、Codex 0.173.0 と Claude Code 2.1.335 の完了、4プラグインのオフライン操作を確認した。次の時間は Make 起動から各条件を満たすまでの3回の中央値。レジストリ検査用のメタデータのみテスト側で再利用し、製品側のキャッシュは毎回空にした。
+
+| 起動順 | 両 CLI のコマンドが終了 | 4プラグインの検査が終了 |
+| --- | ---: | ---: |
+| Codex → Claude | 40.175秒 | 40.680秒 |
+| Claude → Codex | 39.512秒 | 40.013秒 |
+
+同じ arm64 イメージを通常 OCI で起動する公開直後の状態と、準備済みディスクを選ぶ状態との別実験では、両方のコマンド完了が Codex 先行で 75.397 → 38.616秒、Claude 先行で 72.195 → 38.722秒だった。準備済みディスクをすでに使っている状態からさらに50%短縮する目標は継続している。[Codex 先行の実測](benchmarks/apple-security-2026-12-03/integrated-6944b64-codex.json)・[Claude 先行の実測](benchmarks/apple-security-2026-12-03/integrated-6944b64-claude.json)・[配布方式だけを比較した12試行](https://github.com/hinoshiba/dockerfiles/pull/564)・[残る起動時間](https://github.com/hinoshiba/dockerfiles/issues/487)

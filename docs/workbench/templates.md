@@ -15,6 +15,8 @@
 
 SSH Agent には workbench から引き継いだ `DOCKERFILES_DOCKER_SSH_SOCK` を優先します。macOS から Docker Desktop を直接使う場合は Desktop のブリッジを利用します。生成したコンテナはゲストユーザーの UID/GID でソケットの書き込み権限を確認し、ソケットの所有グループへの参加が必要な場合だけ、その GID を加えます。それでも書き込めない場合は、プロジェクトのコマンドを起動する前にエラーを返します。Desktop のブリッジでは GID 0 のファイルにもグループ権限でアクセスできます。`DOCKERFILES_SSH_AGENT_DISABLED=1 make d-attach` で Agent 転送を無効にできます。[Docker Desktop の SSH Agent 転送](https://docs.docker.com/desktop/features/networking/networking-how-tos/#ssh-agent-forwarding)
 
+Git と SSH は、共有した SSH 設定の接続先ごとの `IdentityAgent` と Git の `core.sshCommand` を使用します。`IdentityAgent none` の接続先では OpenSSH が Agent 認証を無効にし、Agent を指定していない接続先では `SSH_AUTH_SOCK` を使用します。1Password の `~/.1password/agent.sock` と macOS の `~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock` は、選択したソケットと Docker 側のソケットが同一と確認できる場合に、選択した方のパスで使えます。別の Docker context や接続先を指定した場合は、デーモン側で選んだソケットを通常の `SSH_AUTH_SOCK` から使用します。Apple workbench から Docker の子にこの対応を引き継ぐには、起動時に `docker_ssh_agent=<Docker デーモン側のパス>` を明示してください。既存の名前付き workbench を更新する場合は、新しいコンテナ名で作成すると転送元の対応が記録されます。Docker Desktop が提供する Agent と、Mac で 1Password が提供する Agent は個別に選択できます。[OpenSSH の IdentityAgent](https://man.openbsd.org/ssh_config.5#IdentityAgent)・[1Password の SSH クライアント設定](https://www.1password.dev/ssh/agent/compatibility)
+
 生成したプロジェクトで `make d-attach ssh_files=n` を使うと、SSH Agent を利用しながらホストの SSH ファイル共有を省けます。`ssh_files=n` で起動した workbench からは同じ設定を引き継ぎます。この動作を含むのは変更後のテンプレートで生成した Makefile です。
 
 実機の回帰確認は、更新済みの workbench からこの checkout の `bash tests/project-template-smoke.sh` を実行します。共有 `~/work` の一時プロジェクトで4言語を動かし、使い捨て SSH Agent で署名を検証します。Go・Rust・Node・Python の arm64 イメージと、Python テスト用の PyPI アクセスを使用します。

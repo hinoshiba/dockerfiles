@@ -799,11 +799,11 @@ def public_product_reference(reference):
     return repo, tag + separator + digest
 
 
-def kernel_receipt(kernel, recommended, *, prepared=False, component_bytes=None):
+def kernel_receipt(kernel, recommended, *, apple_rootfs=None, component_bytes=None):
     if kernel.name != Path(recommended['binaryPath']).name:
         raise RuntimeError('Installed kernel does not match the recommended binary')
-    if component_bytes and not prepared:
-        raise RuntimeError('Unexpected compact kernel delivery during stock startup')
+    if component_bytes and apple_rootfs == 'n':
+        raise RuntimeError('Unexpected compact kernel delivery with apple_rootfs=n')
     return dict(kernel=kernel_descriptor(kernel), kernelFilename=kernel.name,
                 kernelDelivery='verified-kata-component' if component_bytes else 'native-recommended-bundle',
                 kernelComponentBytes=component_bytes)
@@ -838,7 +838,7 @@ def direct_trial(case, image, opts, progress):
         kernel = (app / 'kernels/default.kernel-arm64').resolve(strict=True)
         init, init_present, recommended = official_substrate(app, env, json.loads(startup_state.read_bytes()), opts.vminit)
         tool['vminitPresentAfterSystemStart'] = init_present
-        substrate = kernel_receipt(kernel, recommended, prepared=prepared,
+        substrate = kernel_receipt(kernel, recommended, apple_rootfs=override,
                                    component_bytes=tool.pop('verifiedCompactKernelBytes', None))
         progress['phase'] = 'verify-disk'
         layout = direct_snapshot(app, home, image, init, prepared, ref, name in opts.expect_xz)

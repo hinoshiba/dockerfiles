@@ -28,6 +28,9 @@ from image_build import build_args as image_build_args, build_layout
 AI_PACKAGE_MOUNT = Path('/run/dockerfiles-ai-packages')
 AI_PLUGIN_MOUNT = Path('/run/dockerfiles-ai-plugins')
 SSH_SOURCE_LABEL = 'io.github.hinoshiba.ssh-agent-path-sha256'
+DOCKER_SOCKET_LABEL = 'io.github.hinoshiba.docker-socket-path-sha256'
+DOCKER_SOCKET_PATH = '/var/run/docker.sock'
+DESKTOP_PROXY_PATH = '/run/host-services/docker.proxy.sock'
 
 
 def guest_gpg_policy_mount():
@@ -258,12 +261,15 @@ class Launcher:
             if self.runtime.engine == 'apple' or destination != source:
                 self.mount(args, source, destination)
             self.env(args, 'SSH_AGENT_ALIAS', destination)
+            if (self.runtime.engine == 'apple' and self.o.target == 'workbench'
+                    and self.o.docker_socket != 'n' and self.o.docker_ssh_agent):
+                self.env(args, 'DOCKERFILES_DOCKER_SSH_ALIAS_SOURCE', daemon_source)
 
     def docker_socket(self, args):
         if self.o.docker_socket == 'n':
             self.env(args, 'DOCKER_SOCKET_DISABLED', '1')
             return
-        source = self.o.docker_socket or '/var/run/docker.sock'
+        source = self.o.docker_socket or DOCKER_SOCKET_PATH
         if self.runtime.engine == 'apple':
             # Nested Docker/Compose/devcontainers still require the Docker API.
             docker = shutil.which('docker')
@@ -321,7 +327,10 @@ class Launcher:
                 raise RuntimeError('Docker socket not found: ' + source)
             # Desktop can create the /var/run symlink during its first launch.
             source = str(Path(source).resolve())
-        self.mount(args, source, '/var/run/docker.sock')
+        else:
+            selected = hashlib.sha256(os.fsencode(source)).hexdigest()
+            args.extend(['--label', DOCKER_SOCKET_LABEL + '=' + selected])
+        self.mount(args, source, DOCKER_SOCKET_PATH)
 
     def user_environment(self, args):
         docker_gid = ''
@@ -572,10 +581,33 @@ class Launcher:
                 return host_path.resolve() == path.resolve()
         return False
 
-    def check_docker_binds(self, record, agent):
+    def matches_docker_socket(self, record):
+        requested = self.o.docker_socket
+        mounts = [entry for entry in record.get('Mounts') or [] if entry.get('Destination') == DOCKER_SOCKET_PATH]
+        if len(mounts) != 1 or mounts[0].get('Type') != 'bind' or not mounts[0].get('Source'):
+            return False
+        effective = Path(mounts[0]['Source'])
+        selected = ((record.get('Config') or {}).get('Labels') or {}).get(DOCKER_SOCKET_LABEL)
+        if selected is not None and selected != hashlib.sha256(os.fsencode(requested)).hexdigest():
+            return False
+        if effective != Path(DESKTOP_PROXY_PATH):
+            return effective == Path(requested)
+        if requested == DESKTOP_PROXY_PATH:
+            # An old Desktop record can look identical for a request to the default socket.
+            return selected is not None
+        if requested != DOCKER_SOCKET_PATH or selected is None:
+            return False
+        # Desktop can rewrite both its creation request and effective bind to this one proxy.
+        specs = [entry for entry in (record.get('HostConfig') or {}).get('Mounts') or []
+                 if entry.get('Target') == DOCKER_SOCKET_PATH]
+        return (len(specs) == 1 and specs[0].get('Type') == 'bind'
+                and specs[0].get('Source') in (DOCKER_SOCKET_PATH, DESKTOP_PROXY_PATH)
+                and self.runtime.is_docker_desktop())
+
+    def check_docker_binds(self, record, agent, *, check_socket):
         # Docker resolves bind sources on its daemon, which may live on another host.
         # A local realpath could identify an entirely different socket or directory.
-        mounts = {Path(entry['Destination']): entry for entry in record['Mounts']}
+        mounts = {Path(entry['Destination']): entry for entry in record.get('Mounts') or [] if entry.get('Destination')}
 
         def bind_source(destination):
             entry = mounts.get(destination)
@@ -598,9 +630,8 @@ class Launcher:
 
         if self.o.mount and not shares_project(Path(self.o.mount)):
             raise RuntimeError('Existing container does not include the requested mount; use a new cname')
-        if self.o.docker_socket and self.o.docker_socket != 'n':
-            if bind_source(Path('/var/run/docker.sock')) != Path(self.o.docker_socket):
-                raise RuntimeError('Existing container does not match docker_socket; use a new cname')
+        if check_socket and not self.matches_docker_socket(record):
+            raise RuntimeError('Existing container does not match docker_socket; use a new cname')
         if agent:
             env = dict(item.split('=', 1) for item in record['Config']['Env'] or [] if '=' in item)
             destination = env.get('SSH_AUTH_SOCK', '')
@@ -621,14 +652,14 @@ class Launcher:
             if not ssh_disabled and (self.o.docker_ssh_agent or self.o.ssh_agent):
                 daemon_source = self.o.docker_ssh_agent or os.environ.get('DOCKERFILES_DOCKER_SSH_SOCK')
                 agent = self.docker_agent_source(self.o.ssh_agent, daemon_source)
-            check_binds = uses_docker and (
-                self.o.mount or agent or (self.o.docker_socket and not docker_disabled))
+            check_socket = uses_docker and bool(self.o.docker_socket) and not docker_disabled
+            check_binds = self.o.mount or agent or check_socket
             if not (disabled or check_binds or check_gpg_children):
                 return self.o.name
             if record is None:
                 record = self.runtime.inspect_container(self.o.name)
             if check_binds:
-                self.check_docker_binds(record, agent)
+                self.check_docker_binds(record, agent, check_socket=check_socket)
         if disabled:
             self.runtime.require_disabled_integrations(self.o.name, ssh_agent=ssh_disabled, docker_socket=docker_disabled,
                                                        ssh_files=self.o.ssh_files_disabled, gpg_files=gpg_files_disabled,
@@ -777,6 +808,11 @@ class Launcher:
                 early = images.returncode == 0 and not images.stdout.strip()
             if mode == 'auto' and not early and self.runtime.image_exists(self.o.image):
                 return None
+            if not self.runtime.apple_registry_matches_reference(self.o.image):
+                if mode == 'auto':
+                    return None
+                raise ValueError('Specify a fully qualified image name for apple_rootfs=y '
+                                 'when the native default registry is custom or unavailable')
             with cache_lock(cache):
                 delivery = Delivery.for_image(self.o.image, cache, initial_lookup=self.initial_image_lookup)
                 if isinstance(delivery, NativeAI):
@@ -1000,8 +1036,7 @@ class Launcher:
             if self.o.port:
                 args.extend(['--publish', '127.0.0.1:' + self.o.port + ':' + self.o.port])
             if self.o.ai:
-                default = 'codex' if self.o.target == 'codex' else 'claude --permission-mode auto --dangerously-skip-permissions'
-                command = shlex.split(os.environ.get('DF_' + self.o.target.upper() + '_CMD') or default)
+                command = shlex.split(os.environ.get('DF_' + self.o.target.upper() + '_CMD') or self.o.target)
                 command += shlex.split(self.o.args)
                 build_file = '.' + self.o.target + '-build'
                 if self.o.ai_build != 'n' and (Path(self.o.work_dir) / build_file).is_file():
@@ -1098,7 +1133,9 @@ class Launcher:
                 # The config fetch may continue during the disk response setup.
                 pool = ThreadPoolExecutor(max_workers=2)
 
-                def begin_lookup():
+                def begin_lookup(settings):
+                    if not self.runtime.apple_registry_matches_reference(self.o.image, settings=settings):
+                        return
                     try:
                         self.initial_image_lookup = pool.submit(Delivery.resolve, self.o.image, config_pool=pool,
                                                                 cold_public_ai=self.o.ai)
@@ -1107,12 +1144,7 @@ class Launcher:
                         pass
 
                 try:
-                    if self.o.ai:
-                        begin_lookup()
-                        self.runtime.ensure(compact_kernel=True)
-                    else:
-                        # Only the process actually creating the native store starts the Workbench request.
-                        self.runtime.ensure(compact_kernel=True, on_new_store=begin_lookup)
+                    self.runtime.ensure(compact_kernel=True, on_new_store=begin_lookup)
                     if self.initial_image_lookup is not None:
                         wait([self.initial_image_lookup])
                 except BaseException:

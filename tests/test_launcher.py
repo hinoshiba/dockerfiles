@@ -1421,6 +1421,27 @@ elif argv[:1] == ["run"]:
         self.invoke('attach')
         self.assertFalse(any(call[:2] == ['container', 'inspect'] for call in self.calls()))
 
+    def test_generic_docker_reuse_checks_explicit_mount_and_agent_before_execution(self):
+        project = str(self.work)
+        agent = '/selected/daemon-agent.sock'
+        self.env['DF_TEST_STATE'] = json.dumps([dict(Names='alpine', State='running')])
+        self.env['DF_TEST_CONTAINER_MOUNTS'] = json.dumps([
+            dict(Type='bind', Source=project, Destination=project),
+            dict(Type='bind', Source=agent, Destination='/guest-agent')])
+        self.env['DF_TEST_CONTAINER_ENV'] = json.dumps([
+            'SSH_AUTH_SOCK=/guest-agent', 'DOCKERFILES_DOCKER_SSH_SOCK=' + agent])
+        # Generic targets share the project and the agent. They do not acquire a Docker API mount.
+        options = dict(target='alpine', mount=project, docker_ssh_agent=agent, docker_socket='/not-shared.sock')
+        self.invoke('attach', **options)
+        self.assertTrue(any(call[0] == 'exec' and '0123456789abcdef' * 4 in call for call in self.calls()))
+        for option, diagnostic in [('mount', 'requested mount'), ('docker_ssh_agent', 'docker_ssh_agent')]:
+            with self.subTest(option=option):
+                self.calls_path.unlink()
+                result = self.invoke('attach', **dict(options, **{option: '/other'}), ok=False)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(diagnostic, result.stderr)
+                self.assertFalse(any(call[0] in ('exec', 'start', 'run') for call in self.calls()))
+
     def test_docker_reuse_respects_the_daemon_endpoint_selected_for_a_host_ssh_agent(self):
         desktop_agent = '/run/host-services/ssh-auth.sock'
         host_agent = '/fixture/selected.sock'
@@ -1701,6 +1722,32 @@ elif argv[:1] == ["run"]:
     def test_remote_image_does_not_require_a_local_dockerfile(self):
         self.invoke(target="alpine", creater="library", root="y", daemon="n", cmd="echo remote")
         self.assertIn("library/alpine:latest", self.run_call())
+
+    def test_claude_defaults_to_configured_permissions_and_preserves_explicit_arguments(self):
+        self.env.update(AI_TOOLS='latest', SKILLS_BOOTSTRAP='1', ECC_BOOTSTRAP='1')
+        self.env['SSH_AUTH_SOCK'] = str(self.agent_socket('fixture-agent.sock'))
+        image = 'hinoshiba/claude-codex:latest'
+        for command, args, expected in (
+                ('', '', ['claude']),
+                ('', '--permission-mode plan --name "session with spaces"',
+                 ['claude', '--permission-mode', 'plan', '--name', 'session with spaces']),
+                ('claude --permission-mode auto', '--name "one session"',
+                 ['claude', '--permission-mode', 'auto', '--name', 'one session']),
+                ('claude --dangerously-skip-permissions', '', ['claude', '--dangerously-skip-permissions'])):
+            for engine in ('apple', 'docker'):
+                with self.subTest(command=command, args=args, engine=engine):
+                    if engine == 'apple':
+                        call = self.apple_launch(DF_TARGET='claude', DF_CLAUDE_CMD=command, DF_ARGS=args,
+                                                 DF_APPLE_ROOTFS='n', DF_DOCKER_SOCKET=str(self.docker_socket))
+                    else:
+                        self.calls_path.unlink(missing_ok=True)
+                        self.invoke(target='claude', CLAUDE_CMD=command, ARGS=args, docker_socket=str(self.docker_socket))
+                        call = self.run_call()
+                    self.assertEqual(call[call.index(image) + 1:], expected)
+                    env = self.envs(call)
+                    self.assertEqual([env[key] for key in ('AI_TOOLS', 'SKILLS_BOOTSTRAP', 'ECC_BOOTSTRAP')],
+                                     ['latest', '1', '1'])
+                    self.assertIn('/var/run/docker.sock', self.mounts(call))
 
     def test_custom_ai_command_overrides_are_preserved(self):
         for target, option in (("codex", "CODEX_CMD"), ("claude", "CLAUDE_CMD")):

@@ -111,14 +111,14 @@ class NativeReleaseTests(unittest.TestCase):
                         native.current_tag('docker.io/hinoshiba/workbench','202648')
 
 
-def release_registry(arch, source):
+def release_registry(arch, source, **settings):
     objects = {}
     def object_(body, media):
         reference = descriptor(encode(body), media)
         objects[reference['digest']] = body
         return reference
     cfg = object_({'os':'linux','architecture':arch,'config':{'Labels':{'org.opencontainers.image.source':native.SOURCE,
-                    'org.opencontainers.image.revision':source}}}, 'application/vnd.oci.image.config.v1+json')
+                    'org.opencontainers.image.revision':source}, **settings}}, 'application/vnd.oci.image.config.v1+json')
     image = object_({'schemaVersion':2,'mediaType':native.MANIFEST,'config':cfg,'layers':[]},native.MANIFEST)
     image['platform']={'os':'linux','architecture':arch}
     kind='https://slsa.dev/provenance/v1'
@@ -144,6 +144,19 @@ class CanonicalIndexTests(unittest.TestCase):
         self.assertEqual(result['manifests'],originals[0]+originals[1])
         with self.assertRaises(ValueError):
             native.manifests(registries[1], 'amd64', SHA)
+
+    def test_both_platforms_reject_malformed_environment_before_tag_writes(self):
+        for arch in native.ARCHES:
+            registries = [release_registry(other, SHA, Env=['FIXTURE'] if other == arch else ['EMPTY=', 'VALUE=a=b'])[0]
+                          for other in native.ARCHES]
+            with self.subTest(arch=arch), patch.object(native, 'Registry', side_effect=registries), \
+                    patch.object(native, 'current_tag') as tag, patch.object(native, 'push_manifest') as push, \
+                    self.assertRaisesRegex(ValueError, 'NAME=VALUE') as error:
+                native.promote(dict(GROUP, images=['workbench']), {'workbench': {'latest': DIGEST, GROUP['week']: DIGEST}},
+                               {other: {'workbench': DIGEST} for other in native.ARCHES}, Path('.'))
+            self.assertNotIn('FIXTURE', str(error.exception))
+            tag.assert_not_called()
+            push.assert_not_called()
 
     def test_missing_extra_unbound_provenance_or_different_source_is_rejected(self):
         for defect in ('missing','unexpected-child','wrong-index-subject','wrong-statement-subject','source','predicate'):

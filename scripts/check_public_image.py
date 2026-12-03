@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 
-from oci_registry import MANIFEST, Registry, digest
+from oci_registry import MANIFEST, InvalidImageEnvironment, Registry, digest, validated_execution_config
 
 
 IMAGES = ('workbench', 'claude-codex')
@@ -34,6 +34,7 @@ def resolve_image(repository):
     selected = matches[0]
     manifest = registry.json('manifests', selected)
     config = registry.json('blobs', manifest['config'])
+    validated_execution_config(config)
     if (config['os'], config['architecture']) != ('linux', 'arm64'):
         raise ValueError('The selected OCI config is not Linux arm64')
     return repository + '@' + digest(selected['digest']), digest(manifest['config']['digest'])
@@ -73,6 +74,30 @@ def entries(record, key):
     return value
 
 
+def inventory_component(group):
+    kind = group.get('Class')
+    analyzer = group.get('Type')
+    if kind != 'os-pkgs' and not (kind == 'lang-pkgs' and analyzer in ('node-pkg', 'python-pkg', 'gobinary')):
+        return None
+    packages = (p for p in entries(group, 'Packages')
+                if all(isinstance(p.get(key), str) and p[key].strip() for key in ('Name', 'Version')))
+    if kind == 'os-pkgs':
+        return 'OS' if any(packages) else None
+    if analyzer == 'node-pkg' and any(p['Name'] == 'npm' and p.get('FilePath', '').removeprefix('/') ==
+                                      'usr/local/lib/node_modules/npm/package.json' for p in packages):
+        return 'npm'
+    if analyzer == 'python-pkg' and any(p['Name'] == 'pip' and re.fullmatch(
+            r'/?usr/local/lib/python[0-9]+(?:\.[0-9]+)*t?/site-packages/pip-[^/]+\.dist-info/METADATA',
+            p.get('FilePath', '')) for p in packages):
+        return 'pip'
+    if analyzer == 'gobinary' and re.fullmatch(r'/?usr/(?:local/)?lib(?:exec)?/docker/cli-plugins/docker-compose',
+                                              group.get('Target', '')):
+        if any(p.get('Relationship') == 'root' and re.fullmatch(r'github\.com/docker/compose(?:/v[0-9]+)?', p['Name'])
+               for p in packages):
+            return 'Docker Compose'
+    return None
+
+
 def read_findings(report, reference, config):
     metadata = report['Metadata']
     if (report['SchemaVersion'] != 2 or report['Trivy']['Version'] != TRIVY_VERSION
@@ -82,7 +107,7 @@ def read_findings(report, reference, config):
         raise ValueError('Scanner version, artifact or image identity does not match the requested Linux arm64 image')
     findings = {}
     secrets = Counter()
-    os_inventory = False
+    inventory = set()
     for group in entries(report, 'Results'):
         kind = field(group['Class'])
         for secret in entries(group, 'Secrets'):
@@ -90,8 +115,7 @@ def read_findings(report, reference, config):
             if not isinstance(rule, str) or not re.fullmatch(r'[a-zA-Z0-9_.-]+', rule):
                 raise ValueError('Invalid scanner secret rule ID')
             secrets[rule] += 1
-        if kind == 'os-pkgs':
-            os_inventory |= bool(entries(group, 'Packages'))
+        inventory.add(inventory_component(group))
         for item in entries(group, 'Vulnerabilities'):
             severity = field(item['Severity'])
             if severity not in SEVERITIES:
@@ -111,8 +135,9 @@ def read_findings(report, reference, config):
             previous, versions = findings[key]
             versions.add((installed, fixed))
             findings[key] = (max(previous, severity, key=SEVERITIES.index), versions)
-    if not os_inventory:
-        raise ValueError('The scan contains no OS package inventory')
+    missing = {'OS', 'npm', 'pip', 'Docker Compose'} - inventory
+    if missing:
+        raise CheckError('Missing Trivy package inventory for ' + ', '.join(sorted(missing)))
     return findings, secrets
 
 
@@ -202,7 +227,7 @@ def main():
 if __name__ == '__main__':
     try:
         sys.exit(main())
-    except CheckError as error:
+    except (CheckError, InvalidImageEnvironment) as error:
         sys.exit(str(error))
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
         # The scanner/registry can supply arbitrary strings. Print the error category only.

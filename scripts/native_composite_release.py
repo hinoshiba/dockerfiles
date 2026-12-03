@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 from urllib.error import HTTPError
 
-from oci_registry import INDEX, JSON_LIMIT, MANIFEST, Registry, digest
+from oci_registry import INDEX, JSON_LIMIT, MANIFEST, Registry, digest, validated_execution_config
 from plan_image_changes import NATIVE_PUBLISH_CONTRACT
 from publish_apple_rootfs import descriptor, encode, oras, push_manifest
 from release_images import release_plan
@@ -141,7 +141,7 @@ def manifests(registry, arch, source):
     if image.get('mediaType') != MANIFEST or actual.get('mediaType') != MANIFEST or actual.get('schemaVersion') != 2:
         raise ValueError('Unexpected native image manifest')
     config = registry.json('blobs', actual['config'])
-    labels = config.get('config', {}).get('Labels', {})
+    labels = validated_execution_config(config).get('Labels', {})
     if ((config.get('os'), config.get('architecture')) != ('linux', arch)
             or labels.get('org.opencontainers.image.source') != SOURCE
             or labels.get('org.opencontainers.image.revision') != source):
