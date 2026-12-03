@@ -165,8 +165,8 @@ volumes:
 ```
 
 保持した Apple VM を再起動するときは `make start target=workbench cname=<名前>` を使います。
-ランチャーは起動のたびに Mac 側の Agent を選び、ゲストは新しいソケットのアクセス権を設定します。
-名前付き VM への再接続で `ssh_agent=<path>` を指定すると、初回と同じソケットパスであることを確認します。別の Agent を使う場合や、古い VM で元のパスを確認できない場合は別の `cname` で起動してください。
+新しく作成する保持 VM が Mac の環境変数 `SSH_AUTH_SOCK` だけを使う場合、再ログインでソケットのパスが変わっても、次の起動時に現在の Agent を転送します。再接続も `ssh_agent` を省略してください。実行中の転送元を確認できない VM への `ssh_agent=<path>` 指定は拒否します。
+初回に `ssh_agent=<path>` または SSH 設定の `IdentityAgent` を使った VM では、再起動・明示的な再接続に初回と同じパスが必要です。以前のランチャーで作成し、環境変数のパスまで固定された VM もその設定を保持します。現在の Agent を自動選択するには、新しい `cname` で VM を作成してください。
 初回に `ssh_agent=<path>` を明示し、通常の SSH 設定からそのパスを選べない場合は、再起動にも同じ引数を指定してください。[Apple の SSH 転送元選択](https://github.com/apple/container/blob/1.0.0/Sources/Services/RuntimeLinux/Server/RuntimeService.swift#L74-L87)
 
 `.ai-ignore` 用の一時マスクは、共有する `~/.shared_cache` 内に作成し、AI コンテナの

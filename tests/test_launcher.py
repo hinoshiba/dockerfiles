@@ -728,6 +728,29 @@ elif argv[:1] == ["run"]:
                         launcher.attach()
                 runtime.exec.assert_called_once()
 
+    def test_retained_ambient_apple_agent_rotates_without_attesting_to_a_stale_path(self):
+        first = str(self.agent_socket('first-login.sock'))
+        second = str(self.agent_socket('second-login.sock'))
+        run = self.apple_launch(DF_AUTORM='n', SSH_AUTH_SOCK=first)
+        self.assertNotIn('--rm', run)
+        self.assertFalse(any(arg.startswith(SSH_SOURCE_LABEL + '=') for arg in run))
+        record = {'configuration': {'ssh': True, 'mounts': [], 'initProcess': {'environment': []}}}
+        runtime = mock.Mock(engine='apple')
+        env = dict(self.env, DF_TARGET='workbench', SSH_AUTH_SOCK=second)
+        with mock.patch.dict(os.environ, env, clear=True):
+            launcher = Launcher(Options(), runtime)
+            runtime.lookup_container.return_value = ('stopped', record)
+            runtime.start.side_effect = lambda name: self.assertEqual(os.environ['SSH_AUTH_SOCK'], second)
+            launcher.start()
+            runtime.start.assert_called_once_with('workbench')
+            runtime.lookup_container.return_value = ('running', record)
+            launcher.attach()
+            for path in (first, second):
+                launcher.o.ssh_agent = path
+                with self.assertRaisesRegex(RuntimeError, 'no recorded SSH agent source'):
+                    launcher.attach()
+            runtime.exec.assert_called_once()
+
     def test_legacy_unrecorded_agent_allows_implicit_reuse_but_cannot_confirm_explicit_agent(self):
         selected = self.agent_socket('legacy.sock')
         config = {'ssh': True, 'mounts': [], 'initProcess': {'environment': []}}
