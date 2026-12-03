@@ -110,7 +110,7 @@ daemon から参照できないため、既定では従来の Docker Desktop 用
 `docker_ssh_agent=/path/on/docker/host/agent.sock` でその daemon から見えるパスを指定します。
 この情報は `DOCKERFILES_DOCKER_SSH_SOCK` として workbench とその子コンテナに引き継ぎます。
 
-名前付きの Workbench、Claude、Codex に `make attach` する際に `docker_socket`、`docker_ssh_agent`、または `mount` を明示すると、作成時の割り当てと照合します。別の接続先やプロジェクトを使う場合は新しい `cname` で起動してください。
+名前付きの Workbench、Claude、Codex に `make attach` する際に `docker_socket`、`docker_ssh_agent`、または `mount` を明示すると、作成時の割り当てと照合します。別の接続先やプロジェクトを使う場合は新しい `cname` で起動してください。 Docker Desktop が `/var/run/docker.sock` を VM 内の `/run/host-services/docker.proxy.sock` として報告する場合は、作成時に記録したパスの SHA-256、デーモン種別、指定した bind と実際の bind を照合します。以前のコンテナで元のパスが特定できない場合は、新しい `cname` で作成してください。
 
 Docker Desktop 経由の転送は Desktop 側の Agent 設定を使用します。Apple 側の
 `ssh_agent` を指定しても、Desktop 側の Agent が自動で同じものへ切り替わるわけではありません。
