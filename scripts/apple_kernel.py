@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 
+from container_runtime import apple_service_root
 from oci_registry import MANIFEST, Registry
 
 
@@ -66,9 +67,10 @@ def store_path(app_root):
 
 def active_root(runtime):
     status = json.loads(runtime.call(['system', 'status', '--format', 'json'], capture=True).stdout)
-    if status.get('status') != 'running' or not os.path.isabs(status.get('appRoot', '')):
+    root = apple_service_root(status)
+    if root is None:
         raise RuntimeError('Cannot identify the active Apple application root')
-    return Path(status['appRoot']).resolve()
+    return root
 
 
 def finish(runtime, root, pending, archive):

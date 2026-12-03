@@ -9,11 +9,15 @@ from pathlib import Path
 import signal
 import struct
 import subprocess
+import sys
 import tempfile
 import termios
 import time
 import uuid
 
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+from container_runtime import apple_service_root
 
 smoke = importlib.import_module('workbench-screen-smoke')
 SIZES = ((38, 116), (28, 91), (24, 40))
@@ -63,13 +67,14 @@ def exercise(args, home, env):
     if target != 'workbench':
         raise ValueError('Select an installed Workbench image')
     service = native_record('system', 'status', '--format', 'json', env=env)
-    if service['status'] != 'running':
+    service_root = apple_service_root(service)
+    if service_root is None:
         raise RuntimeError('Start the private Apple test runtime before this soak')
-    if 'CONTAINER_APP_ROOT' in env and Path(service['appRoot']).resolve() != Path(env['CONTAINER_APP_ROOT']).resolve():
+    if 'CONTAINER_APP_ROOT' in env and service_root != Path(env['CONTAINER_APP_ROOT']).resolve():
         raise RuntimeError('The active Apple service has a different application root')
     def verify_endpoint():
         active = native_record('system', 'status', '--format', 'json', env=env)
-        if active.get('status') != 'running' or active.get('appRoot') != service['appRoot']:
+        if apple_service_root(active) != service_root:
             raise RuntimeError('The Apple endpoint changed during the soak')
 
     image = native_record('image', 'inspect', args.image, env=env)

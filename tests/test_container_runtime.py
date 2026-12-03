@@ -17,7 +17,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from container_runtime import Runtime, apple_supported, image_repository, install_apple_package
+from container_runtime import Runtime, apple_service_root, apple_supported, image_repository, install_apple_package
 
 
 def completed(stdout="", returncode=0):
@@ -25,6 +25,16 @@ def completed(stdout="", returncode=0):
 
 
 class RuntimeTests(unittest.TestCase):
+    def test_apple_service_root_requires_an_unambiguous_running_store(self):
+        root = Path('/private/a').resolve()
+        for record in ({'appRoot': '/private/a'}, {'paths': {'appRoot': '/private/a/'}}):
+            self.assertEqual(apple_service_root(dict(record, status='running')), root)
+            self.assertIsNone(apple_service_root(dict(record, status='stopped')))
+        for record in ({}, {'paths': None}, {'paths': {'appRoot': 5}}, {'appRoot': 'relative'},
+                       {'appRoot': '/private/b', 'paths': {'appRoot': '/private/a'}}):
+            with self.subTest(record=record):
+                self.assertIsNone(apple_service_root(dict(record, status='running')))
+
     def setUp(self):
         self.env = patch.dict(os.environ, {}, clear=True)
         self.env.start()

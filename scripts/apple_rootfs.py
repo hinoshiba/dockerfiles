@@ -27,7 +27,7 @@ from urllib.request import ProxyHandler, build_opener
 
 from apple_rootfs_gzip import open_rootfs_gzip
 from oci_registry import CACHED_JSON_LIMIT, INDEX, JSON_LIMIT, MANIFEST, Registry, digest
-from container_runtime import image_repository
+from container_runtime import apple_service_root, image_repository
 
 
 TYPE = 'application/vnd.hinoshiba.apple-rootfs.v1'
@@ -696,10 +696,10 @@ def delete_lease(runtime, lease):
 
 def lease_directory(runtime, cache):
     status = json.loads(runtime.call(['system', 'status', '--format', 'json'], capture=True).stdout)
-    app = status.get('appRoot', '')
-    if status.get('status') != 'running' or not os.path.isabs(app):
+    root = apple_service_root(status)
+    if root is None:
         raise ValueError('Cannot identify the active Apple container service')
-    return cache / 'leases' / hashlib.sha256(os.fsencode(os.path.realpath(app))).hexdigest()
+    return cache / 'leases' / hashlib.sha256(os.fsencode(root)).hexdigest()
 
 
 def reap(runtime, cache):

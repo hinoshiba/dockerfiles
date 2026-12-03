@@ -2,6 +2,12 @@
 
 Apple M1 Pro、Apple container 1.0.0、Docker Desktop Engine 29.5.3 で確認した。SSH 署名には、Mac 側と Docker daemon 側で別々に作成した使い捨て鍵を使用した。
 
+## Mac 上の Apple container
+
+常用インストールを確認した時点のバージョンは 1.0.0 だった。1.2.0 より前の CLI には、イメージの環境設定を通じてホストの環境変数がゲストに渡る問題がある。新しいイメージを起動する前に、Mac 側の CLI とサービスを更新し、`container system status --format json` で `client.version` と `server.version` を確認する。[Apple のアドバイザリ](https://github.com/apple/container/security/advisories/GHSA-xwgf-4rc5-p4m4)・[公式 1.7.1 配布パッケージ](https://github.com/apple/container/releases/tag/1.7.1)
+
+署名と SHA-256 を確認した 1.7.1 の CLI・サービスを同じ Mac の専用ストアで起動した。`CONTAINER_APP_ROOT` を指定した `make check_health engine=apple` は一致するストアで成功し、別のストアでは拒否した。`apple_rootfs=y` で公開 Workbench から UID 501・Linux 6.18.56 のコマンドが実行でき、終了後に専用ボリュームのリースは残らなかった。既存の SSH agent とログイン後の新しい agent で署名を確認し、明示した接続先と実際の転送元が違うケースは拒否した。Docker への切り替え、Compose、Screen の標準・独自レイアウトも実機で確認した。[SSH の回帰試験](https://github.com/hinoshiba/dockerfiles/pull/527)
+
 ## 使う機能と渡す権限
 
 | 用途 | 選択と影響 |
