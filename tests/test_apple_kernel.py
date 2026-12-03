@@ -1,5 +1,6 @@
 import concurrent.futures
 import contextlib
+from dataclasses import replace
 import hashlib
 import json
 import os
@@ -23,7 +24,8 @@ class AppleService:
         self.root = root
         self.running = False
         self.calls = []
-        self.config = dict(url=kernel.RELEASE, binaryPath=kernel.MEMBER)
+        legacy = kernel.COMPONENTS[0]
+        self.config = dict(url=legacy.release_url, binaryPath=legacy.member)
         self.init_image = 'ghcr.io/apple/containerization/vminit:0.33.3'
         self.data = b'kernel'
 
@@ -60,9 +62,10 @@ class AppleKernelTests(unittest.TestCase):
         self.root = self.home / 'new-store'
         self.service = AppleService(self.root)
         self.context.enter_context(patch('pathlib.Path.home', return_value=self.home))
-        self.context.enter_context(patch.object(kernel, 'KERNEL_SIZE', 6))
-        self.context.enter_context(patch.object(kernel, 'KERNEL_SHA256', hashlib.sha256(b'kernel').hexdigest()))
-        self.download = self.context.enter_context(patch.object(kernel, 'download_component', side_effect=lambda path: path.touch()))
+        profiles = tuple(replace(profile, kernel_size=6, kernel_sha256=hashlib.sha256(b'kernel').hexdigest())
+                         for profile in kernel.COMPONENTS)
+        self.context.enter_context(patch.object(kernel, 'COMPONENTS', profiles))
+        self.download = self.context.enter_context(patch.object(kernel, 'download_component', side_effect=lambda path, profile: path.touch()))
 
     def prepare(self):
         return kernel.prepare(self.service, self.service.running, self.root)
@@ -76,11 +79,39 @@ class AppleKernelTests(unittest.TestCase):
         self.assertFalse(list(self.home.rglob('pending')))
         self.assertFalse(list(self.home.rglob('component.tar.zst')))
 
+    def test_debug_component_requires_the_exact_recommended_release_digest(self):
+        current = kernel.COMPONENTS[1]
+        for label, digest in [('missing', {}), ('wrong', {'digest': 'sha256:' + '0' * 64}),
+                              ('match', {'digest': current.release_digest})]:
+            with self.subTest(label=label):
+                self.root = self.home / label
+                self.service = AppleService(self.root)
+                self.service.config = dict(url=current.release_url, binaryPath=current.member, **digest)
+                self.assertTrue(self.prepare())
+                if label == 'match':
+                    self.assertEqual(self.download.call_args.args[1], current)
+                    self.assertEqual(self.service.calls[-1][-4:], ['--digest', current.layer_digest, '--binary', current.member])
+                else:
+                    self.download.assert_not_called()
+                    self.assertEqual(self.service.calls[-1], ['system', 'kernel', 'set', '--recommended'])
+
+    def test_current_component_recovery_rejects_changed_kernel_bytes(self):
+        current = kernel.COMPONENTS[1]
+        kernels = self.root / 'kernels'
+        kernels.mkdir(parents=True)
+        pending = self.home / 'pending'
+        pending.write_text('component:' + current.version)
+        binary = kernels / Path(current.member).name
+        binary.write_bytes(b'WRONG!')
+        with self.assertRaisesRegex(ValueError, 'does not match'):
+            kernel.finish(self.service, self.root, pending, self.home / 'unused.tar')
+        self.assertFalse(self.service.calls)
+
     def test_spaced_home_and_tmpdir_pass_a_private_readable_archive_to_apple(self):
         home = self.home / '作業 home 50% #1'
         tmpdir = home / 'temporary files'
         tmpdir.mkdir(parents=True)
-        self.download.side_effect = lambda path: path.write_bytes(b'verified archive')
+        self.download.side_effect = lambda path, profile: path.write_bytes(b'verified archive')
         call = self.service.call
         archive_paths = []
 
@@ -111,7 +142,7 @@ class AppleKernelTests(unittest.TestCase):
         pending.write_text('component')
         kernels = self.root / 'kernels'
         kernels.mkdir(parents=True)
-        (kernels / Path(kernel.MEMBER).name).write_bytes(b'kernel')
+        (kernels / Path(kernel.COMPONENTS[0].member).name).write_bytes(b'kernel')
         call = self.service.call
         temporary = []
 
@@ -248,7 +279,7 @@ class AppleKernelTests(unittest.TestCase):
             self.prepare()
         self.assertTrue(self.service.running)
         self.service.data = b'WRONG!'
-        self.download.side_effect = lambda path: path.touch()
+        self.download.side_effect = lambda path, profile: path.touch()
         for _ in range(2):
             with self.assertRaisesRegex(ValueError, 'does not match'):
                 self.prepare()
@@ -256,7 +287,7 @@ class AppleKernelTests(unittest.TestCase):
         self.assertEqual(len(list(self.home.rglob('pending'))), 1)
 
     def test_default_selected_by_user_during_download_is_preserved(self):
-        def select_custom(path):
+        def select_custom(path, profile):
             custom = self.root / 'kernels/custom'
             custom.write_bytes(b'user')
             (custom.parent / 'default.kernel-arm64').symlink_to(custom)
@@ -268,7 +299,7 @@ class AppleKernelTests(unittest.TestCase):
     def test_two_concurrent_launches_share_one_verified_install(self):
         entered = threading.Event()
         release = threading.Event()
-        def slow(path):
+        def slow(path, profile):
             entered.set()
             self.assertTrue(release.wait(5))
             path.touch()
