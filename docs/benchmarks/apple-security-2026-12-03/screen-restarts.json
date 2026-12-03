@@ -1,0 +1,1287 @@
+{
+  "image": "hinoshiba/workbench:202648@sha256:5ba6e136dcf17f9b14d8057aaa935d47f2b450750e201d5daf9f761ecb51b96a",
+  "engine": "apple",
+  "requestedPairs": 16,
+  "boots": [
+    {
+      "pair": 1,
+      "layout": "default",
+      "boot": 1,
+      "markerObservedSeconds": 2.166,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 3.209
+    },
+    {
+      "pair": 1,
+      "layout": "default",
+      "boot": 2,
+      "markerObservedSeconds": 6.502,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 7.271
+    },
+    {
+      "pair": 1,
+      "layout": "custom",
+      "boot": 1,
+      "markerObservedSeconds": 1.699,
+      "status": "passed",
+      "seconds": 2.269
+    },
+    {
+      "pair": 1,
+      "layout": "custom",
+      "boot": 2,
+      "markerObservedSeconds": 6.495,
+      "status": "passed",
+      "seconds": 7.041
+    },
+    {
+      "pair": 2,
+      "layout": "default",
+      "boot": 1,
+      "markerObservedSeconds": 1.695,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 2.675
+    },
+    {
+      "pair": 2,
+      "layout": "default",
+      "boot": 2,
+      "markerObservedSeconds": 6.468,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 7.257
+    },
+    {
+      "pair": 2,
+      "layout": "custom",
+      "boot": 1,
+      "markerObservedSeconds": 1.735,
+      "status": "passed",
+      "seconds": 2.286
+    },
+    {
+      "pair": 2,
+      "layout": "custom",
+      "boot": 2,
+      "markerObservedSeconds": 6.433,
+      "status": "passed",
+      "seconds": 6.976
+    },
+    {
+      "pair": 3,
+      "layout": "default",
+      "boot": 1,
+      "markerObservedSeconds": 1.687,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 2.733
+    },
+    {
+      "pair": 3,
+      "layout": "default",
+      "boot": 2,
+      "markerObservedSeconds": 6.394,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 7.342
+    },
+    {
+      "pair": 3,
+      "layout": "custom",
+      "boot": 1,
+      "markerObservedSeconds": 1.568,
+      "status": "passed",
+      "seconds": 2.098
+    },
+    {
+      "pair": 3,
+      "layout": "custom",
+      "boot": 2,
+      "markerObservedSeconds": 6.236,
+      "status": "passed",
+      "seconds": 7.136
+    },
+    {
+      "pair": 4,
+      "layout": "default",
+      "boot": 1,
+      "markerObservedSeconds": 1.849,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 2.65
+    },
+    {
+      "pair": 4,
+      "layout": "default",
+      "boot": 2,
+      "markerObservedSeconds": 6.385,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 7.15
+    },
+    {
+      "pair": 4,
+      "layout": "custom",
+      "boot": 1,
+      "markerObservedSeconds": 1.715,
+      "status": "passed",
+      "seconds": 2.285
+    },
+    {
+      "pair": 4,
+      "layout": "custom",
+      "boot": 2,
+      "markerObservedSeconds": 6.402,
+      "status": "passed",
+      "seconds": 6.927
+    },
+    {
+      "pair": 5,
+      "layout": "default",
+      "boot": 1,
+      "markerObservedSeconds": 2.018,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 2.821
+    },
+    {
+      "pair": 5,
+      "layout": "default",
+      "boot": 2,
+      "markerObservedSeconds": 6.37,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 7.187
+    },
+    {
+      "pair": 5,
+      "layout": "custom",
+      "boot": 1,
+      "markerObservedSeconds": 1.703,
+      "status": "passed",
+      "seconds": 2.243
+    },
+    {
+      "pair": 5,
+      "layout": "custom",
+      "boot": 2,
+      "markerObservedSeconds": 6.357,
+      "status": "passed",
+      "seconds": 6.938
+    },
+    {
+      "pair": 6,
+      "layout": "default",
+      "boot": 1,
+      "markerObservedSeconds": 1.71,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 2.699
+    },
+    {
+      "pair": 6,
+      "layout": "default",
+      "boot": 2,
+      "markerObservedSeconds": 6.158,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 7.126
+    },
+    {
+      "pair": 6,
+      "layout": "custom",
+      "boot": 1,
+      "markerObservedSeconds": 1.73,
+      "status": "passed",
+      "seconds": 2.265
+    },
+    {
+      "pair": 6,
+      "layout": "custom",
+      "boot": 2,
+      "markerObservedSeconds": 6.368,
+      "status": "passed",
+      "seconds": 6.928
+    },
+    {
+      "pair": 7,
+      "layout": "default",
+      "boot": 1,
+      "markerObservedSeconds": 1.844,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 2.613
+    },
+    {
+      "pair": 7,
+      "layout": "default",
+      "boot": 2,
+      "markerObservedSeconds": 6.379,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 7.293
+    },
+    {
+      "pair": 7,
+      "layout": "custom",
+      "boot": 1,
+      "markerObservedSeconds": 1.68,
+      "status": "passed",
+      "seconds": 2.241
+    },
+    {
+      "pair": 7,
+      "layout": "custom",
+      "boot": 2,
+      "markerObservedSeconds": 6.451,
+      "status": "passed",
+      "seconds": 7.001
+    },
+    {
+      "pair": 8,
+      "layout": "default",
+      "boot": 1,
+      "markerObservedSeconds": 1.686,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 2.685
+    },
+    {
+      "pair": 8,
+      "layout": "default",
+      "boot": 2,
+      "markerObservedSeconds": 6.401,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 7.344
+    },
+    {
+      "pair": 8,
+      "layout": "custom",
+      "boot": 1,
+      "markerObservedSeconds": 1.88,
+      "status": "passed",
+      "seconds": 2.451
+    },
+    {
+      "pair": 8,
+      "layout": "custom",
+      "boot": 2,
+      "markerObservedSeconds": 6.258,
+      "status": "passed",
+      "seconds": 6.795
+    },
+    {
+      "pair": 9,
+      "layout": "default",
+      "boot": 1,
+      "markerObservedSeconds": 1.839,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 2.594
+    },
+    {
+      "pair": 9,
+      "layout": "default",
+      "boot": 2,
+      "markerObservedSeconds": 6.13,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 6.9
+    },
+    {
+      "pair": 9,
+      "layout": "custom",
+      "boot": 1,
+      "markerObservedSeconds": 1.571,
+      "status": "passed",
+      "seconds": 2.113
+    },
+    {
+      "pair": 9,
+      "layout": "custom",
+      "boot": 2,
+      "markerObservedSeconds": 6.149,
+      "status": "passed",
+      "seconds": 6.657
+    },
+    {
+      "pair": 10,
+      "layout": "default",
+      "boot": 1,
+      "markerObservedSeconds": 1.557,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 2.593
+    },
+    {
+      "pair": 10,
+      "layout": "default",
+      "boot": 2,
+      "markerObservedSeconds": 6.136,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 6.908
+    },
+    {
+      "pair": 10,
+      "layout": "custom",
+      "boot": 1,
+      "markerObservedSeconds": 1.431,
+      "status": "passed",
+      "seconds": 1.962
+    },
+    {
+      "pair": 10,
+      "layout": "custom",
+      "boot": 2,
+      "markerObservedSeconds": 6.201,
+      "status": "passed",
+      "seconds": 6.769
+    },
+    {
+      "pair": 11,
+      "layout": "default",
+      "boot": 1,
+      "markerObservedSeconds": 1.567,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 2.343
+    },
+    {
+      "pair": 11,
+      "layout": "default",
+      "boot": 2,
+      "markerObservedSeconds": 6.394,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 7.262
+    },
+    {
+      "pair": 11,
+      "layout": "custom",
+      "boot": 1,
+      "markerObservedSeconds": 1.425,
+      "status": "passed",
+      "seconds": 1.956
+    },
+    {
+      "pair": 11,
+      "layout": "custom",
+      "boot": 2,
+      "markerObservedSeconds": 6.276,
+      "status": "passed",
+      "seconds": 6.925
+    },
+    {
+      "pair": 12,
+      "layout": "default",
+      "boot": 1,
+      "markerObservedSeconds": 1.427,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 2.46
+    },
+    {
+      "pair": 12,
+      "layout": "default",
+      "boot": 2,
+      "markerObservedSeconds": 6.38,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 7.212
+    },
+    {
+      "pair": 12,
+      "layout": "custom",
+      "boot": 1,
+      "markerObservedSeconds": 1.59,
+      "status": "passed",
+      "seconds": 2.206
+    },
+    {
+      "pair": 12,
+      "layout": "custom",
+      "boot": 2,
+      "markerObservedSeconds": 6.214,
+      "status": "passed",
+      "seconds": 6.783
+    },
+    {
+      "pair": 13,
+      "layout": "default",
+      "boot": 1,
+      "markerObservedSeconds": 1.575,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 2.676
+    },
+    {
+      "pair": 13,
+      "layout": "default",
+      "boot": 2,
+      "markerObservedSeconds": 6.147,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 6.933
+    },
+    {
+      "pair": 13,
+      "layout": "custom",
+      "boot": 1,
+      "markerObservedSeconds": 1.569,
+      "status": "passed",
+      "seconds": 2.144
+    },
+    {
+      "pair": 13,
+      "layout": "custom",
+      "boot": 2,
+      "markerObservedSeconds": 6.227,
+      "status": "passed",
+      "seconds": 6.838
+    },
+    {
+      "pair": 14,
+      "layout": "default",
+      "boot": 1,
+      "markerObservedSeconds": 1.586,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 2.46
+    },
+    {
+      "pair": 14,
+      "layout": "default",
+      "boot": 2,
+      "markerObservedSeconds": 6.279,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 7.086
+    },
+    {
+      "pair": 14,
+      "layout": "custom",
+      "boot": 1,
+      "markerObservedSeconds": 1.737,
+      "status": "passed",
+      "seconds": 2.378
+    },
+    {
+      "pair": 14,
+      "layout": "custom",
+      "boot": 2,
+      "markerObservedSeconds": 6.207,
+      "status": "passed",
+      "seconds": 6.775
+    },
+    {
+      "pair": 15,
+      "layout": "default",
+      "boot": 1,
+      "markerObservedSeconds": 1.579,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 2.502
+    },
+    {
+      "pair": 15,
+      "layout": "default",
+      "boot": 2,
+      "markerObservedSeconds": 6.187,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 7.307
+    },
+    {
+      "pair": 15,
+      "layout": "custom",
+      "boot": 1,
+      "markerObservedSeconds": 1.579,
+      "status": "passed",
+      "seconds": 2.122
+    },
+    {
+      "pair": 15,
+      "layout": "custom",
+      "boot": 2,
+      "markerObservedSeconds": 6.235,
+      "status": "passed",
+      "seconds": 6.818
+    },
+    {
+      "pair": 16,
+      "layout": "default",
+      "boot": 1,
+      "markerObservedSeconds": 1.582,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 376,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 2.418
+    },
+    {
+      "pair": 16,
+      "layout": "default",
+      "boot": 2,
+      "markerObservedSeconds": 6.219,
+      "initialDisplay": {
+        "lines": 22,
+        "nonemptyLines": 22,
+        "containsVim": true,
+        "containsEmptyBuffer": true,
+        "containsScreenStart": false
+      },
+      "vimState": [
+        {
+          "name": "vim",
+          "state": "S",
+          "uid": 501,
+          "stdinTTY": true,
+          "ttyDimensions": [
+            22,
+            72
+          ],
+          "waitChannel": "poll_schedule_timeout.constprop.0",
+          "children": [],
+          "activeSyscall": 72,
+          "readCalls": 377,
+          "writeCalls": 4
+        }
+      ],
+      "status": "passed",
+      "seconds": 7.035
+    },
+    {
+      "pair": 16,
+      "layout": "custom",
+      "boot": 1,
+      "markerObservedSeconds": 1.568,
+      "status": "passed",
+      "seconds": 2.197
+    },
+    {
+      "pair": 16,
+      "layout": "custom",
+      "boot": 2,
+      "markerObservedSeconds": 6.363,
+      "status": "passed",
+      "seconds": 6.983
+    }
+  ]
+}
