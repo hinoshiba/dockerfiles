@@ -21,6 +21,8 @@ test "$owner" != "$LOCAL_UID:$LOCAL_GID"
 install -d -o "$LOCAL_UID" -g "$LOCAL_GID" "$user_home/.rustup"
 bash /fixture/exec_user.sh bash -eu -c '
     test "$(id -u):$(id -g)" = 1777:1777
+    test "${DOCKER_SOCKET_DISABLED:-}" = 1
+    test "$(sudo -n printenv DOCKER_SOCKET_DISABLED)" = 1
     if [ -S "$HOME/.ssh/agent.sock" ]; then
         test ! -w "$HOME/.ssh"
         test ! -w "$HOME/.ssh/known_hosts"

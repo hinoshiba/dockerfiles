@@ -94,3 +94,17 @@ echo 'Workbench image smoke checks passed.'
         make help >/dev/null
     done
 )
+
+# Exercise the actual user, sudo and root shells without a daemon mount.
+export LOCAL_WHOAMI=socket_fixture LOCAL_UID=1778 LOCAL_GID=1778 DOCKER_SOCKET_DISABLED=1
+/usr/local/bin/exec_user.sh bash -ec '
+    test "$(id -u)" = 1778
+    test "$DOCKER_SOCKET_DISABLED" = 1
+    test "$(sudo -n printenv DOCKER_SOCKET_DISABLED)" = 1
+    test ! -S /var/run/docker.sock
+'
+WORKBENCH_ROOT=1 /usr/local/bin/exec_user.sh bash -ec '
+    test "$(id -u)" = 0
+    test "$DOCKER_SOCKET_DISABLED" = 1
+    test ! -S /var/run/docker.sock
+'

@@ -57,7 +57,7 @@ $ make target=python mount=/home/john/src/pythoncodes/
 | `ai_build=n` | Claude/Codex 起動前のプロジェクト内スクリプト（`.claude-build`、`.codex-build`）をスキップ。通常は該当ファイルがあればイメージのユーザー初期化前に実行します |
 | `docker_socket=<path>` | Docker/Compose 連携用の Unix socket を指定 |
 | `docker_ssh_agent=<path>` | Docker daemon 側から見える SSH Agent socket。Apple workbench 内から起動する Docker コンテナへの Agent 転送元を指定 |
-| `docker_socket=n` | Docker 連携を明示的に無効化。通常の workbench では指定不要 |
+| `docker_socket=n` | Workbench・Claude・Codex に Docker ソケットを渡さない。ゲスト内の Make もこの選択を引き継ぐ。子だけに渡す場合は `docker_socket=<path>` を指定 |
 | `native_images=<refs>` | Apple workbench から起動を許すローカルイメージ名。空白区切りで 1〜16 個。セッション開始時の digest を固定します |
 | `native_project=<dir>` | Apple 子コンテナに `-v "<dir>:/workspace:ro"` で渡せるディレクトリを 1 つ指定します |
 | `native_memory=1G` | Mac でセッション開始時に選ぶ Apple 子 VM のメモリ。既定 256 MiB、最大 1 GiB |

@@ -68,7 +68,7 @@ class LauncherCLITests(unittest.TestCase):
         for name in list(self.env):
             if name.startswith(("DF_", "DOCKERFILES_")) or name in (
                 "SSH_AUTH_SOCK", "MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES",
-                "DOCKER_CONTEXT", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH",
+                "DOCKER_CONTEXT", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH", "DOCKER_SOCKET_DISABLED",
             ):
                 self.env.pop(name, None)
         self.env.update(
@@ -93,7 +93,8 @@ elif argv[:1] == ["ps"]:
         print(json.dumps(item))
 elif argv[:2] == ["container", "inspect"]:
     env = json.loads(os.environ.get("DF_TEST_CONTAINER_ENV", "[]"))
-    print(json.dumps([{"Config": {"Env": env}, "Mounts": []}]))
+    mounts = json.loads(os.environ.get("DF_TEST_CONTAINER_MOUNTS", "[]"))
+    print(json.dumps([{"Config": {"Env": env}, "Mounts": mounts}]))
 elif argv[:2] == ["image", "inspect"]:
     if "--format" not in argv and os.environ.get("DF_TEST_IMAGE_EXISTS", "1") == "0":
         sys.exit(1)
@@ -496,6 +497,39 @@ elif argv[:1] == ["run"]:
         self.invoke(daemon="n", docker_socket=str(self.docker_socket))
         mounts = self.mounts(self.run_call())
         self.assertEqual(mounts["/var/run/docker.sock"], (str(self.docker_socket), False))
+
+    def test_nested_make_docker_socket_opt_out_allows_an_explicit_child_socket(self):
+        self.env["DOCKER_SOCKET_DISABLED"] = "1"
+        agent = self.agent_socket("ssh-agent.sock")
+        self.env["SSH_AUTH_SOCK"] = str(agent)
+        for target in ("workbench", "claude", "codex"):
+            for selected in ("", str(self.docker_socket)):
+                with self.subTest(target=target, selected=selected):
+                    self.calls_path.unlink(missing_ok=True)
+                    options = {"docker_socket": selected} if selected else {}
+                    self.invoke(target=target, daemon="n", **options)
+                    call = self.run_call()
+                    mounts, environment = self.mounts(call), self.envs(call)
+                    self.assertIn(environment["SSH_AUTH_SOCK"], mounts)
+                    if selected:
+                        self.assertEqual(mounts["/var/run/docker.sock"], (selected, False))
+                        self.assertNotIn("DOCKER_SOCKET_DISABLED", environment)
+                    else:
+                        self.assertNotIn("/var/run/docker.sock", mounts)
+                        self.assertEqual(environment["DOCKER_SOCKET_DISABLED"], "1")
+
+    def test_nested_make_rejects_reusing_a_workbench_with_socket_forwarding(self):
+        self.env["DOCKER_SOCKET_DISABLED"] = "1"
+        self.env["DF_TEST_STATE"] = json.dumps([{"Names": "workbench", "State": "running"}])
+        self.env["DF_TEST_CONTAINER_ENV"] = json.dumps(["DOCKER_SOCKET_DISABLED=1"])
+        self.env["DF_TEST_CONTAINER_MOUNTS"] = json.dumps([{"Destination": "/var/run/docker.sock"}])
+        denied = self.invoke("attach", ok=False)
+        self.assertNotEqual(denied.returncode, 0)
+        self.assertIn("docker_socket=n", denied.stderr)
+        self.assertFalse(any(call[0] == "exec" for call in self.calls()))
+        self.env.pop("DF_TEST_CONTAINER_MOUNTS")
+        self.invoke("attach")
+        self.assertTrue(any(call[0] == "exec" for call in self.calls()))
 
     def apple_launch(self, **environment):
         runtime = FakeRuntime()
