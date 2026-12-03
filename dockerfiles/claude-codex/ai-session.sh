@@ -1,6 +1,7 @@
 #!/bin/bash
 # Shared by image startup and Make attach, including attach to older images.
 prepare_ai_session() {
+	local rustup_home
 	guest_bins="$user_home/.local/bin:$user_home/.cargo/bin:/opt/workbench-tools/cargo/bin:/usr/local/go/bin"
 	# Cargo installs into the guest home. Rustup can use the image's toolchain
 	# without copying it or granting the guest write access to shared binaries.
@@ -19,6 +20,7 @@ prepare_ai_session() {
 			if [[ $AI_TOOLS == on-demand ]]; then tool_env+=(DISABLE_AUTOUPDATER=1); fi
 			;;
 	esac
+	tool_env+=("RUSTUP_HOME=$rustup_home")
 }
 
 function exec_usershell() {
@@ -31,6 +33,6 @@ function exec_usershell() {
 		DOCKERFILES_SSH_AGENT_DISABLED="${DOCKERFILES_SSH_AGENT_DISABLED:-}" \
 		DOCKERFILES_SSH_FILES_DISABLED="${DOCKERFILES_SSH_FILES_DISABLED:-}" \
 		DOCKERFILES_DOCKER_SSH_SOCK="${DOCKERFILES_DOCKER_SSH_SOCK:-}" \
-		PATH="$guest_bins:$PATH" RUSTUP_HOME="$rustup_home" "${tool_env[@]}" \
+		PATH="$guest_bins:$PATH" "${tool_env[@]}" \
 		bash -c 'cd "$1" || exit 1; shift; exec "$@"' bash "${WORK_DIR}" "$@"
 }

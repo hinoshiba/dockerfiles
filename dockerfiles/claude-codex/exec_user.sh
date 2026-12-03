@@ -15,7 +15,7 @@ function setup_guest_skills() {
 	fi
 	sudo -iu "${LOCAL_WHOAMI}" env \
 		"${skill_env[@]}" \
-		PATH="$guest_bins:$PATH" RUSTUP_HOME="$rustup_home" "${tool_env[@]}" \
+		PATH="$guest_bins:$PATH" "${tool_env[@]}" \
 		SKILLS_BOOTSTRAP="${SKILLS_BOOTSTRAP:-}" \
 		SKILLS_REFRESH="${SKILLS_REFRESH:-}" \
 		DOCKERFILES_AI_PLUGIN_SEEDS="${DOCKERFILES_AI_PLUGIN_SEEDS:-}" \
