@@ -30,9 +30,9 @@ sys.path.insert(0, str(REPO / 'scripts'))
 from container_runtime import apple_service_root
 
 DEFAULT_SOURCE = Path.home() / 'Library/Application Support/com.apple.container'
-INIT = 'ghcr.io/apple/containerization/vminit:0.33.3'
+OFFICIAL_INIT = re.compile(r'ghcr\.io/apple/containerization/vminit:[0-9]+(?:\.[0-9]+){2}')
 FULL_PLUGINS = {'cc@sendbird', 'codex@openai-codex', 'security-guidance@claude-plugins-official', 'ecc@dockerfiles-ecc'}
-COMPACT_KATA_OK = '[runtime] Verified the official Kata kernel component (15153901 bytes).'
+COMPACT_KERNEL_RECEIPT = re.compile(r'\[runtime\] Verified the official Kata kernel component \(([1-9][0-9]*) bytes\)\.')
 
 
 def load_oci():
@@ -58,6 +58,31 @@ def stored_image(ref, store):
         selected = arm[0]
     manifest = json.loads(oci.digest_path(blobs, selected['digest']).read_bytes())
     return dict(reference=ref, index=descriptor, manifest=selected, config=manifest['config'], layers=manifest['layers'])
+
+
+def relay_init_reference(source, inventory):
+    candidates = set(inventory)
+    state = source / 'state.json'
+    if state.exists():
+        candidates.update(json.loads(state.read_bytes()))
+    references = sorted(reference for reference in candidates if OFFICIAL_INIT.fullmatch(reference))
+    if len(references) != 1:
+        raise ValueError('Select the VM init from the relay inventory or source store with --vminit; '
+                         f'found {len(references)} official versions')
+    return references[0]
+
+
+def official_substrate(app, env, startup_images, expected_init):
+    if not owns(app):
+        raise RuntimeError('The Apple service no longer owns the private root')
+    settings = json.loads(run(['container', 'system', 'property', 'list', '--format', 'json'], env))
+    reference = settings['vminit']['image']
+    if not OFFICIAL_INIT.fullmatch(reference) or (expected_init and reference != expected_init):
+        raise RuntimeError(f'Unexpected official VM init reference: {reference!r}')
+    init = stored_image(reference, app)
+    if (app / 'snapshots' / init['manifest']['digest'][7:] / 'snapshot').stat().st_size <= 0:
+        raise RuntimeError('Official vminit is missing its unpacked snapshot')
+    return init, reference in startup_images, settings['kernel']
 
 
 def repository(image):
@@ -439,11 +464,11 @@ def first_command(argv, env, checkout, verify_second, exercise_plugins=False, mi
                         phase = 'offlinePluginsVerified'
                     if phase:
                         milestones.setdefault(phase, time.monotonic())
-                if line in ('DF_HOST_SYSTEM_START present', 'DF_HOST_SYSTEM_START absent'):
-                    host['vminitPresentAfterSystemStart'] = line.endswith('present')
+                if line == 'DF_HOST_SYSTEM_START':
                     host['systemBootstrapSeconds'] = round(time.monotonic() - start, 6)
-                if line == COMPACT_KATA_OK:
-                    host['verifiedCompactKernel'] = True
+                component = COMPACT_KERNEL_RECEIPT.fullmatch(line)
+                if component:
+                    host['verifiedCompactKernelBytes'] = int(component[1])
                     host['systemBootstrapSeconds'] = round(time.monotonic() - start, 6)
                 if line.startswith('DF_TOOL_VERSION '):
                     _, tool, version = line.split(maxsplit=2)
@@ -624,7 +649,7 @@ def trial(case, images, kernel, server, kernel_desc, opts):
         if not owns(app):
             raise RuntimeError('Apple API server did not acquire the requested private root')
         registry_state = app / 'state.json'
-        init_present = registry_state.exists() and init_ref in json.loads(registry_state.read_bytes())
+        startup_images = json.loads(registry_state.read_bytes()) if registry_state.exists() else {}
         if opts.official_bootstrap:
             if not (app / 'kernels/default.kernel-arm64').is_file():
                 raise RuntimeError('Official system start did not install its upstream default kernel')
@@ -633,7 +658,7 @@ def trial(case, images, kernel, server, kernel_desc, opts):
             init_finished = None
         else:
             # Startup's loopback init pull is best-effort when HTTP autodetection fails.
-            if not init_present:
+            if init_ref not in startup_images:
                 run(['container', 'image', 'pull', '--platform', 'linux/arm64', '--scheme', 'http', init_ref], env)
             init_finished = time.monotonic()
             local_kernel = directory / kernel.name
@@ -653,11 +678,8 @@ def trial(case, images, kernel, server, kernel_desc, opts):
         installed_kernel = (app / 'kernels/default.kernel-arm64').resolve(strict=True)
         substrate = {}
         if opts.official_bootstrap:
-            init = stored_image(init_ref, app)
-            init_snapshot = app / 'snapshots' / init['manifest']['digest'][7:] / 'snapshot'
-            if init_snapshot.stat().st_size <= 0:
-                raise RuntimeError('Official vminit is missing its unpacked snapshot')
-            substrate = dict(kernel=kernel_descriptor(installed_kernel), kernelFilename=installed_kernel.name,
+            init, init_present, recommended = official_substrate(app, env, startup_images, opts.vminit)
+            substrate = dict(**kernel_receipt(installed_kernel, recommended),
                              vminitImage=init, vminitPresentAfterSystemStart=init_present, bootstrapHTTPBodyBytes=None,
                              systemBootstrapSeconds=round(kernel_finished - started, 6))
         else:
@@ -719,18 +741,18 @@ if [ "$1" = system ] && [ "$2" = start ]; then
     fi
     "$DF_REAL_APPLE_CLI" "$@" || exit $?
     state="$CONTAINER_APP_ROOT/state.json"
-    init=absent
     if [ -f "$state" ]; then
-        init=$("$DF_BENCH_PYTHON" -I -c 'import json,sys; print("present" if sys.argv[2] in json.load(open(sys.argv[1])) else "absent")' "$state" "$DF_BENCH_INIT") || exit 1
+        cp "$state" "$DF_BENCH_START_STATE" || exit 1
+    else
+        echo '{}' > "$DF_BENCH_START_STATE" || exit 1
     fi
-    echo "DF_HOST_SYSTEM_START $init" >&2
+    echo 'DF_HOST_SYSTEM_START' >&2
     exit 0
 fi
 exec "$DF_REAL_APPLE_CLI" "$@"
 """)
     wrapper.chmod(0o700)
-    env['DF_BENCH_INIT'] = INIT
-    env['DF_BENCH_PYTHON'] = sys.executable
+    env['DF_BENCH_START_STATE'] = str(directory / 'images-after-start.json')
     env['DF_REAL_APPLE_CLI'] = shutil.which('container', path=env['PATH'])
     env['PATH'] = str(bindir) + os.pathsep + env['PATH']
 
@@ -777,6 +799,16 @@ def public_product_reference(reference):
     return repo, tag + separator + digest
 
 
+def kernel_receipt(kernel, recommended, *, prepared=False, component_bytes=None):
+    if kernel.name != Path(recommended['binaryPath']).name:
+        raise RuntimeError('Installed kernel does not match the recommended binary')
+    if component_bytes and not prepared:
+        raise RuntimeError('Unexpected compact kernel delivery during stock startup')
+    return dict(kernel=kernel_descriptor(kernel), kernelFilename=kernel.name,
+                kernelDelivery='verified-kata-component' if component_bytes else 'native-recommended-bundle',
+                kernelComponentBytes=component_bytes)
+
+
 def direct_trial(case, image, opts, progress):
     name, target, ref = case
     mode = opts.case_modes.get(name, opts.mode)
@@ -797,19 +829,17 @@ def direct_trial(case, image, opts, progress):
                                     opts.exercise_plugins and target != 'workbench', milestones)
         ended = time.monotonic()
         progress['phase'] = 'verify-native-service'
-        if not owns(app) or 'vminitPresentAfterSystemStart' not in tool:
+        startup_state = Path(env['DF_BENCH_START_STATE'])
+        if not startup_state.is_file():
             raise RuntimeError('Make did not start the private Apple root')
-        compact = tool.pop('verifiedCompactKernel', False)
-        if compact != prepared:
-            raise RuntimeError('Expected kernel delivery was not observed in the real Make startup')
         if len(tool['versions']) != (2 if target == 'workbench' else 1):
             raise RuntimeError('Genuine guest CLI versions are missing')
         record_elapsed(tool, first, started)
         kernel = (app / 'kernels/default.kernel-arm64').resolve(strict=True)
-        init = stored_image(opts.vminit, app)
-        init_snapshot = app / 'snapshots' / init['manifest']['digest'][7:] / 'snapshot'
-        if init_snapshot.stat().st_size <= 0:
-            raise RuntimeError('Official vminit snapshot is missing')
+        init, init_present, recommended = official_substrate(app, env, json.loads(startup_state.read_bytes()), opts.vminit)
+        tool['vminitPresentAfterSystemStart'] = init_present
+        substrate = kernel_receipt(kernel, recommended, prepared=prepared,
+                                   component_bytes=tool.pop('verifiedCompactKernelBytes', None))
         progress['phase'] = 'verify-disk'
         layout = direct_snapshot(app, home, image, init, prepared, ref, name in opts.expect_xz)
         if prepared:
@@ -826,8 +856,7 @@ def direct_trial(case, image, opts, progress):
                     vmImageSnapshotAllocatedBytes=layout.st_blocks * 512, vmImageSnapshotLogicalBytes=layout.st_size,
                     target=target, aiMode=mode if target != 'workbench' else None, image=ref,
                     makeTarget='all' if name in opts.foreground else 'test', appleRootfsArgument=override, imageManifest=image['manifest']['digest'], confirmedIndex=image['index']['digest'],
-                    kernelDelivery='verified-kata-component' if compact else 'native-recommended-bundle',
-                    kernel=kernel_descriptor(kernel), kernelFilename=kernel.name, vminitImage=init,
+                    **substrate, vminitImage=init,
                     startAndInitSeconds=None, kernelSeconds=None, bootstrapHTTPBodyBytes=None,
                     imagePullAndUnpackSeconds=None, applicationHTTPBodyBytes=None, applicationGETWindowSeconds=None,
                     applicationPayloadMbps=None, lastAppHTTPResponseToCommandSeconds=None, responseBodyBytes=None,
@@ -857,7 +886,7 @@ def main():
     p.add_argument('--source-store', type=Path, default=DEFAULT_SOURCE)
     p.add_argument('--inventory', type=Path, help='optional image_inventory()-format map of refs to exact OCI descriptors')
     p.add_argument('--inventory-blobs', type=Path, help='blobs/sha256 for --inventory')
-    p.add_argument('--vminit', default=INIT, help='installed vminit reference matching the Apple CLI release')
+    p.add_argument('--vminit', help='select a relay VM init, or assert the expected official VM init reference')
     p.add_argument('--kernel', type=Path, help='installed Apple-compatible Linux kernel binary')
     p.add_argument('--official-bootstrap', action='store_true',
                    help='let the official CLI fetch its recommended upstream kernel and GHCR vminit directly')
@@ -924,8 +953,8 @@ def measure(opts, p, progress):
                 public_product_reference(reference)
         except ValueError as error:
             p.error(str(error))
-    if opts.official_bootstrap and (opts.kernel or opts.vminit != INIT):
-        p.error('--official-bootstrap requires the native default kernel and vminit')
+    if opts.official_bootstrap and (opts.kernel or (opts.vminit and not OFFICIAL_INIT.fullmatch(opts.vminit))):
+        p.error('--official-bootstrap requires the native default kernel and a versioned official vminit')
     opts.case_modes = dict(opts.case_mode)
     labels = {case[0] for case in opts.case}
     opts.case_checkouts = {label: Path(path).resolve() for label, path in opts.case_checkout}
@@ -957,6 +986,11 @@ def measure(opts, p, progress):
     supplement = json.loads(opts.inventory.read_bytes()) if opts.inventory else {}
     refs = dict.fromkeys(c[2] for c in opts.case)
     if not opts.official_bootstrap:
+        if not opts.vminit:
+            try:
+                opts.vminit = relay_init_reference(opts.source_store, supplement)
+            except ValueError as error:
+                p.error(str(error))
         refs[opts.vminit] = None
     public_refs = {ref for label, _, ref in opts.case if label in opts.public}
     pinned = dict(opts.public_index)
@@ -1065,10 +1099,12 @@ def measure(opts, p, progress):
                         raise RuntimeError('The CLI versions or installed plugins changed during the measurements')
                 if opts.official_bootstrap:
                     init = result['vminitImage']
-                    expected_init = report['images'].setdefault(opts.vminit, init)
+                    if report['vminit'] and report['vminit'] != init['reference']:
+                        raise RuntimeError('Official VM init reference changed between trials')
+                    expected_init = report['images'].setdefault(init['reference'], init)
                     if init != expected_init or (report['kernel'] and result['kernel'] != report['kernel']):
                         raise RuntimeError('Official kernel or vminit changed between trials')
-                    report.update(kernel=result['kernel'], kernelFilename=result['kernelFilename'])
+                    report.update(vminit=init['reference'], kernel=result['kernel'], kernelFilename=result['kernelFilename'])
                 report['trials'].append(dict(sample=i + 1, privateServiceStopped=True, privateStoreRemoved=True, **result))
                 progress['phase'] = 'write-success'
                 with tempfile.NamedTemporaryFile(dir=opts.output.parent, mode='w', delete=False) as output:

@@ -242,8 +242,88 @@ class GuestReceiptTests(unittest.TestCase):
 
 
 class PreparedDeliveryTests(unittest.TestCase):
+    def test_official_vm_init_matches_runtime_property_and_unpacked_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(benchmark, 'owns', return_value=True):
+            app = Path(tmp)
+            blobs = app / 'content/blobs/sha256'
+            blobs.mkdir(parents=True)
+            def blob(content):
+                data = json.dumps(content).encode()
+                digest = hashlib.sha256(data).hexdigest()
+                (blobs / digest).write_bytes(data)
+                return dict(digest='sha256:' + digest, size=len(data))
+            config = blob({})
+            manifest = blob({'config': config, 'layers': []})
+            snapshot = app / 'snapshots' / manifest['digest'][7:] / 'snapshot'
+            snapshot.parent.mkdir(parents=True)
+            for tag in ('0.33.3', '0.54.0'):
+                with self.subTest(tag=tag):
+                    ref = 'ghcr.io/apple/containerization/vminit:' + tag
+                    (app / 'state.json').write_text(json.dumps({ref: manifest}))
+                    init = dict(reference=ref, index=manifest, manifest=manifest, config=config, layers=[])
+                    settings = {'kernel': {'binaryPath': 'vmlinux'}, 'vminit': {'image': ref}}
+                    snapshot.write_bytes(b'ext4 fixture')
+                    with patch.object(benchmark, 'run', return_value=json.dumps(settings)) as run:
+                        self.assertEqual(benchmark.official_substrate(app, {}, {ref: {}}, ref),
+                                         (init, True, settings['kernel']))
+                        run.assert_called_once_with(['container', 'system', 'property', 'list', '--format', 'json'], {})
+                        benchmark.oci.verify_blobs(blobs, [init])
+                        self.assertEqual(benchmark.official_substrate(app, {}, {}, None)[1], False)
+                        with self.assertRaisesRegex(RuntimeError, 'Unexpected official VM init'):
+                            benchmark.official_substrate(app, {}, {}, ref + '-other')
+                        snapshot.write_bytes(b'')
+                        with self.assertRaisesRegex(RuntimeError, 'unpacked snapshot'):
+                            benchmark.official_substrate(app, {}, {}, ref)
+                    for custom in ('registry.example/vminit:0.54.0', 'ghcr.io/apple/containerization/vminit:latest'):
+                        settings['vminit']['image'] = custom
+                        with patch.object(benchmark, 'run', return_value=json.dumps(settings)), \
+                                self.assertRaisesRegex(RuntimeError, 'Unexpected official VM init'):
+                            benchmark.official_substrate(app, {}, {}, None)
+
+    def test_official_properties_are_only_read_from_the_owned_store(self):
+        with patch.object(benchmark, 'owns', return_value=False), patch.object(benchmark, 'run') as run:
+            with self.assertRaisesRegex(RuntimeError, 'private root'):
+                benchmark.official_substrate(Path('/private/fixture'), {}, {}, None)
+            run.assert_not_called()
+
+    def test_loopback_init_must_be_unambiguous_without_an_explicit_override(self):
+        old = 'ghcr.io/apple/containerization/vminit:0.33.3'
+        new = 'ghcr.io/apple/containerization/vminit:0.54.0'
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp)
+            with self.assertRaisesRegex(ValueError, '--vminit'):
+                benchmark.relay_init_reference(source, {})
+            self.assertEqual(benchmark.relay_init_reference(source, {new: {}}), new)
+            (source / 'state.json').write_text(json.dumps({old: {}, 'example.com/workbench:latest': {}}))
+            self.assertEqual(benchmark.relay_init_reference(source, {old: {}}), old)
+            with self.assertRaisesRegex(ValueError, '--vminit'):
+                benchmark.relay_init_reference(source, {new: {}})
+
+    def test_records_observed_kernel_delivery_and_hash_for_each_release(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, size in (('vmlinux-6.18.15-186', 15153901), ('vmlinux-6.18.56-208-debug', 22315303)):
+                with self.subTest(name=name):
+                    kernel = Path(tmp) / name
+                    kernel.write_bytes(name.encode())
+                    recommended = {'binaryPath': 'opt/kata/' + name}
+                    line = f'[runtime] Verified the official Kata kernel component ({size} bytes).'
+                    measured = int(benchmark.COMPACT_KERNEL_RECEIPT.fullmatch(line)[1])
+                    compact = benchmark.kernel_receipt(kernel, recommended, prepared=True, component_bytes=measured)
+                    self.assertEqual(compact['kernelComponentBytes'], size)
+                    self.assertEqual(compact['kernelDelivery'], 'verified-kata-component')
+                    self.assertEqual(compact['kernel']['digest'], 'sha256:' + hashlib.sha256(name.encode()).hexdigest())
+                    for prepared in (False, True):
+                        bundle = benchmark.kernel_receipt(kernel, recommended, prepared=prepared)
+                        self.assertEqual(bundle['kernel'], compact['kernel'])
+                        self.assertEqual(bundle['kernelDelivery'], 'native-recommended-bundle')
+                        self.assertIsNone(bundle['kernelComponentBytes'])
+                    with self.assertRaisesRegex(RuntimeError, 'stock startup'):
+                        benchmark.kernel_receipt(kernel, recommended, component_bytes=size)
+                    with self.assertRaisesRegex(RuntimeError, 'recommended binary'):
+                        benchmark.kernel_receipt(kernel, {'binaryPath': 'different'})
+
     def test_official_bootstrap_exposes_no_kernel_or_init_relay(self):
-        with benchmark.source_registry({}, {}, None, set(), {}, benchmark.INIT, 0) as (server, kernel):
+        with benchmark.source_registry({}, {}, None, set(), {}, None, 0) as (server, kernel):
             self.assertIsNone(kernel)
             self.assertEqual(server.routes, {})
 
@@ -428,11 +508,15 @@ class DirectProductTests(unittest.TestCase):
             for command in commands:
                 output = subprocess.run(['container', *command], env=env, text=True, capture_output=True, check=True)
                 self.assertEqual(output.stdout.splitlines(), command)
-                self.assertEqual(output.stderr, 'DF_HOST_SYSTEM_START absent\n' if command[0] == 'system' else '')
+                self.assertEqual(output.stderr, 'DF_HOST_SYSTEM_START\n' if command[0] == 'system' else '')
+            startup_state = Path(env['DF_BENCH_START_STATE'])
+            self.assertEqual(json.loads(startup_state.read_bytes()), {})
             # Apple's Swift JSON encoder may escape every slash in an image name.
-            (expected / 'state.json').write_text(json.dumps({benchmark.INIT: {}}).replace('/', '\\/'))
+            images = {'ghcr.io/apple/containerization/vminit:0.54.0': {}}
+            (expected / 'state.json').write_text(json.dumps(images).replace('/', '\\/'))
             startup = subprocess.run(['container', *commands[0]], env=env, text=True, capture_output=True, check=True)
-            self.assertEqual(startup.stderr, 'DF_HOST_SYSTEM_START present\n')
+            self.assertEqual(startup.stderr, 'DF_HOST_SYSTEM_START\n')
+            self.assertEqual(json.loads(startup_state.read_bytes()), images)
 
     def test_direct_prepared_rejects_native_fallback_layers(self):
         with tempfile.TemporaryDirectory() as temp:

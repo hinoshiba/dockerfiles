@@ -95,6 +95,8 @@ Apple では公開した workbench と claude-codex の準備済みディスク�
 
 ### Apple CLI が上流から基盤を用意する場合
 
+公式モードは計測後に試行専用サービスの `system property list --format json` を読み、実際に選ばれたバージョンの GHCR vminit、起動直後の取得状況、展開済みスナップショットを照合します。`--vminit` を指定すると、Apple が選んだイメージと一致する場合だけ結果を採用します。ローカルリレーでは、ソースストアとインベントリにある公式 vminit が 1 種類なら自動選択し、複数ある場合は `--vminit` で指定します。準備済みディスクでは、実際に使ったカーネル配布方式、検証したコンポーネントのサイズ、配置したカーネルの SHA-256 を記録します。Apple の推奨バンドルを使った場合はコンポーネントのサイズ欄が `null` になります。
+
 `--official-bootstrap` は新しい HOME・設定・ストアから公式の `container system start --enable-kernel-install` を実行します。初期化用イメージやカーネルをローカルに用意する必要はありません。Apple が推奨する Kata リリースを CLI が取得して標準カーネルを配置します。サービス起動後に vminit がない場合は、通常の VM 作成処理が GHCR から取得・展開します。公式経路で配置されたカーネル・vminit の SHA-256、OCI の各オブジェクトと EXT4 の存在を検証します。独自リレーを通らない上流基盤の実通信バイト数は `null` と記録します。Docker Hub のアプリは匿名リレーを通し、実ゲストのコマンドは前節と同じ方法で測ります。GHCR に対して Apple CLI のログイン登録がないことをホスト名の一覧で確認しています。[Apple の初期化](https://github.com/apple/container/blob/1.0.0/Sources/ContainerCommands/System/SystemStart.swift)・[VM 作成時の vminit 取得](https://github.com/apple/container/blob/1.0.0/Sources/Services/ContainerAPIService/Client/Utility.swift#L121-L146)
 
 補助アーカイブ公開前の通常 OCI（index `05ac22d47714`、arm64 `e5a2d250b22d`）での 1 回は、サービス起動から Cargo と rustfmt まで 79.28 秒でした。サービス起動と推奨カーネルの配置は 13.47 秒、アプリの取得・展開は 55.26 秒、VM の起動とツールの検証は 10.55 秒でした。今回は vminit が VM 作成時に取得されました。Kata 3.28.0 の arm64 配布アーカイブの掲載サイズは 596,775,193 B、配置されたカーネルは 16,151,040 B です。カーネル SHA-256 `2fe4a58d2885…` と公式 vminit `0.33.3` の arm64 manifest `43113e6a2b8a…` は前節の計測で使った基盤と一致します。この間に Docker Hub の通常タグが更新されており、前節の 41.78 秒と直接比較できません。[公式基盤での公開前記録](benchmarks/apple-first-command/public-official-before-workbench.json)・[Kata の配布アーカイブ](https://github.com/kata-containers/kata-containers/releases/tag/3.28.0)
