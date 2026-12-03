@@ -14,7 +14,7 @@ make target=workbench auto_install=n        # 実行環境の自動インスト�
 Apple container が未導入なら、Homebrew がある場合は `brew install container` を実行します。
 Homebrew がない場合は、[Apple の最新 release](https://github.com/apple/container/releases/latest)
 から署名済み installer package を取得します。配布 metadata に SHA-256 がある場合は照合し、
-macOS の `pkgutil --check-signature` が成功した package だけを `installer` で導入します。
+macOS の `pkgutil --check-signature` で署名の信頼性と、署名者が Apple の Containerization チームの Developer ID Installer であることを確認してから導入します。
 この場合は macOS の管理者パスワードが必要になることがあります。`auto_install=n` では
 どちらの方法による導入も行いません。
 
