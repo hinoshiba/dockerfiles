@@ -167,3 +167,7 @@ Workbench の通常 OCI 経路では、公式の arm64 イメージの取得を�
 | Claude → Codex | 39.498秒 | 39.992秒 |
 
 Codex 先行では1回が両コマンド 50.726秒で、全6回の範囲は 38.786〜50.726秒だった。従来の通常 OCI 経路との比較に対し、準備済みディスク利用時からの追加50%短縮は未達。[Codex 先行](benchmarks/apple-security-2026-12-03/final-prepared-codex.json)・[Claude 先行](benchmarks/apple-security-2026-12-03/final-prepared-claude.json)・[性能目標](https://github.com/hinoshiba/dockerfiles/issues/487)
+
+マシン全体の npm 設定に対応した master `3541b4b` でも空の状態から各順序をもう1回確認した。両 CLI の終了と4プラグインの検査終了は、Codex 先行が 39.230秒・39.742秒、Claude 先行が 39.071秒・39.568秒だった。統合版の Mac 受け入れ試験では、別々の使い捨て鍵での署名、Apple Workbench からの子 Docker・Compose・Dev Containers、読み取り専用マウント、名前付きゲストの再起動・再接続が成功した。Mac の単体テスト559件のうちローカルの実行環境によってスキップした3件は、ネットワークを無効にした公開 arm64 Workbench で個別に全件成功した。Gitleaks 8.30.1 は検証コミット `18af479` の追跡ファイルおよび到達できた1,141コミットで検出0件だった。[追加の2試行](benchmarks/apple-security-2026-12-03/merged-3541b4b-ai.json)・[検証 PR](https://github.com/hinoshiba/dockerfiles/pull/596)
+
+Docker 互換の自動振り分けでは、イメージ全体の index と実行する arm64 manifest の両方を照合する。イメージの同一性を確定できないときは通常の Docker を使う。公式 Alpine 3.22 では Docker が index のみを記録している構成でも一致を確認し、Apple 側でネットワークなし・読み取り専用の子が終了コード0でコマンドを実行した。通常の Workbench から Docker に固定したい場合は `make target=workbench docker_backend=docker` を使える。[互換性と検証結果](https://github.com/hinoshiba/dockerfiles/pull/597)

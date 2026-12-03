@@ -1,0 +1,126 @@
+{
+  "macOS": "26.5.2",
+  "arch": "arm64",
+  "chip": "Apple M1 Pro",
+  "ramBytes": 17179869184,
+  "appleCLI": "container CLI version 1.7.1 (build: release, commit: a15b460)",
+  "checkout": "3541b4bcf5479657ba4a772280943a5ca0731699",
+  "kernel": {
+    "size": 30564864,
+    "digest": "sha256:98a1005f8cc395e99b85775b9dce2b239190520b102bf549f4225104dcd7f511",
+    "mediaType": "application/octet-stream"
+  },
+  "vminit": "ghcr.io/apple/containerization/vminit:0.54.0",
+  "npmLatestVersions": {
+    "codex": "0.173.0",
+    "claude": "2.1.335"
+  },
+  "launcherSources": {
+    "Makefile": "sha256:4af34babb42f33d798f6cf10b2aec2abb5b35cb41fd8732a9398282d905d57a9",
+    "scripts/apple_ai_packages.py": "sha256:89f78edcffbf4633e01d40f125f5eb69946ddca692b77bba702041e9e097fe64",
+    "scripts/apple_ai_plugins.py": "sha256:5b2e0dc8c9aa724ffac82b4b7903e11fdb7eae795540d4bb240b6bccb688175d",
+    "scripts/apple_guest_network.py": "sha256:d63a9fd0482bf4ca0afe071d62971789ace8594546b3ba6a982bbbf91c88610b",
+    "scripts/apple_kernel.py": "sha256:ad269660e3105b3b69de4874e762515541a82bf69941d41624dc9fce105cb1e9",
+    "scripts/apple_rootfs.py": "sha256:056e2f21fd51415db949b016d0450c8db19c387d63bd2b40104b56a3f80ed42d",
+    "scripts/apple_rootfs_gzip.py": "sha256:7528e0b14d18bc6b3d27c966d4e8d27e6755726ef432be1e237513d15e04ed5e",
+    "scripts/apple_rootfs_macos_xz.py": "sha256:c1a6c7f432b57974b7aa8bb04d25db4e96058496d51921bf7604e25bc1e0e485",
+    "scripts/apple_rootfs_xz.py": "sha256:46b26084b14abf1a90ebb04586f577cc2ef690c64166801f0389a34ad2758dd7",
+    "scripts/build_apple_rootfs.py": "sha256:b7d51328bd0974a7cd03108f7c7eb137dfafaa933452e28ac39c58c4873fc4cb",
+    "scripts/check_mac_security.py": "sha256:9d89a2ff12522530fe47ab2f5d087ba0217ee74bd5a46cfffb33173a72d7cf96",
+    "scripts/check_public_image.py": "sha256:7e25f5cb456e38cd5089cde0067a697dbc6c6b86e89a94f9360594a99afb9409",
+    "scripts/checked_pr_head.py": "sha256:4df8321426dfe19a529023fc58510313df4b316c10d29a32fa993e0b08171bff",
+    "scripts/container_runtime.py": "sha256:d698d17526a5853533d5e324fa553786ae0dc69c1d1b57ff5c2b0bfa04591dad",
+    "scripts/image_build.py": "sha256:e9c2993e1308a0eba70bbbaf72554647a8769baee169261f3ab2fa888e4bbd63",
+    "scripts/launch.py": "sha256:7456bce7391def37b4166d50bc7405494f24f97341097576e489196281644f46",
+    "scripts/native_composite_release.py": "sha256:8b683bf513716e1833a59790965d8c5a0a13d5caec1156ab8a1e5ddc8b5db405",
+    "scripts/native_workbench.py": "sha256:6d035d4a2f54004d2466bd5bdbfecac3c53584fd37bc770cfd68a2ae4930f04b",
+    "scripts/oci_registry.py": "sha256:0ceb0d5c2feeb514baabcadbe172065225f90045a6528269ab360a27f36e73d4",
+    "scripts/plan_image_changes.py": "sha256:0e946d3f7cb2b0d1e39577a76aa6b61e1092e5ff175c3d02fef7419a65c7cc7f",
+    "scripts/publish_apple_rootfs.py": "sha256:3251aec1f651507ca025a811b4229e974e957d561d7bcc02bcdcd6591475f09c",
+    "scripts/release_images.py": "sha256:1f233166bfe663a6ab0082b7a50b1e342cb61ab4522c4ebce4059a35a0a0ef6c",
+    "scripts/repair_apple_rootfs.py": "sha256:d5048cf492489d9e7b429dc73d58ed22850df2bd39b02ed6fbcec757b3beb354",
+    "scripts/version_lifecycle.py": "sha256:4e6e1934f6ba3a39639a592f61f54ae58251d84636ba85f71203f3e03874e0d7"
+  },
+  "trials": [
+    {
+      "target": "codex",
+      "startedAtUTC": "2026-12-03T12:29:22.164027+00:00",
+      "image": "hinoshiba/claude-codex:202648@sha256:a4ca0b9a381318a25ee1e769453ae57898db8cccc95e8122f5d203aab641e00f",
+      "imageManifest": "sha256:beef48e41b6bf8854d3a1249155c63977bfd231a3c2708c3ce72f97933d1e6e7",
+      "confirmedIndex": "sha256:a4ca0b9a381318a25ee1e769453ae57898db8cccc95e8122f5d203aab641e00f",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "aiVersions": {
+        "codex": "codex-cli 0.173.0",
+        "claude": "2.1.335 (Claude Code)"
+      },
+      "offlinePlugins": {
+        "cc@sendbird": {
+          "manifestSHA256": "3fe56636b8bd76b0dc1763d5a5c4e59f052306e6f4d4fe425fdb91e035ef2f71",
+          "version": "1.5.0"
+        },
+        "codex@openai-codex": {
+          "gitCommit": "db52e28f4d9ded852ab3942cea316258ae4ef346",
+          "manifestSHA256": "1ada392c8329978654fff2d65eb3a3e5c9c36a22d8b58eca8560dfffb2475642",
+          "version": "1.0.6"
+        },
+        "ecc@dockerfiles-ecc": {
+          "gitCommit": "c05b2d6614f62f6db0047669aa4eefb223d478f9",
+          "manifestSHA256": "6f05156aa6d7e5db31aff7411c00dbd89b4723dafc3f9eaab0897e79b3546eed",
+          "version": "2.2.3"
+        },
+        "security-guidance@claude-plugins-official": {
+          "gitCommit": "e599fbcef8b361848e833ec5e3f5de10f450dac7",
+          "manifestSHA256": "a2c4c1f433da9103c1ccae9c8c111902cefe776c743ba71919b19e85131a760b",
+          "version": "2.0.21"
+        }
+      },
+      "delivery": "prepared-ext4",
+      "makeTarget": "all",
+      "bothCommandsFromEmptySeconds": 39.230253,
+      "pluginsReadyFromEmptySeconds": 39.741531
+    },
+    {
+      "target": "claude",
+      "startedAtUTC": "2026-12-03T12:30:04.914127+00:00",
+      "image": "hinoshiba/claude-codex:202648@sha256:a4ca0b9a381318a25ee1e769453ae57898db8cccc95e8122f5d203aab641e00f",
+      "imageManifest": "sha256:beef48e41b6bf8854d3a1249155c63977bfd231a3c2708c3ce72f97933d1e6e7",
+      "confirmedIndex": "sha256:a4ca0b9a381318a25ee1e769453ae57898db8cccc95e8122f5d203aab641e00f",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true,
+      "aiVersions": {
+        "claude": "2.1.335 (Claude Code)",
+        "codex": "codex-cli 0.173.0"
+      },
+      "offlinePlugins": {
+        "cc@sendbird": {
+          "manifestSHA256": "3fe56636b8bd76b0dc1763d5a5c4e59f052306e6f4d4fe425fdb91e035ef2f71",
+          "version": "1.5.0"
+        },
+        "codex@openai-codex": {
+          "gitCommit": "db52e28f4d9ded852ab3942cea316258ae4ef346",
+          "manifestSHA256": "1ada392c8329978654fff2d65eb3a3e5c9c36a22d8b58eca8560dfffb2475642",
+          "version": "1.0.6"
+        },
+        "ecc@dockerfiles-ecc": {
+          "gitCommit": "c05b2d6614f62f6db0047669aa4eefb223d478f9",
+          "manifestSHA256": "6f05156aa6d7e5db31aff7411c00dbd89b4723dafc3f9eaab0897e79b3546eed",
+          "version": "2.2.3"
+        },
+        "security-guidance@claude-plugins-official": {
+          "gitCommit": "e599fbcef8b361848e833ec5e3f5de10f450dac7",
+          "manifestSHA256": "a2c4c1f433da9103c1ccae9c8c111902cefe776c743ba71919b19e85131a760b",
+          "version": "2.0.21"
+        }
+      },
+      "delivery": "prepared-ext4",
+      "makeTarget": "all",
+      "bothCommandsFromEmptySeconds": 39.070909,
+      "pluginsReadyFromEmptySeconds": 39.56774
+    }
+  ]
+}
