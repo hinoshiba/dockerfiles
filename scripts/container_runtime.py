@@ -217,7 +217,7 @@ class Runtime:
             return domain == 'localhost' or '.' in domain or ':' in domain
         return self.apple_default_registry(settings=settings) in ('docker.io', 'registry-1.docker.io')
 
-    def cleanup_repository(self, reference):
+    def resolved_repository(self, reference):
         if self.engine != 'apple':
             return image_repository(reference)
         name = untagged_reference(reference)
@@ -226,10 +226,16 @@ class Runtime:
         if not domain:
             domain = self.apple_default_registry()
             if not domain or not apple_reference_domain(domain + '/image'):
-                raise ValueError('Cannot identify the Apple registry for clean; specify a fully qualified creater')
+                return None
         if domain in ('docker.io', 'registry-1.docker.io') and '/' not in path:
             path = 'library/' + path
         return domain + '/' + path
+
+    def cleanup_repository(self, reference):
+        repository = self.resolved_repository(reference)
+        if repository is None:
+            raise ValueError('Cannot identify the Apple registry for clean; specify a fully qualified creater')
+        return repository
 
     def call(self, args: Sequence[str], capture: bool = False, check: bool = True,
              timeout: Optional[float] = None):

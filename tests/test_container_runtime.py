@@ -681,7 +681,11 @@ class RuntimeTests(unittest.TestCase):
                     apple_rootfs.Delivery(None, layer, 8192, 4096, {}).remember(ref, cache)
                 stamp_dir = Path(directory) / '.mtx'
                 stamp_dir.mkdir()
-                stamp_prefix = 'apple.workbench.' + owner.replace('/', '_')
+                stamp_prefix = launcher.build_stamp_prefix(expected or hub)
+                other = stamp_dir / (launcher.build_stamp_prefix('other.test/team/workbench') + '.202648')
+                legacy = stamp_dir / ('apple.workbench.' + owner.replace('/', '_') + '.202648')
+                other.touch()
+                legacy.touch()
                 stamp = stamp_dir / (stamp_prefix + '.202648')
                 neighbor = stamp_dir / (stamp_prefix + '.extra.202648')
                 stamp.touch()
@@ -710,6 +714,8 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(sum(argv[:2] == ['system', 'property'] for argv in arguments), int(owner == 'hinoshiba'))
                 self.assertEqual(stamp.exists(), expected is None)
                 self.assertTrue(neighbor.exists())
+                self.assertTrue(other.exists())
+                self.assertTrue(legacy.exists())
                 for ref, origin in zip(refs, (hub, private)):
                     cache_origin = hub if expected == registry_hub else expected
                     self.assertEqual(apple_rootfs.reference_path(cache, ref).exists(), origin != cache_origin)

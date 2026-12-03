@@ -1,5 +1,6 @@
 """Focused launcher checks for engine/socket selection and build stamp recovery."""
 
+import datetime
 import hashlib
 import json
 import os
@@ -326,7 +327,40 @@ class BuildStampTests(unittest.TestCase):
                                        autorebuild='', creater='localhost', tag='',
                                        image='localhost/workbench:latest', nocache='')
         self.runtime = Mock(engine='docker')
+        self.runtime.resolved_repository.return_value = 'localhost/workbench'
         self.launcher = Launcher(self.options, self.runtime)
+
+    def test_apple_build_and_aliases_follow_each_resolved_registry(self):
+        self.runtime.engine = 'apple'
+        self.options.creater = 'team'
+        self.options.tag = 'tools'
+        self.runtime.image_exists.return_value = True
+        self.runtime.resolved_repository.side_effect = ['docker.io/team/workbench', 'private.test/team/workbench',
+                                                        'docker.io/team/workbench']
+        stamps = self.repo / '.mtx'
+        stamps.mkdir()
+        (stamps / ('apple.workbench.team.' + datetime.date.today().strftime('%Y%U'))).touch()
+        self.launcher.build()
+        self.launcher.build()
+        self.launcher.build()
+        built = [call.args[1] for call in self.runtime.build.call_args_list]
+        self.assertEqual(len(built), 2)
+        for image, repository in zip(built, ['docker.io/team/workbench', 'private.test/team/workbench']):
+            self.assertTrue(image.startswith(repository + ':'))
+            self.runtime.tag.assert_any_call(image, repository + ':latest')
+            self.runtime.tag.assert_any_call(image, repository + ':tools')
+        self.assertEqual(len(list(stamps.glob('apple-registry.*'))), 2)
+
+    def test_unknown_apple_default_builds_without_reusing_or_creating_a_stamp(self):
+        self.runtime.engine = 'apple'
+        self.runtime.resolved_repository.return_value = None
+        self.options.creater = 'team'
+        self.launcher.build()
+        self.launcher.build()
+        self.assertEqual(self.runtime.build.call_count, 2)
+        self.assertTrue(self.runtime.build.call_args.args[1].startswith('team/workbench:'))
+        self.runtime.image_exists.assert_not_called()
+        self.assertFalse((self.repo / '.mtx').exists())
 
     def test_fresh_marker_with_deleted_image_rebuilds(self):
         self.launcher.build()

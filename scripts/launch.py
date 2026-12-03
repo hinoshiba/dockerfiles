@@ -531,6 +531,11 @@ class Launcher:
                 print('[warn] Pull failed; using cached image ' + self.o.image, file=sys.stderr)
         return False
 
+    def build_stamp_prefix(self, repository):
+        if self.runtime.engine == 'apple':
+            return 'apple-registry.' + hashlib.sha256(repository.encode()).hexdigest()
+        return self.runtime.engine + '.' + self.o.image_target + '.' + self.o.creater.replace('/', '_')
+
     def build(self):
         context, dockerfile, target = build_layout(self.o.repo, self.o.image_target)
         lines = dockerfile.read_text().splitlines()
@@ -542,8 +547,12 @@ class Launcher:
             with contextlib.suppress(KeyError):
                 build_args.append('local_docker_gid=' + str(grp.getgrnam('docker').gr_gid))
         version = 'latest' if self.o.autorebuild else datetime.date.today().strftime('%Y%U')
-        image = self.o.creater + '/' + self.o.image_target + ':' + version
-        marker = self.o.repo / '.mtx' / (self.runtime.engine + '.' + self.o.image_target + '.' + self.o.creater.replace('/', '_') + '.' + version)
+        requested = self.o.creater + '/' + self.o.image_target
+        repository = self.runtime.resolved_repository(requested) if self.runtime.engine == 'apple' else requested
+        # A native build still works with an unknown registry; no stamp can attest which repository received it.
+        marker = self.o.repo / '.mtx' / (self.build_stamp_prefix(repository) + '.' + version) if repository else None
+        build_name = repository or requested
+        image = build_name + ':' + version
         source_dirs = [dockerfile.parent]
         if target:
             source_dirs.append(context / target)
@@ -552,11 +561,12 @@ class Launcher:
         if (context / '.dockerignore').is_file():
             sources.append(context / '.dockerignore')
         sources += list((self.o.repo / 'version').glob('*/*'))
-        fresh = marker.exists() and all(p.stat().st_mtime <= marker.stat().st_mtime for p in sources)
-        latest = self.o.creater + '/' + self.o.image_target + ':latest'
+        built_at = marker.stat().st_mtime if marker and marker.exists() else None
+        fresh = built_at is not None and all(p.stat().st_mtime <= built_at for p in sources)
+        latest = build_name + ':latest'
         aliases = [latest]
         if self.o.tag:
-            aliases.append(self.o.image)
+            aliases.append(build_name + ':' + self.o.tag)
         aliases = list(dict.fromkeys(alias for alias in aliases if alias != image))
         if fresh and self.runtime.image_exists(image):
             # Build stamps belong to the source/version, not every possible
@@ -568,8 +578,9 @@ class Launcher:
         self.runtime.build(str(context), image, build_args, not bool(self.o.nocache), dockerfile=dockerfile, target=target)
         for alias in aliases:
             self.runtime.tag(image, alias)
-        marker.parent.mkdir(exist_ok=True)
-        marker.touch()
+        if marker:
+            marker.parent.mkdir(exist_ok=True)
+            marker.touch()
 
     @staticmethod
     def covering_mount(entries, destination_key, path):
@@ -1229,10 +1240,9 @@ class Launcher:
                 # hostname cannot own references the reader recorded under Docker Hub.
                 reclaim(cache, repository if self.runtime.apple_registry_matches_reference(repository) else None)
             self.runtime.remove_images(repository)
-            marker_prefix = self.runtime.engine + '.' + self.o.image_target + '.' + self.o.creater.replace('/', '_')
-            for marker in (self.o.repo / '.mtx').glob(glob.escape(marker_prefix) + '.*'):
-                # A neighboring repository can have this same prefix followed by a dot.
-                version = marker.name[len(marker_prefix) + 1:]
+            prefix = self.build_stamp_prefix(repository)
+            for marker in (self.o.repo / '.mtx').glob(glob.escape(prefix) + '.*'):
+                version = marker.name[len(prefix) + 1:]
                 if version == 'latest' or re.fullmatch(r'[0-9]{6}', version):
                     marker.unlink()
         elif action in ('allrm', 'allrmi', 'allrmo', 'allclean'):
