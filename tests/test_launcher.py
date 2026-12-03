@@ -16,8 +16,8 @@ from unittest import mock
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts"))
-from launch import Launcher, Options, SSH_SOURCE_LABEL
-from container_runtime import GPG_MOUNT_LABEL, Runtime
+from launch import Launcher, Options, SSH_SOURCE_LABEL, guest_gpg_policy_mount
+from container_runtime import GPG_MOUNT_LABEL, GPG_POLICY_MOUNT, Runtime
 
 
 class FakeRuntime:
@@ -850,6 +850,11 @@ elif argv[:1] == ["run"]:
                         call = self.apple_launch(DF_GPG_FILES=option, DF_MOUNT=str(self.work))
                         self.assertIn('--ssh', call)
                     mounts = self.mounts(call)
+                    policy = [arg for arg in call if arg.startswith('type=tmpfs,dst=/run/.dockerfiles-no-gpg-files-')]
+                    self.assertEqual(len(policy), int(disabled))
+                    if policy:
+                        self.assertTrue(GPG_POLICY_MOUNT.fullmatch(policy[0].split(',')[1].removeprefix('dst=')))
+                        self.assertTrue(policy[0].endswith(',readonly'))
                     for path in files:
                         if disabled:
                             self.assertNotIn(str(path), mounts)
@@ -858,6 +863,17 @@ elif argv[:1] == ["run"]:
                     self.assertIn('/var/run/docker.sock', mounts)
                     self.assertIn(str(self.work), mounts)
                     self.assertEqual(self.envs(call).get('DOCKERFILES_GPG_FILES_DISABLED'), '1' if disabled else None)
+
+    def test_guest_policy_only_recognizes_its_mounted_directory(self):
+        policy = Path('/run/.dockerfiles-no-gpg-files-' + '1' * 32)
+        other = Path('/run/.dockerfiles-no-gpg-files-existing-project')
+        with mock.patch('launch.sys.platform', 'linux'), mock.patch.object(Path, 'glob', return_value=[policy, other]):
+            for mounted, disabled in ((set(), False), ({other}, False), ({policy}, True)):
+                with mock.patch.object(Path, 'is_mount', lambda path: path in mounted):
+                    self.assertEqual(guest_gpg_policy_mount(), disabled)
+        with mock.patch('launch.sys.platform', 'darwin'), mock.patch.object(Path, 'glob') as scan:
+            self.assertFalse(guest_gpg_policy_mount())
+            scan.assert_not_called()
 
     def test_named_ai_attach_passes_gpg_policy_to_children_on_both_engines(self):
         marker = 'DOCKERFILES_GPG_FILES_DISABLED'
@@ -872,13 +888,56 @@ elif argv[:1] == ["run"]:
                                 mock.patch('container_runtime.apple_supported', return_value=True):
                             runtime = Runtime(engine)
                             launcher = Launcher(Options(), runtime)
-                            record = {'configuration': {'ssh': False, 'mounts': [], 'initProcess': {'environment': []}}}
+                            guest_env = ['LOCAL_WHOAMI=fixture']
+                            if engine == 'apple':
+                                config = dict(ssh=False, mounts=[], initProcess=dict(environment=guest_env))
+                                record = dict(id='named-ai', configuration=config)
+                            else:
+                                record = dict(Id='docker-id', Config=dict(Env=guest_env), Mounts=[])
+                            passed = subprocess.CompletedProcess([], 0, '1\n', '')
                             with mock.patch.object(runtime, 'lookup_container', return_value=('running', record)), \
+                                    mock.patch.object(runtime, 'call', return_value=passed) as probe, \
                                     mock.patch.object(runtime, 'exec') as execute:
                                 launcher.attach()
                         options, command = execute.call_args.args
                         self.assertEqual(self.envs(options).get(marker), '1' if disabled else None)
-                        self.assertEqual(command, ['named-ai', '/bin/bash'])
+                        expected_id = 'docker-id' if engine == 'docker' and disabled else 'named-ai'
+                        self.assertEqual(command, [expected_id, '/bin/bash'])
+                        self.assertEqual(probe.call_count, int(disabled))
+                        if disabled:
+                            self.assertIn(expected_id, probe.call_args.args[0])
+
+    def test_restricted_retained_guest_requires_a_policy_mount_or_a_working_sudo_chain(self):
+        marker = '/run/.dockerfiles-no-gpg-files-' + '1' * 32
+        for engine in ('apple', 'docker'):
+            with self.subTest(engine=engine), mock.patch('container_runtime.apple_supported', return_value=True):
+                runtime = Runtime(engine)
+                env = ['LOCAL_WHOAMI=fixture']
+                mounts = []
+                if engine == 'apple':
+                    record = dict(id='named', configuration=dict(initProcess=dict(environment=env), mounts=mounts))
+                    policy = dict(destination=marker, type={'tmpfs': {}}, options=['ro'])
+                else:
+                    record = dict(Id='inspected-id', Config=dict(Env=env), Mounts=mounts)
+                    policy = dict(Destination=marker, Type='tmpfs', RW=False)
+                failed = subprocess.CompletedProcess([], 1, '', '')
+                with mock.patch.object(runtime, 'call', return_value=failed) as probe:
+                    with self.assertRaisesRegex(RuntimeError, 'new cname'):
+                        runtime.require_gpg_inheritance(record, running=True)
+                    probe.assert_called_once()
+                    probe.reset_mock()
+                    with self.assertRaisesRegex(RuntimeError, 'new cname'):
+                        runtime.require_gpg_inheritance(record, running=False)
+                    probe.assert_not_called()
+                    writable = dict(policy, options=[]) if engine == 'apple' else dict(policy, RW=True)
+                    mounts.append(writable)
+                    with self.assertRaisesRegex(RuntimeError, 'new cname'):
+                        runtime.require_gpg_inheritance(record, running=False)
+                    mounts.clear()
+                    mounts.append(policy)
+                    for running in (False, True):
+                        runtime.require_gpg_inheritance(record, running=running)
+                    probe.assert_not_called()
 
     def test_gpg_file_opt_out_keeps_explicit_project_mount_on_creation_and_reuse(self):
         home = str(self.home)

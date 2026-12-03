@@ -22,6 +22,8 @@ from threading import current_thread, main_thread
 from typing import List, Optional, Sequence
 
 
+GPG_POLICY_PREFIX = "/run/.dockerfiles-no-gpg-files-"
+GPG_POLICY_MOUNT = re.compile(re.escape(GPG_POLICY_PREFIX) + r"[0-9a-f]{32}")
 GPG_MOUNT_LABEL = "io.github.hinoshiba.gpg-files-explicit-mount-sha256"
 DOCKER_SERVER_VERSION = ("version", "--format", "{{.Server.Version}}")
 
@@ -482,6 +484,38 @@ class Runtime:
         if docker_socket:
             if env.get('DOCKER_SOCKET_DISABLED') != '1' or destinations & {'/run/docker.sock', '/var/run/docker.sock'}:
                 raise RuntimeError('Existing container does not match docker_socket=n; use a new cname or recreate it')
+
+    def require_gpg_inheritance(self, record, *, running):
+        if self.engine == 'apple':
+            config = record['configuration']
+            environment = config['initProcess']['environment']
+            name = record['id']
+            mounted = any('tmpfs' in mount.get('type', {}) and 'ro' in mount.get('options', ())
+                          and GPG_POLICY_MOUNT.fullmatch(mount['destination']) for mount in config['mounts'])
+        else:
+            environment = record['Config']['Env'] or []
+            name = record['Id']
+            mounted = any(mount.get('Type') == 'tmpfs' and mount.get('RW') is False
+                          and GPG_POLICY_MOUNT.fullmatch(mount['Destination']) for mount in record['Mounts'])
+        if mounted:
+            return
+        # Older guests have no policy mount. Check both of the actual sudo
+        # transitions without updating timestamps, opening a login shell or changing sudoers.
+        user = next((item.partition('=')[2] for item in environment if item.startswith('LOCAL_WHOAMI=')), '')
+        if running and user:
+            marker = 'DOCKERFILES_GPG_FILES_DISABLED'
+            try:
+                probe = self.call(['exec', '--user', '0', '--env', marker + '=1', name,
+                                   '/usr/bin/sudo', '-n', '-k', '-u', user, '--',
+                                   '/usr/bin/sudo', '-n', '-k', '--', '/usr/bin/printenv', marker],
+                                  capture=True, check=False, timeout=15)
+            except subprocess.TimeoutExpired:
+                pass
+            else:
+                if probe.returncode == 0 and probe.stdout.strip() == '1':
+                    return
+        raise RuntimeError('Cannot verify gpg_files=n through sudo in this retained guest; '
+                           'use a new cname with gpg_files=n')
 
     def check_gpg_files_disabled(self, env, bindings, explicit_mount):
         home = PurePosixPath(env.get('LOCAL_HOME', ''))

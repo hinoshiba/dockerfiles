@@ -117,11 +117,11 @@ Docker Desktop 経由の転送は Desktop 側の Agent 設定を使用します�
 
 ### Workbench で GnuPG の自動共有を選ぶ
 
-既定ではホストの GnuPG 鍵と鍵束、失効証明書、暗号化済みの Docker レジストリ認証ファイルを読み取り専用で共有します。`make target=workbench gpg_files=n` でこれらの自動マウントを省けます。SSH agent と Docker ソケットは個別の起動設定に従います。`mount=` で指定したディレクトリにはその中身が見えます。新しい Workbench イメージでは、通常のシェルと `sudo make` のどちらから起動する子 Workbench にもこの設定を引き継ぎます。
+既定ではホストの GnuPG 鍵と鍵束、失効証明書、暗号化済みの Docker レジストリ認証ファイルを読み取り専用で共有します。`make target=workbench gpg_files=n` でこれらの自動マウントを省けます。SSH agent と Docker ソケットは個別の起動設定に従います。`mount=` で指定したディレクトリにはその中身が見えます。このランチャーで作成した Workbench・Claude・Codex は、設定を指定した時だけ `/run` の下に作成ごとに異なる名前の空の読み取り専用 tmpfs を持ちます。子もこのランチャーを使えば、旧イメージの sudo が環境変数を消しても、通常のシェルと `sudo make` の両方で自動共有の停止を引き継ぎます。
 
 ホストで鍵を追加した直後など、署名の検証時に GnuPG が読み取り専用の信頼データベースの更新を求めた場合は、Workbench の作成前にホストで `gpg --check-trustdb` を実行してください。
 
-既存の名前付き Workbench にこの設定で接続するには、作成時にも `gpg_files=n` を指定します。以前の設定で作成した Workbench には新しい `cname` が必要です。Claude・Codex 自体には GPG ファイルの自動共有がありません。`make attach target=codex cname=… gpg_files=n`（Claude では `target=claude`）を実行すると、すでに起動中の AI コンテナでも、そのシェルから起動する子 Workbench に設定を引き継ぎます。
+既存の名前付き Workbench にこの設定で接続するには、作成時にも `gpg_files=n` を指定します。以前の設定で作成した Workbench には新しい `cname` が必要です。Claude・Codex 自体には GPG ファイルの自動共有がありません。`make attach target=codex cname=… gpg_files=n`（Claude では `target=claude`）を実行すると、そのシェルから起動する子 Workbench に設定を引き継ぎます。専用 tmpfs がないゲストでは、起動済みのゲスト内で一般ユーザーへの切り替えと sudo を通して設定を保持できることを確認します。旧 sudoers が設定を消す場合や、停止中で確認できない場合は、`gpg_files=n` と新しい `cname` で作成してください。
 
 ### Workbench から Docker の子にディレクトリやソケットを渡す
 
