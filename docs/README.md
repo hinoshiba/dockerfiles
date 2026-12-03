@@ -16,6 +16,8 @@ Apple silicon Mac で公式イメージを初めて取得するとき、`make ta
 
 Apple container の `registry.domain` を変更している場合、通常の `make target=codex` や `make target=workbench` はそのレジストリを使います。Docker Hub の公式イメージを選ぶには `make target=codex creater=docker.io/hinoshiba` と指定します。短縮名でレジストリを確認できないとき、準備済みディスクを必須にする `apple_rootfs=y` にはレジストリ名も指定してください。
 
+Apple での AI パッケージの先行取得は、プロジェクトやホームの `.npmrc`、マシンの `$PREFIX/etc/npmrc`、`npm_config_globalconfig` などの npm 設定やプロキシを検出すると、ゲストの通常の npm インストールに任せます。プラグインの Git 設定は個別に確認します。
+
 ## 基本的な使い方
 
 1. `<repository>/dockerfiles/<image name>/Dockerfile` を作成する

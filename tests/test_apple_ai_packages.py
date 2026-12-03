@@ -250,13 +250,93 @@ class PackageSeedTests(unittest.TestCase):
     def test_configuration_opt_out_never_starts_a_worker(self):
         with tempfile.TemporaryDirectory() as tmp, patch('pathlib.Path.home', return_value=Path(tmp)), \
                 patch('pathlib.Path.cwd', return_value=Path(tmp)), patch.object(packages.subprocess, 'Popen') as spawn:
-            for name in ('https_proxy', 'NODE_AUTH_TOKEN', 'NPM_CONFIG_REGISTRY', 'npm_config_offline'):
+            for name in ('https_proxy', 'NODE_AUTH_TOKEN', 'NPM_CONFIG_REGISTRY', 'npm_config_offline',
+                         'NPM_CONFIG_GLOBALCONFIG', 'npm_config_globalconfig', 'NpM_CoNfIg_UsErCoNfIg'):
                 with patch.dict(os.environ, {name: 'fixture'}, clear=True), packages.prefetch() as pending:
                     self.assertEqual(pending.ready(), (None, None))
             (Path(tmp) / '.npmrc').touch()
             with patch.dict(os.environ, {}, clear=True), packages.prefetch() as pending:
                 self.assertEqual(pending.ready(), (None, None))
             spawn.assert_not_called()
+
+    def test_native_and_prepared_packages_respect_prefix_without_opening_its_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prefix = Path(tmp)
+            cfg = prefix / 'etc/npmrc'
+            cfg.parent.mkdir()
+            for digest, warm in [(None, False), ('sha256:' + '1' * 64, False), ('sha256:' + '1' * 64, True)]:
+                for configured in (False, True):
+                    with self.subTest(digest=digest, warm=warm, configured=configured):
+                        if configured:
+                            cfg.symlink_to('unreadable-policy')
+                        else:
+                            cfg.unlink(missing_ok=True)
+                        with patch.dict(os.environ, {'HOME': tmp, 'PATH': tmp, 'PREFIX': tmp}, clear=True), \
+                                patch.object(packages, 'system_proxy', return_value=False), \
+                                patch.object(packages, 'staging_space', return_value=True), \
+                                patch.object(packages, 'package_store', return_value=contextlib.nullcontext(7)) as store, \
+                                patch.object(packages.subprocess, 'Popen') as spawn, \
+                                packages.prefetch(True, direct=True, disk_digest=digest, warm=warm):
+                            self.assertEqual(spawn.call_count, int(not configured))
+                            self.assertEqual(store.call_count, int(not configured))
+
+    def test_unix_node_prefix_resolves_symlinks_and_destdir_unless_prefix_is_explicit(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(sys, 'platform', 'linux'):
+            root = Path(tmp).resolve()
+            executable = root / 'installation/bin/node'
+            executable.parent.mkdir(parents=True)
+            executable.touch(mode=0o755)
+            link = root / 'bin/node'
+            link.parent.mkdir()
+            link.symlink_to(executable)
+            cfg = root / 'installation/etc/npmrc'
+            cfg.parent.mkdir()
+            cfg.touch()
+            env = {'PATH': str(link.parent), 'HOME': tmp}
+            with patch.dict(os.environ, env, clear=True):
+                self.assertTrue(packages.global_npm_config())
+                destdir = root / 'staging'
+                with patch.dict(os.environ, DESTDIR=str(destdir)):
+                    self.assertFalse(packages.global_npm_config())
+                    relocated = destdir / cfg.relative_to('/')
+                    relocated.parent.mkdir(parents=True)
+                    relocated.touch()
+                    self.assertTrue(packages.global_npm_config())
+                    with patch.dict(os.environ, PREFIX=str(root / 'alternate')):
+                        self.assertFalse(packages.global_npm_config())
+
+    def test_homebrew_builtin_prefix_is_independent_of_the_node_binary(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(sys, 'platform', 'darwin'):
+            root = Path(tmp).resolve()
+            npm = root / 'bin/npm'
+            npm.parent.mkdir()
+            for layout in (root, root / 'Cellar/node/26/libexec'):
+                with self.subTest(layout=layout):
+                    cli = layout / 'lib/node_modules/npm/bin/npm-cli.js'
+                    cli.parent.mkdir(parents=True)
+                    cli.touch(mode=0o755)
+                    (cli.parent.parent / 'npmrc').touch()
+                    npm.unlink(missing_ok=True)
+                    npm.symlink_to(cli)
+                    cfg = root / 'etc/npmrc'
+                    cfg.parent.mkdir(exist_ok=True)
+                    cfg.unlink(missing_ok=True)
+                    with patch.dict(os.environ, {'HOME': tmp, 'PATH': str(npm.parent), 'PREFIX': str(root / 'node')}, clear=True):
+                        self.assertFalse(packages.global_npm_config())
+                        cfg.touch()
+                        self.assertTrue(packages.global_npm_config())
+
+    def test_mac_without_npm_checks_standard_policy_and_avoids_ambiguous_shims(self):
+        with patch.dict(os.environ, {}, clear=True), patch.object(sys, 'platform', 'darwin'), \
+                patch.object(shutil, 'which', return_value=None), patch.object(Path, 'lstat', autospec=True) as stat:
+            stat.side_effect = FileNotFoundError()
+            self.assertFalse(packages.global_npm_config())
+            self.assertEqual({call.args[0] for call in stat.call_args_list},
+                             {Path('/opt/homebrew/etc/npmrc'), Path('/usr/local/etc/npmrc')})
+            stat.side_effect = PermissionError()
+            self.assertTrue(packages.global_npm_config())
+        with patch.object(sys, 'platform', 'darwin'), patch.object(shutil, 'which', return_value='/fixture/shims/npm'):
+            self.assertTrue(packages.global_npm_config())
 
     def test_package_and_git_opt_outs_apply_separately_and_worker_gets_no_user_credentials(self):
         for npm_override, git_override, selected in ((True, False, 'plugins'), (False, True, 'packages')):
