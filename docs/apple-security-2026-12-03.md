@@ -136,18 +136,18 @@ Apple と Docker で Claude と Codex の名前付きセッションをそれぞ
 
 ### 両 CLI と4プラグインを空の環境から使うまで
 
-`6944b64` の AI 配布版でも、各回空の Apple ストアと HOME から通常のフォアグラウンド起動を行い、Codex 0.173.0 と Claude Code 2.1.335 の完了、4プラグインのオフライン操作を確認した。次の時間は Make 起動から各条件を満たすまでの3回の中央値。レジストリ検査用のメタデータのみテスト側で再利用し、製品側のキャッシュは毎回空にした。
+`6944b64` の AI 配布版でも、各回空の Apple ストアと HOME から通常のフォアグラウンド起動を行い、Codex 0.173.0 と Claude Code 2.1.335 の完了、4プラグインのオフライン操作を確認した。次の時間は Make 起動から各条件を満たすまでの3回の中央値。レジストリ検査用のメタデータのみテスト側で再利用し、製品側のキャッシュは毎回空にした。[Codex 先行の実測](benchmarks/apple-security-2026-12-03/integrated-6944b64-codex.json)・[Claude 先行の実測](benchmarks/apple-security-2026-12-03/integrated-6944b64-claude.json)
 
 | 起動順 | 両 CLI のコマンドが終了 | 4プラグインの検査が終了 |
 | --- | ---: | ---: |
 | Codex → Claude | 40.175秒 | 40.680秒 |
 | Claude → Codex | 39.512秒 | 40.013秒 |
 
-以前のリリースの arm64 manifest `8f764d5b…` に固定し、通常 OCI で起動する公開直後の状態と、準備済みディスクを選ぶ状態を比較した別実験では、両方のコマンド完了が Codex 先行で 75.397 → 38.616秒、Claude 先行で 72.195 → 38.722秒だった。準備済みディスクをすでに使っている状態からさらに50%短縮する目標は継続している。[Codex 先行の実測](benchmarks/apple-security-2026-12-03/integrated-6944b64-codex.json)・[Claude 先行の実測](benchmarks/apple-security-2026-12-03/integrated-6944b64-claude.json)・[配布方式だけを比較した12試行](https://github.com/hinoshiba/dockerfiles/pull/564)・[残る起動時間](https://github.com/hinoshiba/dockerfiles/issues/487)
+以前のリリースの arm64 manifest `8f764d5b…` に固定し、通常 OCI で起動する公開直後の状態と、準備済みディスクを選ぶ状態を比較した別実験では、両方のコマンド完了が Codex 先行で 75.397 → 38.616秒、Claude 先行で 72.195 → 38.722秒だった。準備済みディスクをすでに使っている状態からさらに50%短縮する目標は継続している。[Codex 先行の実測](benchmarks/apple-security-2026-12-03/release-window-codex.json)・[Claude 先行の実測](benchmarks/apple-security-2026-12-03/release-window-claude.json)・[配布方式だけを比較した12試行](https://github.com/hinoshiba/dockerfiles/pull/564)・[残る起動時間](https://github.com/hinoshiba/dockerfiles/issues/487)
 
 ## 常用環境に戻す前の確認
 
-Apple container の既定レジストリを専用のローカルレジストリへ切り替え、短縮名の `make target=codex` がそこに置いたイメージを実行することを確認した。実効設定を確認できるまで公開メタデータを先読みしない。レジストリを変更した後の `make clean` でも、同名の別レジストリのイメージやキャッシュを取り違えないよう修正した。通常の Docker Hub 設定とレジストリを明示する使い方も回帰試験に含む。[起動と実機確認](https://github.com/hinoshiba/dockerfiles/pull/584#issuecomment-7377302835)・[指定したレジストリのクリーンアップ](https://github.com/hinoshiba/dockerfiles/pull/591)
+Apple container の既定レジストリを専用のローカルレジストリへ切り替え、短縮名の `make target=codex` がそこに置いたイメージを実行することを確認した。実効設定を確認できるまで公開メタデータを先読みしない。レジストリを変更した後の `make clean` でも、同名の別レジストリのイメージやキャッシュを取り違えないよう修正した。通常の Docker Hub 設定とレジストリを明示する使い方も回帰試験に含む。Mac 全体の npm 設定でレジストリや CA を選ぶ環境では、ホストの公開 npm 先行取得を省き、通常のインストール経路を使う。[起動と実機確認](https://github.com/hinoshiba/dockerfiles/pull/584#issuecomment-7377302835)・[指定したレジストリのクリーンアップ](https://github.com/hinoshiba/dockerfiles/pull/591)・[npm 設定の試験](https://github.com/hinoshiba/dockerfiles/pull/595)
 
 公開 arm64 の Workbench と Claude/Codex を別々に取得し、Trivy 0.77.0 の脆弱性 DB（12月3日 01:13 UTC）で再スキャンした。両方とも Critical 26件・High 348件で、保存済みの基準から新規・昇格は0件。OS、npm、pip、Compose の4種類のパッケージ一覧を照合し、ファイルとイメージ設定の全重大度の秘密検出は0件だった。Critical 26件と High 327件の対象は開発用ヘッダーで、ゲストが動かしたカーネルの判定は含まない。npm に同梱された `tar` 19件と Compose の上流修正を引き続き追跡している。[検査対象の digest と内訳](benchmarks/apple-security-2026-12-03/final-public-scans.json)・[同日の CI](https://github.com/hinoshiba/dockerfiles/actions/runs/47098027862)・[npm](https://github.com/hinoshiba/dockerfiles/issues/512)・[Compose](https://github.com/hinoshiba/dockerfiles/issues/516)
 
