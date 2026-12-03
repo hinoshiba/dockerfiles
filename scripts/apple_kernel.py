@@ -119,15 +119,19 @@ def finish(runtime, root, pending, archive):
     if kernels.is_symlink() or not kernels.is_dir():
         raise RuntimeError('Cannot identify the Apple kernel store')
     default = kernels / 'default.kernel-arm64'
-    marker = pending.read_text()
+    marker, separator, recovered_name = pending.read_text().partition('\n')
     if marker == 'component':
         marker = 'component:3.28.0'  # Resume a download started by an older launcher.
     previous = next((profile for profile in COMPONENTS if marker == 'component:' + profile.version), None)
+    if separator and (not previous or not re.fullmatch(r'recovered-vmlinux-[A-Za-z0-9_-]+', recovered_name)):
+        raise RuntimeError('Invalid Apple kernel recovery record')
     expected = kernels / Path(previous.member).name if previous else None
     if os.path.lexists(default):
         # Respect a custom default even if an earlier launcher was interrupted.
-        if previous and default.resolve() == expected.resolve():
-            verify_kernel(default, previous)
+        if previous:
+            selected = default.resolve()
+            if selected == expected.resolve() or (recovered_name and selected == (kernels / recovered_name).resolve()):
+                verify_kernel(default, previous)
         if not default.is_file():
             raise RuntimeError('Apple has an existing incomplete default kernel configuration')
         return
@@ -140,6 +144,10 @@ def finish(runtime, root, pending, archive):
             with tempfile.NamedTemporaryFile(dir='/tmp', prefix='recovered-vmlinux-') as recovered:
                 shutil.copyfile(expected, recovered.name)
                 if not os.path.lexists(default):
+                    # The native service keeps this basename when it selects its copy.
+                    updated = pending.with_name('pending.next')
+                    updated.write_text(f'component:{previous.version}\n{Path(recovered.name).name}')
+                    updated.replace(pending)
                     runtime.call(['system', 'kernel', 'set', '--binary', recovered.name])
                     verify_kernel(default, previous)
             return
