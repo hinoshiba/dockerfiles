@@ -268,7 +268,8 @@ elif argv[:1] == ["run"]:
                                                '    insteadOf = https://github.com/\n')
         project = self.base / 'project'
         project.mkdir()
-        with mock.patch.dict(os.environ, {**self.env, 'DF_TARGET': 'codex', 'DF_WORK_DIR': str(project)}, clear=True):
+        env = {'HOME': str(self.home), 'PATH': os.defpath, 'DF_TARGET': 'codex', 'DF_WORK_DIR': str(project)}
+        with mock.patch.dict(os.environ, env, clear=True):
             runtime = mock.Mock(engine='apple', new_apple_init=(self.base, 'init'))
             launcher = Launcher(Options(), runtime)
             (project / '.npmrc').write_text('registry=https://fixture.invalid/npm/\n')
