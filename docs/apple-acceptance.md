@@ -53,10 +53,14 @@ Apple 側と Docker 側の両方に候補の workbench を用意した場合、�
 make build target=workbench engine=apple creater=localhost/acceptance tag=candidate nocache=n
 container image save --platform linux/arm64 localhost/acceptance/workbench:candidate | docker load
 make build target=claude-codex engine=apple creater=localhost/acceptance tag=candidate nocache=n
+container image save --platform linux/arm64 localhost/acceptance/claude-codex:candidate | docker load
 make check-apple APPLE_WORKBENCH_IMAGE=localhost/acceptance/workbench:candidate \
     APPLE_AI_IMAGE=localhost/acceptance/claude-codex:candidate \
+    DOCKER_AI_IMAGE=localhost/acceptance/claude-codex:candidate \
     DOCKER_WORKBENCH_IMAGE=localhost/acceptance/workbench:candidate
 ```
+
+`APPLE_AI_IMAGE` と `DOCKER_AI_IMAGE` を両方指定すると、各エンジンの Claude と Codex を新しい名前で起動します。同じ一般ユーザー・HOME・作業ディレクトリで再接続し、指定した Agent で署名できること、他方の Agent の鍵では署名できないこと、Docker サーバーが応答することを確認します。再接続時に Docker ソケット・daemon 側の SSH Agent・追加マウントを個別に変更すると、コマンド実行前に拒否され、元のセッションに戻れます。`root=y` も個別に確認します。
 
 SSH ファイル、SSH Agent、Docker API の自動共有は個別に指定できます。`ssh_files=n docker_socket=n` なら SSH Agent で署名でき、Mac の SSH 鍵ファイルと Docker ソケットの共有を省けます。Agent も不要な場合は `ssh_agent=n` を加えます。既存の権限設定を変えて試すときは、新しい `cname` を使うと普段の workbench を維持できます。
 

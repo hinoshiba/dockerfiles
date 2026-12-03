@@ -44,6 +44,32 @@ class RuntimeTests(unittest.TestCase):
         with patch("container_runtime.apple_supported", return_value=True):
             return Runtime("apple")
 
+    def test_apple_short_registry_uses_the_active_property_once_and_fails_closed(self):
+        image = 'hinoshiba/claude-codex:latest'
+        for domain, expected in [('docker.io', True), ('registry-1.docker.io', True),
+                                 ('private.example', False), ('docker.io.example', False), (None, False)]:
+            with self.subTest(domain=domain):
+                runtime = self.apple()
+                response = completed(json.dumps({'registry': {'domain': domain}}))
+                with patch.object(runtime, 'call', return_value=response) as call:
+                    self.assertIs(runtime.apple_registry_matches_reference(image), expected)
+                    self.assertIs(runtime.apple_registry_matches_reference('hinoshiba/workbench:latest'), expected)
+                    call.assert_called_once_with(['system', 'property', 'list', '--format', 'json'],
+                                                 capture=True, check=False, timeout=2)
+        for response in [completed('{}'), completed('null'), completed('plain text'), completed(returncode=1),
+                         subprocess.TimeoutExpired(['container'], 2)]:
+            with self.subTest(response=response), patch.object(Runtime, 'call', side_effect=[response]):
+                self.assertFalse(self.apple().apple_registry_matches_reference(image))
+
+    def test_apple_qualified_and_already_observed_registry_need_no_property_command(self):
+        runtime = self.apple()
+        with patch.object(runtime, 'call') as call:
+            self.assertFalse(runtime.apple_registry_matches_reference('hinoshiba/workbench:latest',
+                                                                     settings={'registry': {'domain': 'private.test'}}))
+            for registry in ('docker.io', 'index.docker.io', 'private.test', 'localhost', '127.0.0.1:5000'):
+                self.assertTrue(runtime.apple_registry_matches_reference(registry + '/hinoshiba/workbench:latest'))
+            call.assert_not_called()
+
     def test_apple_socket_opt_out_checks_metadata_and_actual_mounts(self):
         environment = ['DOCKERFILES_SSH_AGENT_DISABLED=1', 'DOCKER_SOCKET_DISABLED=1']
         for ssh, mounts, error in ((False, [], None),

@@ -42,6 +42,7 @@ export CONTAINER_MEMORY
 export CONTAINER_BUILD_MEMORY
 export APPLE_WORKBENCH_IMAGE ?= hinoshiba/workbench:latest
 export APPLE_AI_IMAGE
+export DOCKER_AI_IMAGE
 export APPLE_MASK_IMAGE ?= alpine:3.22
 export DOCKER_CHILD_IMAGE ?= alpine:3.20
 export DOCKER_WORKBENCH_IMAGE

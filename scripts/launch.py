@@ -601,7 +601,7 @@ class Launcher:
                 and specs[0].get('Source') in (DOCKER_SOCKET_PATH, DESKTOP_PROXY_PATH)
                 and self.runtime.is_docker_desktop())
 
-    def check_docker_binds(self, record, agent):
+    def check_docker_binds(self, record, agent, *, check_socket):
         # Docker resolves bind sources on its daemon, which may live on another host.
         # A local realpath could identify an entirely different socket or directory.
         mounts = {Path(entry['Destination']): entry for entry in record.get('Mounts') or [] if entry.get('Destination')}
@@ -627,9 +627,8 @@ class Launcher:
 
         if self.o.mount and not shares_project(Path(self.o.mount)):
             raise RuntimeError('Existing container does not include the requested mount; use a new cname')
-        if self.o.docker_socket and self.o.docker_socket != 'n':
-            if not self.matches_docker_socket(record):
-                raise RuntimeError('Existing container does not match docker_socket; use a new cname')
+        if check_socket and not self.matches_docker_socket(record):
+            raise RuntimeError('Existing container does not match docker_socket; use a new cname')
         if agent:
             env = dict(item.split('=', 1) for item in record['Config']['Env'] or [] if '=' in item)
             destination = env.get('SSH_AUTH_SOCK', '')
@@ -650,14 +649,14 @@ class Launcher:
             if not ssh_disabled and (self.o.docker_ssh_agent or self.o.ssh_agent):
                 daemon_source = self.o.docker_ssh_agent or os.environ.get('DOCKERFILES_DOCKER_SSH_SOCK')
                 agent = self.docker_agent_source(self.o.ssh_agent, daemon_source)
-            check_binds = uses_docker and (
-                self.o.mount or agent or (self.o.docker_socket and not docker_disabled))
+            check_socket = uses_docker and bool(self.o.docker_socket) and not docker_disabled
+            check_binds = self.o.mount or agent or check_socket
             if not (disabled or check_binds or check_gpg_children):
                 return self.o.name
             if record is None:
                 record = self.runtime.inspect_container(self.o.name)
             if check_binds:
-                self.check_docker_binds(record, agent)
+                self.check_docker_binds(record, agent, check_socket=check_socket)
         if disabled:
             self.runtime.require_disabled_integrations(self.o.name, ssh_agent=ssh_disabled, docker_socket=docker_disabled,
                                                        ssh_files=self.o.ssh_files_disabled, gpg_files=gpg_files_disabled,
@@ -805,6 +804,11 @@ class Launcher:
                 early = images.returncode == 0 and not images.stdout.strip()
             if mode == 'auto' and not early and self.runtime.image_exists(self.o.image):
                 return None
+            if not self.runtime.apple_registry_matches_reference(self.o.image):
+                if mode == 'auto':
+                    return None
+                raise ValueError('Specify a fully qualified image name for apple_rootfs=y '
+                                 'when the native default registry is custom or unavailable')
             with cache_lock(cache):
                 delivery = Delivery.for_image(self.o.image, cache, initial_lookup=self.initial_image_lookup)
                 if delivery is None:
@@ -1072,7 +1076,9 @@ class Launcher:
                 # The config fetch may continue during the disk response setup.
                 pool = ThreadPoolExecutor(max_workers=2)
 
-                def begin_lookup():
+                def begin_lookup(settings):
+                    if not self.runtime.apple_registry_matches_reference(self.o.image, settings=settings):
+                        return
                     try:
                         self.initial_image_lookup = pool.submit(Delivery.resolve, self.o.image, config_pool=pool,
                                                                 cold_public_ai=self.o.ai)
@@ -1081,12 +1087,7 @@ class Launcher:
                         pass
 
                 try:
-                    if self.o.ai:
-                        begin_lookup()
-                        self.runtime.ensure(compact_kernel=True)
-                    else:
-                        # Only the process actually creating the native store starts the Workbench request.
-                        self.runtime.ensure(compact_kernel=True, on_new_store=begin_lookup)
+                    self.runtime.ensure(compact_kernel=True, on_new_store=begin_lookup)
                     if self.initial_image_lookup is not None:
                         wait([self.initial_image_lookup])
                 except BaseException:

@@ -14,6 +14,8 @@ Apple workbench 内の `docker` は、両エンジンで同じ arm64 イメー�
 
 Apple silicon Mac で公式イメージを初めて取得するとき、`make target=workbench` と、最新版 CLI を使う `make target=claude`・`make target=codex` は利用可能な準備済みディスクを自動で選びます。通常の OCI レイヤーから起動するには `make target=codex apple_rootfs=n` のように指定します。通常のイメージを取得済みの場合はそのイメージを使います。[両 CLI とプラグインの初回起動時間](apple-cold-first-command.md#公開-ai-の両-cli-とプラグインの実行時間)・[起動オプション](options.md)・[配布と検証](apple-rootfs-publication.md)
 
+Apple container の `registry.domain` を変更している場合、通常の `make target=codex` や `make target=workbench` はそのレジストリを使います。Docker Hub の公式イメージを選ぶには `make target=codex creater=docker.io/hinoshiba` と指定します。短縮名でレジストリを確認できないとき、準備済みディスクを必須にする `apple_rootfs=y` にはレジストリ名も指定してください。
+
 ## 基本的な使い方
 
 1. `<repository>/dockerfiles/<image name>/Dockerfile` を作成する

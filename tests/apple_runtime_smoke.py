@@ -5,9 +5,11 @@ import json
 import os
 from pathlib import Path
 import platform
+import pwd
 import re
 import shlex
 import shutil
+import signal
 import socket
 import subprocess
 import tempfile
@@ -324,7 +326,7 @@ def test_agent(directory, socket):
 
 
 @contextlib.contextmanager
-def docker_test_agent(docker, env, image, public_key):
+def docker_test_agent(docker, env, image, public_key, lifetime=180):
     # The Docker daemon resolves bind sources in its own VM. A private volume
     # gives only these test containers access to this second disposable agent.
     volume = subprocess.check_output([*docker, 'volume', 'create'], env=env, text=True).strip()
@@ -341,13 +343,13 @@ exec sudo -u fixture_agent ssh-agent -a /agent/ssh.sock bash -eu -c '
     ssh-add /tmp/fixture-key >/dev/null 2>&1
     rm /tmp/fixture-key
     mv /tmp/fixture-key.pub /agent/ready.pub
-    exec sleep 180
-'
+    exec sleep "$1"
+' agent "$2"
 """
         container = subprocess.check_output([
             *docker, 'run', '--pull', 'never', '--detach', '--network', 'none',
             '--mount', 'type=volume,source=' + volume + ',target=/agent',
-            '--entrypoint', '/bin/bash', image, '-c', setup, 'bash', str(os.getuid()),
+            '--entrypoint', '/bin/bash', image, '-c', setup, 'bash', str(os.getuid()), str(lifetime),
         ], env=env, text=True).strip()
         cleanup.callback(subprocess.run, [*docker, 'rm', '--force', container], env=env, check=True,
                          stdout=subprocess.DEVNULL)
@@ -449,7 +451,83 @@ docker run --rm --network none --user "$CHILD_USER" -v "$PWD:/project" --entrypo
         raise RuntimeError('Nested bind lost the host write or its read-only restriction')
 
 
-def smoke(image, child_image, docker_socket, docker_image, ai_image=None):
+def named_ai_roundtrip(engine, image, env, workspace, docker_socket, daemon_agent):
+    creator, _, tag = split_image(image)
+    guest_home = '/home/' + pwd.getpwuid(os.getuid()).pw_name
+    expected, other = ('fixture.pub', 'daemon.pub') if engine == 'apple' else ('daemon.pub', 'fixture.pub')
+    extra = workspace.parents[1] / ('extra share ' + engine)
+    extra.mkdir()
+    (extra / 'marker').write_text('named-session-mount')
+    for tool in ('claude', 'codex'):
+        name = 'df-named-ai-' + uuid.uuid4().hex[:12]
+        ready, finish, denied = (workspace / (name + suffix) for suffix in ('.ready', '.finish', '.denied'))
+        make = ['make', '-C', str(REPO), 'target=' + tool, 'engine=' + engine, 'auto_install=n',
+                'creater=' + creator, 'tag=' + tag, 'cname=' + name, 'work_dir=' + str(workspace),
+                'mount=' + str(extra), 'ssh_files=n', 'gpg_files=n', 'ssh_agent=' + env['SSH_AUTH_SOCK'],
+                'docker_socket=' + (docker_socket if engine == 'apple' else '/var/run/docker.sock'),
+                'docker_ssh_agent=' + daemon_agent, 'apple_rootfs=n', 'AI_TOOLS=on-demand',
+                'SKILLS_BOOTSTRAP=0', 'ECC_BOOTSTRAP=0']
+        start = shlex.join(['sh', '-ec', 'test "$(id -u)" = "$1"; test "$HOME" = "$2"; '
+                            'test "$PWD" = "$3"; touch "$4"; while test ! -f "$5"; do sleep 0.2; done',
+                            'start', str(os.getuid()), guest_home, str(workspace), str(ready), str(finish)])
+        check = shlex.join(['sh', '-ec', '''
+            test "$(id -u)" = "$1"
+            test "$(id -u)" != 0
+            test "$HOME" = "$2"
+            test "$PWD" = "$3"
+            test "$4" = 'two words'
+            command -v claude
+            command -v codex
+            ssh-keygen -l -f "$5" >/dev/null
+            ssh-keygen -l -f "$6" >/dev/null
+            ssh-add -T "$5"
+            if ssh-add -T "$6" >/dev/null 2>&1; then exit 1; fi
+            test "$(cat "$7/marker")" = named-session-mount
+            docker version --format '{{.Server.Version}}'
+        ''', 'attach', str(os.getuid()), guest_home, str(workspace), 'two words',
+                            str(workspace / expected), str(workspace / other), str(extra)])
+        with subprocess.Popen([*make, 'start', tool.upper() + '_CMD=' + start], env=env,
+                              stdin=subprocess.DEVNULL, start_new_session=True) as process:
+            try:
+                deadline = time.monotonic() + 120
+                while not ready.exists():
+                    if process.poll() is not None or time.monotonic() >= deadline:
+                        raise RuntimeError(f'{engine} {tool} did not start as the expected user')
+                    time.sleep(0.2)
+                subprocess.run([*make, 'attach', 'cmd=' + check], env=env, check=True, timeout=60)
+                other_socket = env['SSH_AUTH_SOCK'] if engine == 'apple' else daemon_agent
+                for option, value, diagnostic in (('docker_socket', other_socket, 'docker_socket'),
+                                                  ('docker_ssh_agent', '/var/run/docker.sock', 'docker_ssh_agent'),
+                                                  ('mount', str(extra.parent), 'requested mount')):
+                    attempt = subprocess.run([*make, 'attach', option + '=' + value,
+                                              'cmd=' + shlex.join(['touch', str(denied)])],
+                                             env=env, capture_output=True, text=True, timeout=60)
+                    if attempt.returncode == 0 or diagnostic not in attempt.stderr or denied.exists():
+                        raise RuntimeError(f'{engine} {tool} did not reject changed {option} before execution')
+                subprocess.run([*make, 'attach', 'cmd=' + check], env=env, check=True, timeout=60)
+                root_check = shlex.join(['sh', '-ec', 'test "$(id -u)" = 0'])
+                subprocess.run([*make, 'attach', 'root=y', 'cmd=' + root_check],
+                               env=env, check=True, timeout=60)
+            finally:
+                finish.touch()
+                try:
+                    process.wait(timeout=20)
+                except subprocess.TimeoutExpired:
+                    with contextlib.suppress(ProcessLookupError):
+                        os.killpg(process.pid, signal.SIGTERM)
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        with contextlib.suppress(ProcessLookupError):
+                            os.killpg(process.pid, signal.SIGKILL)
+                        process.wait(timeout=5)
+                    subprocess.run([*make, 'stop'], env=env, check=True, timeout=60)
+            if process.returncode != 0:
+                raise RuntimeError(f'{engine} {tool} exited with {process.returncode}')
+        print(f'{engine} {tool}: verified named startup, attach, explicit root and all three mismatches', flush=True)
+
+
+def smoke(image, child_image, docker_socket, docker_image, ai_image=None, docker_ai_image=None):
     if platform.system() != 'Darwin' or platform.machine() != 'arm64':
         raise RuntimeError('Run on an Apple silicon Mac with Apple container and a local Docker daemon')
     creator, target, tag = split_image(image)
@@ -474,6 +552,11 @@ def smoke(image, child_image, docker_socket, docker_image, ai_image=None):
         docker_env.pop(key, None)
     subprocess.run(['docker', '--host', 'unix://' + docker_socket, 'image', 'inspect', child_image],
                    env=docker_env, stdout=subprocess.DEVNULL, check=True)
+    if docker_ai_image:
+        if not ai_image or split_image(docker_ai_image)[1] != 'claude-codex':
+            raise ValueError('Named AI checks require both Apple and Docker <creator>/claude-codex:<tag> images')
+        subprocess.run(['docker', '--host', 'unix://' + docker_socket, 'image', 'inspect', docker_ai_image],
+                       env=docker_env, stdout=subprocess.DEVNULL, check=True)
 
     if docker_image:
         docker = ['docker', '--host', 'unix://' + docker_socket]
@@ -557,6 +640,13 @@ def smoke(image, child_image, docker_socket, docker_image, ai_image=None):
         subprocess.run([*make, 'docker_socket=' + docker_socket, 'cmd=' + no_agent], env=env, check=True)
         with test_agent(private, socket) as public_key:
             shutil.copy2(public_key, workspace / 'fixture.pub')
+            if docker_ai_image:
+                endpoint = 'unix://' + docker_socket
+                named_env = {**env, 'SSH_AUTH_SOCK': str(socket), 'DOCKER_HOST': endpoint}
+                with docker_test_agent(['docker', '--host', endpoint], named_env, docker_ai_image,
+                                       workspace / 'daemon.pub', lifetime=1800) as daemon_agent:
+                    for engine, selected in (('apple', ai_image), ('docker', docker_ai_image)):
+                        named_ai_roundtrip(engine, selected, named_env, workspace, docker_socket, daemon_agent)
             missing_agent_alias_roundtrip(make, {**env, 'SSH_AUTH_SOCK': str(socket)}, home, workspace / 'fixture.pub')
             retained_socket_roundtrip(launch, env, docker_socket)
             command = shlex.join(['bash', str(workspace / 'check.sh'), *child, str(os.getuid())])
@@ -683,5 +773,8 @@ if __name__ == '__main__':
     parser.add_argument('--docker-image', help='Also verify a Docker Desktop workbench image and socket metadata')
     parser.add_argument('--ai-image', default=os.environ.get('APPLE_AI_IMAGE'),
                         help='Also verify SSH signing and offline compilers in both Apple AI launchers')
+    parser.add_argument('--docker-ai-image', default=os.environ.get('DOCKER_AI_IMAGE'),
+                        help='With --ai-image, verify named Claude and Codex sessions on both engines')
     options = parser.parse_args()
-    smoke(options.image, options.child_image, options.docker_socket, options.docker_image, options.ai_image)
+    smoke(options.image, options.child_image, options.docker_socket, options.docker_image, options.ai_image,
+          options.docker_ai_image)
