@@ -836,6 +836,27 @@ elif argv[:1] == ["run"]:
                     self.assertIn(str(self.work), mounts)
                     self.assertEqual(self.envs(call).get('DOCKERFILES_GPG_FILES_DISABLED'), '1' if disabled else None)
 
+    def test_named_ai_attach_passes_gpg_policy_to_children_on_both_engines(self):
+        marker = 'DOCKERFILES_GPG_FILES_DISABLED'
+        for target in ('claude', 'codex'):
+            for option, inherited, disabled in (('', '', False), ('n', '', True), ('', '1', True)):
+                for engine in ('docker', 'apple'):
+                    with self.subTest(target=target, engine=engine, option=option, inherited=inherited):
+                        env = dict(self.env, DF_ENGINE=engine, DF_TARGET=target, DF_CNAME='named-ai',
+                                   DF_REPO=str(REPO), DF_WORK_DIR=str(self.work), DF_GPG_FILES=option)
+                        env[marker] = inherited
+                        with mock.patch.dict(os.environ, env, clear=True), \
+                                mock.patch('container_runtime.apple_supported', return_value=True):
+                            runtime = Runtime(engine)
+                            launcher = Launcher(Options(), runtime)
+                            record = {'configuration': {'ssh': False, 'mounts': [], 'initProcess': {'environment': []}}}
+                            with mock.patch.object(runtime, 'lookup_container', return_value=('running', record)), \
+                                    mock.patch.object(runtime, 'exec') as execute:
+                                launcher.attach()
+                        options, command = execute.call_args.args
+                        self.assertEqual(self.envs(options).get(marker), '1' if disabled else None)
+                        self.assertEqual(command, ['named-ai', '/bin/bash'])
+
     def test_gpg_file_opt_out_keeps_explicit_project_mount_on_creation_and_reuse(self):
         home = str(self.home)
         shared = str(self.home / '.gnupg')

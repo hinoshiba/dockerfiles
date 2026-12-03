@@ -121,7 +121,7 @@ Docker Desktop 経由の転送は Desktop 側の Agent 設定を使用します�
 
 ホストで鍵を追加した直後など、署名の検証時に GnuPG が読み取り専用の信頼データベースの更新を求めた場合は、Workbench の作成前にホストで `gpg --check-trustdb` を実行してください。
 
-この設定を使う作業には `gpg_files=n` を指定して作成した名前付きコンテナを選んでください。以前の設定のコンテナに接続した場合は、新しい `cname` が必要な旨を表示します。
+既存の名前付き Workbench にこの設定で接続するには、作成時にも `gpg_files=n` を指定します。以前の設定で作成した Workbench には新しい `cname` が必要です。Claude・Codex 自体には GPG ファイルの自動共有がありません。`make attach target=codex cname=… gpg_files=n`（Claude では `target=claude`）を実行すると、すでに起動中の AI コンテナでも、そのシェルから起動する子 Workbench に設定を引き継ぎます。
 
 ### Workbench から Docker の子にディレクトリやソケットを渡す
 

@@ -955,6 +955,8 @@ class Launcher:
                 return
             checked_container = self.check_reuse(record)
         options = self.terminal_options()
+        if self.o.ai and self.o.gpg_files_disabled:
+            self.env(options, 'DOCKERFILES_GPG_FILES_DISABLED', '1')
         if self.o.target == 'workbench' and self.o.docker_backend == 'docker':
             options += ['--env', 'WORKBENCH_DOCKER_BACKEND=docker']
         self.runtime.exec(options, [checked_container, *self.command(attach=True)])
