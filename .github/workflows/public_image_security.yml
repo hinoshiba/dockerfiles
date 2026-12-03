@@ -1,0 +1,39 @@
+name: Public image security
+
+on:
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [workbench, claude-codex]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Download the pinned Trivy Linux release
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 \
+            -o trivy.tar.gz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+      - name: Verify the release SHA-256
+        working-directory: ${{ runner.temp }}
+        run: echo 'c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy.tar.gz' | sha256sum --check --strict
+      - name: Extract the verified scanner
+        working-directory: ${{ runner.temp }}
+        run: tar -xzf trivy.tar.gz trivy
+      - name: Scan the public Linux arm64 image
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          python3 scripts/check_public_image.py "$IMAGE" --trivy "$RUNNER_TEMP/trivy" \
+            --cache-dir "$RUNNER_TEMP/trivy-cache" --summary "$GITHUB_STEP_SUMMARY"
