@@ -1,0 +1,24 @@
+name: Set up the image builder
+description: Start BuildKit with optional QEMU emulation for cross-platform builds.
+inputs:
+  emulation:
+    description: Register QEMU on a runner that builds non-native images.
+    required: false
+    default: 'false'
+outputs:
+  name:
+    description: Name of the Buildx builder created for this job.
+    value: ${{ steps.builder.outputs.name }}
+runs:
+  using: composite
+  steps:
+    - name: Set up QEMU
+      if: inputs.emulation == 'true'
+      uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+      with:
+        image: docker.io/tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0 # qemu-v10.2.3-68
+    - name: Set up Buildx
+      id: builder
+      uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      with:
+        driver-opts: image=docker.io/moby/buildkit@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c # v0.35.1

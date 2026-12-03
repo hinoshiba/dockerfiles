@@ -79,6 +79,13 @@ Dockerfile を直接使う場合は `scripts/image_build.py <image>` が出力�
 
 週次配布と master への push では、配布対象に workbench と claude-codex の両方が含まれると、amd64 と arm64 の各ネイティブランナーで両ターゲットをまとめてビルドします。共通ステージはアーキテクチャごとに 1 回実行し、両イメージで同じレイヤーを使います。片方だけに関係する変更は、そのイメージだけを配布します。週次と push が重なったときは同じ配布先のジョブをキューで順に実行し、順番が来た時点のデフォルトブランチからビルドします。実際に配布したコミットはジョブのサマリーに記録します。[Docker Buildx Bake](https://docs.docker.com/build/bake/targets/)・[GitHub Actions のキュー](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
 
+BuildKit と QEMU を更新するときは、次のコマンドで公式タグの OCI index の `Digest` と、`linux/amd64`、`linux/arm64` の両方のマニフェストを確認します。対応するリリースタグでも同じ index を指すことを確認し、共通アクションの digest とリリース名を PR で更新します。PR 検証と公開はこの設定を共有します。[共通アクション](../.github/actions/setup-image-builder/action.yml)・[Docker の設定](https://docs.docker.com/build/ci/github-actions/configure-builder/)
+
+```sh
+docker buildx imagetools inspect docker.io/moby/buildkit:buildx-stable-1
+docker buildx imagetools inspect docker.io/tonistiigi/binfmt:latest
+```
+
 PR の検証用ワークフローを変更すると全 8 イメージで検証します。テストだけの変更で master にイメージを再配布することはありません。Workbench の設定ファイルと検証用ワークフローを同時に変更した場合は、全 8 イメージを検証し、Workbench だけを配布します。
 
 リポジトリのルートから PR の検証対象（`images`）、master への push で実行する配布ジョブ（`publish_groups`）、各イメージのタグとバージョン引数を確認できます。
