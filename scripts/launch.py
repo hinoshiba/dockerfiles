@@ -148,6 +148,14 @@ class Launcher:
         # Apple reads this variable from the caller on every run or start.
         os.environ['SSH_AUTH_SOCK'] = source
 
+    @staticmethod
+    def docker_agent_source(source, daemon_source):
+        if daemon_source:
+            return daemon_source
+        if source and platform.system() == 'Darwin':
+            return '/run/host-services/ssh-auth.sock'
+        return source
+
     def ssh(self, args):
         if self.o.ssh_files_disabled:
             self.env(args, 'DOCKERFILES_SSH_FILES_DISABLED', '1')
@@ -165,8 +173,8 @@ class Launcher:
             self.env(args, 'DOCKERFILES_DOCKER_SSH_SOCK', daemon_source or '/run/host-services/ssh-auth.sock')
             if self.o.docker_ssh_agent:
                 self.env(args, 'DOCKERFILES_DOCKER_SSH_EXPLICIT', '1')
-        if self.runtime.engine == 'docker' and daemon_source:
-            source = daemon_source
+        if self.runtime.engine == 'docker':
+            source = self.docker_agent_source(source, daemon_source)
         if not source:
             return
         if self.runtime.engine == 'apple':
@@ -176,13 +184,8 @@ class Launcher:
             fingerprint = hashlib.sha256(os.fsencode(source)).hexdigest()
             args.extend(['--label', SSH_SOURCE_LABEL + '=' + fingerprint])
         else:
-            if daemon_source:
-                # daemon_source belongs to the Docker host, which may be a
-                # different VM. A caller-side stat would reject valid paths.
-                pass
-            elif platform.system() == 'Darwin':
-                source = '/run/host-services/ssh-auth.sock'
-            elif not is_socket(source):
+            # The daemon source may belong to another VM and need not exist locally.
+            if not daemon_source and platform.system() != 'Darwin' and not is_socket(source):
                 raise RuntimeError('SSH agent socket not found: ' + source)
             # Docker Desktop exposes its agent bridge as root:root 0660.
             # Generic images run with --user and have no guest setup entrypoint.
@@ -505,14 +508,67 @@ class Launcher:
                 return host_path.resolve() == path.resolve()
         return False
 
+    def check_docker_workbench_binds(self, record, agent):
+        # Docker resolves bind sources on its daemon, which may live on another host.
+        # A local realpath could identify an entirely different socket or directory.
+        mounts = {Path(entry['Destination']): entry for entry in record['Mounts']}
+
+        def bind_source(destination):
+            entry = mounts.get(destination)
+            if entry and entry['Type'] == 'bind':
+                return Path(entry['Source'])
+            return None
+
+        def shares_project(project):
+            for parent in (project, *project.parents):
+                if parent not in mounts:
+                    continue
+                source = bind_source(parent)
+                if source == parent:
+                    return True
+                # Desktop sometimes reports its VM's host-sharing prefix for the
+                # project. Daemon sockets must retain their exact daemon paths.
+                desktop_path = Path('/host_mnt') / parent.relative_to('/')
+                return source == desktop_path and self.runtime.is_docker_desktop()
+            return False
+
+        if self.o.mount and not shares_project(Path(self.o.mount)):
+            raise RuntimeError('Existing container does not include the requested mount; use a new cname')
+        if self.o.docker_socket and self.o.docker_socket != 'n':
+            if bind_source(Path('/var/run/docker.sock')) != Path(self.o.docker_socket):
+                raise RuntimeError('Existing container does not match docker_socket; use a new cname')
+        if agent:
+            env = dict(item.split('=', 1) for item in record['Config']['Env'] or [] if '=' in item)
+            destination = env.get('SSH_AUTH_SOCK', '')
+            if (not destination or bind_source(Path(destination)) != Path(agent)
+                    or env.get('DOCKERFILES_DOCKER_SSH_SOCK') != agent):
+                raise RuntimeError('Existing container does not match the requested Docker SSH agent; '
+                                   'use the same docker_ssh_agent or a new cname')
+
     def check_reuse(self, record=None):
         ssh_disabled = self.ssh_disabled()
         docker_disabled = self.o.docker_socket == 'n' and (self.o.ai or self.o.target == 'workbench')
-        if ssh_disabled or docker_disabled or self.o.ssh_files_disabled:
+        disabled = ssh_disabled or docker_disabled or self.o.ssh_files_disabled
+        if self.runtime.engine == 'docker':
+            agent = ''
+            if not ssh_disabled and (self.o.docker_ssh_agent or self.o.ssh_agent):
+                daemon_source = self.o.docker_ssh_agent or os.environ.get('DOCKERFILES_DOCKER_SSH_SOCK')
+                agent = self.docker_agent_source(self.o.ssh_agent, daemon_source)
+            check_binds = self.o.target == 'workbench' and (
+                self.o.mount or agent or (self.o.docker_socket and not docker_disabled))
+            if not (disabled or check_binds):
+                return self.o.name
+            if record is None:
+                record = self.runtime.inspect_container(self.o.name)
+            if check_binds:
+                self.check_docker_workbench_binds(record, agent)
+        if disabled:
             self.runtime.require_disabled_integrations(self.o.name, ssh_agent=ssh_disabled, docker_socket=docker_disabled,
                                                        ssh_files=self.o.ssh_files_disabled, record=record)
-        if self.runtime.engine != 'apple' or not record:
-            return
+        if self.runtime.engine == 'docker':
+            return record['Id']
+        if not record:
+            return self.o.name
         config = record['configuration']
         if self.o.mount and not self.apple_shares_path(config, Path(self.o.mount)):
             raise RuntimeError('Existing container does not include the requested mount; use a new cname')
@@ -530,6 +586,7 @@ class Launcher:
             if not config['ssh']:
                 raise RuntimeError('Existing container was created without an SSH agent; use a new cname')
             self.check_saved_agent(config, os.path.abspath(self.o.ssh_agent), explicit=True)
+        return self.o.name
 
     @staticmethod
     def check_saved_agent(config, source, *, explicit=False):
@@ -606,19 +663,18 @@ class Launcher:
             if state:
                 if native_socket:
                     raise RuntimeError('This name already exists; attach to it or choose a fresh cname for the native session')
-                self.check_reuse(record)
+                container = self.check_reuse(record)
                 if state == 'running':
-                    return True
+                    return container
                 if self.runtime.engine == 'apple' and record['configuration']['ssh']:
                     source, _ = self.host_ssh_agent()
                     self.check_saved_agent(record['configuration'], source)
                     self.use_apple_agent(source)
-                self.runtime.start(self.o.name)
-                return False
+                self.runtime.start(container)
+                return None
         with contextlib.ExitStack() as resources:
             prepared = self.prepared_root(resources)
             self.launch_guest(testing, native_socket, prepared, command_on_attach)
-        return False
 
     def prepared_root(self, resources):
         mode = getattr(self.o, 'apple_rootfs', 'n')
@@ -880,16 +936,16 @@ class Launcher:
             sys.path[:] = original_paths
             signal.signal(signal.SIGTERM, previous)
 
-    def attach(self, *, checked_running=False):
-        if not checked_running:
+    def attach(self, *, checked_container=None):
+        if checked_container is None:
             state, record = self.runtime.lookup_container(self.o.name)
             if state != 'running':
                 return
-            self.check_reuse(record)
+            checked_container = self.check_reuse(record)
         options = self.terminal_options()
         if self.o.target == 'workbench' and self.o.docker_backend == 'docker':
             options += ['--env', 'WORKBENCH_DOCKER_BACKEND=docker']
-        self.runtime.exec(options, [self.o.name, *self.command(attach=True)])
+        self.runtime.exec(options, [checked_container, *self.command(attach=True)])
 
     def ensure_runtime(self, action):
         compact_kernel = (self.runtime.engine == 'apple' and action in ('install', 'all', 'start', 'test', 'check_health', 'native-workbench')
@@ -956,9 +1012,9 @@ class Launcher:
         elif self.o.docker_backend != 'docker' and os.environ.get('DF_NATIVE_IMAGES') and action in ('start', 'test'):
             raise ValueError('Use make native-workbench for a foreground native session')
         elif action == 'all':
-            already_running = self.start(command_on_attach=self.o.target == 'workbench' and not self.o.daemon)
+            checked_container = self.start(command_on_attach=self.o.target == 'workbench' and not self.o.daemon)
             if not self.o.daemon and not self.o.ai:
-                self.attach(checked_running=already_running and self.runtime.engine == 'apple')
+                self.attach(checked_container=checked_container)
         elif action == 'test':
             self.start(testing=True)
         elif action in ('start', 'attach', 'build', 'pull'):

@@ -89,4 +89,20 @@ printf '%s\n' 'set -e; ssh-add -T disposable.pub; test -f "$HOME/.ssh/config"; t
 restricted='set -e; test "$DOCKERFILES_SSH_FILES_DISABLED" = 1; test ! -e "$HOME/.ssh/config"; test ! -e "$HOME/.ssh/known_hosts"; test ! -e "$HOME/.ssh/private-fixture"; ssh-add -T disposable.pub'
 printf '%s\n' "$restricted" | make d-attach ssh_files=n
 printf '%s\n' "$restricted" | DOCKERFILES_SSH_FILES_DISABLED=1 make d-attach ssh_files=y
+
+# Keep the agent process running as the project UID while varying only the
+# forwarded socket's permissions, as a VM-side bridge can do.
+check_signing_groups() {
+    printf 'set -e\ntest "$(id -G)" = "%s"\nssh-add -T disposable.pub\n' "$1" | make d-attach
+}
+socket_group=0
+if [[ $gid == 0 ]]; then socket_group=65534; fi
+docker exec "$agent_container" chown "0:$socket_group" /agent/private/socket
+docker exec "$agent_container" chmod 666 /agent/private/socket
+check_signing_groups "$gid"
+docker exec "$agent_container" chmod 660 /agent/private/socket
+check_signing_groups "$gid $socket_group"
+docker exec "$agent_container" chmod 600 /agent/private/socket
+if make d-attach </dev/null >"$workspace/permission-check.log" 2>&1; then exit 1; fi
+grep -Fq 'project user cannot write to the configured SSH agent socket' "$workspace/permission-check.log"
 printf 'All four generated projects and disposable agent signing passed.\n'

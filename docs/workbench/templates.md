@@ -13,7 +13,7 @@
 
 プロジェクトは `/src` に読み書き可能でマウントします。コンテナ内で UID/GID に対応するアカウントを準備してから、呼び出し元の UID/GID でコマンドを実行します。生成物の所有者を保ち、大きなプロジェクトでの再帰的な所有者変更を省きます。Git 設定と SSH ディレクトリは存在する場合に読み取り専用で渡します。Docker デーモンが参照できる絶対パスを使用してください。workbench からは通常 `~/git` または `~/work` を使用します。
 
-SSH Agent には workbench から引き継いだ `DOCKERFILES_DOCKER_SSH_SOCK` を優先します。macOS から Docker Desktop を直接使う場合は Desktop のブリッジを利用します。転送すると、必要に応じてゲストユーザーの補助グループにソケットの GID を加えます。Desktop のブリッジでは GID 0 のファイルにもグループ権限でアクセスできます。`DOCKERFILES_SSH_AGENT_DISABLED=1 make d-attach` で Agent 転送を無効にできます。[Docker Desktop の SSH Agent 転送](https://docs.docker.com/desktop/features/networking/networking-how-tos/#ssh-agent-forwarding)
+SSH Agent には workbench から引き継いだ `DOCKERFILES_DOCKER_SSH_SOCK` を優先します。macOS から Docker Desktop を直接使う場合は Desktop のブリッジを利用します。生成したコンテナはゲストユーザーの UID/GID でソケットの書き込み権限を確認し、ソケットの所有グループへの参加が必要な場合だけ、その GID を加えます。それでも書き込めない場合は、プロジェクトのコマンドを起動する前にエラーを返します。Desktop のブリッジでは GID 0 のファイルにもグループ権限でアクセスできます。`DOCKERFILES_SSH_AGENT_DISABLED=1 make d-attach` で Agent 転送を無効にできます。[Docker Desktop の SSH Agent 転送](https://docs.docker.com/desktop/features/networking/networking-how-tos/#ssh-agent-forwarding)
 
 生成したプロジェクトで `make d-attach ssh_files=n` を使うと、SSH Agent を利用しながらホストの SSH ファイル共有を省けます。`ssh_files=n` で起動した workbench からは同じ設定を引き継ぎます。この動作を含むのは変更後のテンプレートで生成した Makefile です。
 

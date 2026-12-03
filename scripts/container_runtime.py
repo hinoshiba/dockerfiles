@@ -412,12 +412,15 @@ class Runtime:
         platform_name = self.call(['version', '--format', '{{.Server.Platform.Name}}'], capture=True).stdout.strip()
         return platform_name == 'Docker Desktop' or platform_name.startswith('Docker Desktop ')
 
+    def inspect_container(self, name: str):
+        command = ['inspect', '--', name] if self.engine == 'apple' else ['container', 'inspect', '--', name]
+        return json.loads(self.call(command, capture=True).stdout)[0]
+
     def require_disabled_integrations(self, name: str, *, ssh_agent: bool, docker_socket: bool, ssh_files: bool,
                                       record=None):
         """Named containers retain their original mounts and environment on reuse."""
         if record is None:
-            command = ['inspect', '--', name] if self.engine == 'apple' else ['container', 'inspect', name]
-            record = json.loads(self.call(command, capture=True).stdout)[0]
+            record = self.inspect_container(name)
         if self.engine == 'apple':
             config = record['configuration']
             environment = config['initProcess']['environment']
