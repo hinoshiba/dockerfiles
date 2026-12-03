@@ -405,7 +405,7 @@ def progress(directory, tool, now):
     return Progress(state, received, total, seconds, eta)
 
 
-def ready_packages(directory, *, warm=False):
+def ready_packages(directory, *, warm=False, wait=True):
     started = time.monotonic()
     while True:
         now = time.monotonic()
@@ -419,7 +419,7 @@ def ready_packages(directory, *, warm=False):
                                        all(item.state == 'verified' or item.eta <= remaining for item in pending))
         else:
             should_wait = any(VM_HEAD_START < item.eta <= remaining + VM_HEAD_START for item in tools.values())
-        if not should_wait or not remaining:
+        if not wait or not should_wait or not remaining:
             break
         time.sleep(min(0.1, remaining))
     summary = ', '.join(f'{name}={item.state}({item.received}/{item.total}B,{item.seconds:.1f}s)'
@@ -431,7 +431,7 @@ def ready_packages(directory, *, warm=False):
     reused = [name for name, item in tools.items() if item.reused]
     if reused:
         print('[runtime] Reused verified npm archives: ' + ', '.join(reused), file=sys.stderr)
-    return bool(verified or (not warm and any(item.state == 'transfer' and item.received for item in tools.values())))
+    return bool(verified or (wait and not warm and any(item.state == 'transfer' and item.received for item in tools.values())))
 
 
 class Pending:
@@ -454,9 +454,9 @@ class Pending:
         self.process = None
         self.seeds = None
 
-    def staging_directory(self):
+    def staging_directory(self, timeout=1):
         try:
-            if self.process and select.select([self.process.stdout], [], [], 1)[0]:
+            if self.process and select.select([self.process.stdout], [], [], timeout)[0]:
                 line = self.process.stdout.readline(32768)
                 if line.endswith('\n'):
                     return Path(json.loads(line))
@@ -464,15 +464,15 @@ class Pending:
             pass
         return None
 
-    def ready(self):
+    def ready(self, *, wait=True):
         if self.seeds is not None:
             return self.seeds
         packages = plugins = None
-        staging = self.staging_directory()
+        staging = self.staging_directory() if wait else self.staging_directory(timeout=0)
         if staging is not None:
             directory = staging / 'packages'
             if directory.is_dir():
-                if ready_packages(directory, warm=self.warm):
+                if ready_packages(directory, warm=self.warm, wait=wait):
                     packages = directory
                 with contextlib.suppress(BrokenPipeError):
                     self.process.stdin.write('H')

@@ -106,6 +106,7 @@ class Launcher:
         self.runtime = runtime or Runtime(self.o.engine, self.o.auto_install)
         self.mount_sources = {}
         self.initial_image_lookup = None
+        self.native_ai = None
 
     def check_target(self):
         if not self.o.target:
@@ -513,9 +514,11 @@ class Launcher:
         if not self.o.localimg:
             try:
                 self.runtime.pull(self.o.image, for_run=for_run)
+                return True
             except subprocess.CalledProcessError:
                 self.runtime.inspect_image_entrypoint(self.o.image)
                 print('[warn] Pull failed; using cached image ' + self.o.image, file=sys.stderr)
+        return False
 
     def build(self):
         context, dockerfile, target = build_layout(self.o.repo, self.o.image_target)
@@ -743,7 +746,7 @@ class Launcher:
                 return None
         with contextlib.ExitStack() as resources:
             prepared = self.prepared_root(resources)
-            self.launch_guest(testing, native_socket, prepared, command_on_attach)
+            self.launch_guest(testing, native_socket, prepared, command_on_attach, resources=resources)
 
     def prepared_root(self, resources):
         mode = getattr(self.o, 'apple_rootfs', 'n')
@@ -752,7 +755,7 @@ class Launcher:
         if (mode == 'n' or self.runtime.engine != 'apple' or self.o.localimg
                 or self.o.image_target not in ('workbench', 'claude-codex')):
             return None
-        from apple_rootfs import Delivery, PreparedGuest, cache_lock, cache_path, guest_volume, reclaim
+        from apple_rootfs import Delivery, NativeAI, PreparedGuest, cache_lock, cache_path, guest_volume, reclaim
         from http.client import HTTPException
         attempt = contextlib.ExitStack()
         try:
@@ -775,6 +778,10 @@ class Launcher:
                 return None
             with cache_lock(cache):
                 delivery = Delivery.for_image(self.o.image, cache, initial_lookup=self.initial_image_lookup)
+                if isinstance(delivery, NativeAI):
+                    if mode == 'auto' and early and not os.path.lexists(self.o.home / '.shared_ai_cache'):
+                        self.native_ai = delivery
+                    delivery = None
                 if delivery is None:
                     if mode == 'auto':
                         return None
@@ -863,13 +870,60 @@ class Launcher:
                 plugins = False
         return packages, plugins
 
-    def launch_guest(self, testing, native_socket, prepared, command_on_attach):
+    def native_ai_pull(self, resources):
+        from apple_ai_packages import prefetch
+        image = self.o.image
+        candidate = self.native_ai
+        from http.client import HTTPException
+        staging = None
+        try:
+            packages, plugins = self.ai_prefetch_options(candidate)
+            if packages or plugins:
+                labels = candidate.config['config'].get('Labels') or {}
+                direct = packages and labels.get('io.hinoshiba.apple-ai-direct-seeds') == '1'
+                # The native pull also needs room to store and expand its layers.
+                staging = resources.enter_context(prefetch(packages, plugins, direct=direct,
+                                                  cache=self.runtime.new_apple_init[0], rootfs_bytes=8 * 1024**3))
+        except (OSError, ValueError, KeyError, TypeError, HTTPException):
+            pass
+        if not self.pull(for_run=True) or staging is None or staging.process is None:
+            return image, None
+        packages_path, plugins_path = staging.ready(wait=False)
+        if not (packages_path or plugins_path):
+            return image, None
+        pinned = image
+        try:
+            if '@' not in image:
+                pinned = 'localhost/df-native-ai-' + os.urandom(16).hex() + '@' + candidate.index
+                # Only this launch owns the alias. Register cleanup before tagging
+                # in case the Apple daemon completes a request during interruption.
+                resources.callback(self.runtime.call, ['image', 'delete', pinned], check=False, capture=True)
+                self.runtime.call(['image', 'tag', image, pinned], capture=True)
+            command = self.runtime.call(['image', 'inspect', pinned], capture=True)
+            [record] = json.loads(command.stdout)
+            [variant] = [v for v in record['variants'] if v['platform'] in (
+                {'os': 'linux', 'architecture': 'arm64'}, {'os': 'linux', 'architecture': 'arm64', 'variant': 'v8'})]
+            descriptor = record['configuration']['descriptor']
+            if (descriptor['digest'] != candidate.index or descriptor['mediaType'] != 'application/vnd.oci.image.index.v1+json'
+                    or variant['digest'] != candidate.arm['digest'] or variant['config'].get('os') != 'linux'
+                    or variant['config'].get('architecture') != 'arm64'):
+                return image, None
+        except (OSError, KeyError, TypeError, ValueError, subprocess.CalledProcessError):
+            return image, None
+        return pinned, (packages_path, plugins_path, direct)
+
+    def launch_guest(self, testing, native_socket, prepared, command_on_attach, *, resources=None):
+        image = prepared.image if prepared else self.o.image
+        seeds = None
         if not testing and not prepared:
-            if self.o.localimg:
+            if self.native_ai is not None:
+                image, seeds = self.native_ai_pull(resources)
+            elif self.o.localimg:
                 self.build()
             elif not native_socket or not self.runtime.image_exists(self.o.image):
                 self.pull(for_run=True)
-        image = prepared.image if prepared else self.o.image
+        if prepared and self.o.ai:
+            seeds = (prepared.ai_packages, prepared.ai_plugins, prepared.ai_packages and prepared.delivery.supports_direct_ai_seeds)
         args = ['--volume', prepared.volume + ':/'] if prepared else []
         self.mount_sources.clear()
         if self.o.gpg_files_disabled:
@@ -914,14 +968,16 @@ class Launcher:
                     args.extend(['--label', 'io.github.hinoshiba.native-session=' + native_socket.parent.name])
             elif self.o.ai:
                 self.ai_options(args)
-                if prepared and prepared.ai_packages:
-                    self.mount(args, prepared.ai_packages, AI_PACKAGE_MOUNT, readonly=True)
-                    self.env(args, 'DOCKERFILES_AI_PACKAGE_SEEDS', '1')
-                    if prepared.delivery.supports_direct_ai_seeds:
-                        self.env(args, 'DOCKERFILES_AI_DIRECT_SEEDS', '1')
-                if prepared and prepared.ai_plugins:
-                    self.mount(args, prepared.ai_plugins, AI_PLUGIN_MOUNT, readonly=True)
-                    self.env(args, 'DOCKERFILES_AI_PLUGIN_SEEDS', '1')
+                if seeds:
+                    packages, plugins, direct = seeds
+                    if packages:
+                        self.mount(args, packages, AI_PACKAGE_MOUNT, readonly=True)
+                        self.env(args, 'DOCKERFILES_AI_PACKAGE_SEEDS', '1')
+                        if direct:
+                            self.env(args, 'DOCKERFILES_AI_DIRECT_SEEDS', '1')
+                    if plugins:
+                        self.mount(args, plugins, AI_PLUGIN_MOUNT, readonly=True)
+                        self.env(args, 'DOCKERFILES_AI_PLUGIN_SEEDS', '1')
             elif not self.o.root:
                 args.extend(['--user', str(self.o.uid) + ':' + str(os.getgid())])
                 self.env(args, 'HOME', '/tmphome')

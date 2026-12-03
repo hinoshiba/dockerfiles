@@ -5,6 +5,7 @@ import contextlib
 import ctypes
 import fcntl
 import gzip
+from functools import cached_property
 from http.client import HTTPException
 import hashlib
 import io
@@ -186,6 +187,40 @@ def saved_reference(path, limit=2 * 1024**2):
         return None
 
 
+def read_config(reader, canonical):
+    manifest = reader.json('manifests', canonical)
+    config = reader.json('blobs', manifest['config'])
+    if config.get('os') != 'linux' or config.get('architecture') != 'arm64':
+        raise ValueError('Incorrect canonical image platform')
+    settings = config.get('config', {})
+    if not isinstance(settings, dict) or not isinstance(settings.get('Labels') or {}, dict):
+        raise ValueError('Malformed canonical OCI image settings')
+    return config
+
+
+
+class NativeAI:
+    def __init__(self, registry, index, arm):
+        self.registry = registry
+        self.index = index
+        self.arm = arm
+
+    @cached_property
+    def config(self):
+        return read_config(self.registry, self.arm)
+
+    @classmethod
+    def from_index(cls, registry, index):
+        if (index.get('schemaVersion') != 2 or index.get('mediaType') != INDEX
+                or any(item.get('artifactType') for item in index.get('manifests', []))):
+            return None
+        [arm] = [item for item in index['manifests'] if arm64(item)]
+        if arm.get('mediaType') != MANIFEST or arm['platform'].get('variant') not in (None, 'v8'):
+            return None
+        raw = registry.metadata['index'].encode('utf-8')
+        return cls(registry, 'sha256:' + hashlib.sha256(raw).hexdigest(), arm)
+
+
 class Delivery:
     def __init__(self, registry, layer, logical_size, allocated_size, config):
         self.registry = registry
@@ -223,7 +258,11 @@ class Delivery:
             restored = cls.restore_metadata(registry, image, cache, previous, expected)
             if restored:
                 return restored
-        return cls.from_index(image, registry, index, config_pool=config_pool)
+        delivery = cls.from_index(image, registry, index, config_pool=config_pool)
+        if (delivery is None and cold_public_ai and is_public_composite(registry)
+                and registry.repository == 'hinoshiba/claude-codex'):
+            return NativeAI.from_index(registry, index)
+        return delivery
 
     @classmethod
     def restore_metadata(cls, registry, image, cache, record, expected):
@@ -268,16 +307,6 @@ class Delivery:
         if len(matches) != 1:
             raise ValueError('Apple root filesystem is ambiguous or references a different release')
 
-        def read_config(reader):
-            manifest = reader.json('manifests', canonical)
-            config = reader.json('blobs', manifest['config'])
-            if config.get('os') != 'linux' or config.get('architecture') != 'arm64':
-                raise ValueError('Incorrect canonical image platform')
-            settings = config.get('config', {})
-            if not isinstance(settings, dict) or not isinstance(settings.get('Labels') or {}, dict):
-                raise ValueError('Malformed canonical OCI image settings')
-            return config
-
         pending_config = None
         if config_pool is not None:
             # These immutable descriptors share the index's pull-only token.
@@ -285,7 +314,7 @@ class Delivery:
             reader = Registry(image)
             reader.token = registry.token
             reader.metadata = registry.metadata
-            pending_config = config_pool.submit(read_config, reader)
+            pending_config = config_pool.submit(read_config, reader, canonical)
         artifact = source.json('manifests', matches[0])
         if (matches[0].get('mediaType') != MANIFEST or canonical.get('mediaType') != MANIFEST
                 or ref(artifact.get('config', {})) != descriptor(b'{}', 'application/vnd.oci.empty.v1+json')
@@ -301,7 +330,7 @@ class Delivery:
         if not 1024**2 <= allocated <= 16 * 1024**3 or not allocated <= logical <= 1024**4:
             raise ValueError('Unsafe Apple root filesystem geometry')
         compact = compact_layer(index, canonical, layer, artifact.get('annotations', {}).get(XZ_MANIFEST), logical, allocated)
-        delivery = cls(registry, compact or layer, logical, allocated, pending_config or read_config(source))
+        delivery = cls(registry, compact or layer, logical, allocated, pending_config or read_config(source, canonical))
         if compact is not None:
             delivery.legacy_layer = layer
         return delivery
@@ -336,9 +365,9 @@ class Delivery:
             if not template.is_file():
                 raise
             return delivery
-        if delivery is None:
+        if delivery is None or isinstance(delivery, NativeAI):
             saved.unlink(missing_ok=True)
-            return None
+            return delivery
         if delivery.legacy_layer and existing_template(cache, delivery.legacy_layer) is not None:
             delivery.layer = delivery.legacy_layer
         return delivery
