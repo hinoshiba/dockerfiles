@@ -1,0 +1,44 @@
+# Apple silicon での権限・依存関係の確認（2026-12-03）
+
+Apple M1 Pro、Apple container 1.0.0、Docker Desktop Engine 29.5.3 で確認した。SSH 署名には、Mac 側と Docker daemon 側で別々に作成した使い捨て鍵を使用した。
+
+## 使う機能と渡す権限
+
+| 用途 | 選択と影響 |
+| --- | --- |
+| 1Password Agent だけで署名 | `make target=workbench ssh_files=n`。選択した Agent で署名できる。ホストの SSH 設定・鍵ファイルをマウントする既定の使い方も選べる。読み取り専用で共有した秘密鍵はゲストから読み出せる。 |
+| SSH が不要な作業 | `ssh_agent=n ssh_files=n` で Agent 転送と SSH ファイルの自動共有の両方を省く。`mount` と `work_dir` には、作業に渡してよい場所を指定する。 |
+| Docker や Compose の子コンテナ | 共有した Docker ソケットで接続先 daemon を操作できる。子からの読み取り専用マウントと、親に渡した daemon の操作権限は独立している。`docker_socket=n` でソケットの自動共有を省ける。 |
+| 既存の名前付きゲスト | 別の Agent や daemon を使う場合は `cname` を変える。古い Apple ゲストで明示した Agent を照合できない場合も、新しい名前で起動できる。 |
+| 個人データを使わない試験 | 専用の空の HOME を使う。Workbench の既定共有には GPG の鍵、Docker 認証用ファイル、読み書き可能な AI の状態も含まれる。 |
+
+## 実機で確認した項目
+
+| 項目 | 観測結果 |
+| --- | --- |
+| Apple の Agent とファイル | `SSH_AUTH_SOCK` と 1Password と同形式の `IdentityAgent` の別名から、非 root で `ssh-add -T` が成功。許容した Agent と異なる明示指定での再接続を拒否し、元の Agent を指定した接続では再び署名できた。通常の `known_hosts` 更新は Mac に反映され、テスト用のシンボリックリンクとハードリンクは両エンジンで読み取り専用だった。[PR #506](https://github.com/hinoshiba/dockerfiles/pull/506) |
+| 再起動・子コンテナ | Apple Workbench の同じ起動への再接続と、停止・再起動を確認。Docker の run/create、Compose、Dev Containers、入れ子の Make を使用し、親子の鍵選択、空白を含むパス、ホストへの書き戻し、読み取り専用 bind、ソケットの所有者・モードを確認した。[PR #506](https://github.com/hinoshiba/dockerfiles/pull/506) |
+| Docker の名前付きゲスト | 指定した bind、daemon socket、daemon 側の SSH Agent を再利用時に照合。一致時は署名と子コンテナ起動に成功し、不一致時は拒否した。停止中のゲストは不一致時に停止状態を維持した。[PR #511](https://github.com/hinoshiba/dockerfiles/pull/511) |
+| 生成プロジェクト | 4言語の生成プロジェクトをテスト。非 root ユーザーからアクセスできる Agent に補助 GID を追加せず、Desktop 相当のグループ書き込みが必要な場合だけ追加して署名できた。[PR #510](https://github.com/hinoshiba/dockerfiles/pull/510) |
+| Docker ソケットの継承 | 候補ポリシーを含む arm64 イメージで Workbench の一般ユーザーと root、Claude と Codex の一般ユーザーを確認。4通りすべてで無効設定の継承と明示的な socket 指定の両方が通った。有効時は実 daemon のバージョンを照会した。[PR #514](https://github.com/hinoshiba/dockerfiles/pull/514) |
+| 日常の操作 | 通常の Apple routing、環境変数と Make での Docker 固定、終了コードと仲介プロセスの終了を確認した。`.ai-ignore` のファイル・ディレクトリのマスクは Apple と Docker の両方で有効だった。Screen の標準・カスタム設定で各2回起動した。 |
+
+再実行には `make check` と [Apple の受け入れテスト](apple-acceptance.md) を使う。1Password アプリ本体のロック解除・承認 UI と個人の実鍵は対話確認の対象である。
+
+## 公開イメージのスキャン
+
+Trivy 0.77.0 の脆弱性 DB（2026-12-03 01:13 UTC）を使い、下記 OCI index の linux/arm64 を Apple ストアから書き出して確認した。各イメージの判定は Critical 26件、High 354件だった。再確認には、対象を `container image save --platform linux/arm64` で書き出し、新規ディレクトリへ展開して `trivy image --input <展開先> --scanners vuln --severity CRITICAL,HIGH` を実行する。
+
+| イメージ | 検証した OCI index |
+| --- | --- |
+| Workbench | `sha256:be7383e7dae41353bdcf60013a0fa0fab77e4dc348a82675ca72c9fa3e841919` |
+| Claude/Codex | `sha256:0420c25c7471f098a58ad5e33065c1de48f68f5dabab6d605c24afa6740d5263` |
+
+| 検出対象 | 評価 |
+| --- | --- |
+| Ubuntu の Critical 26件・High 327件 | すべて開発用カーネルヘッダー `linux-libc-dev` の照合結果だった。ゲストで使用する実行中のカーネルは Apple または Docker が提供するもので、そのバージョン・修正状況は別途評価する。 |
+| npm の High 25件 | Node 26.14.0 の候補で同梱 npm の依存を再スキャンし、High 19件まで減少した。残る19件は npm 同梱の `tar`。互換性を保つ上流更新と公開イメージの再スキャンを追跡する。[Issue #512](https://github.com/hinoshiba/dockerfiles/issues/512) |
+| Python の High 1件 | pip の SBOM にある setuptools 70.3.0 に一致した。pip に同梱された部分は `pkg_resources` で、アドバイザリの対象である `setuptools.package_index` は現在の Python 環境に見つからなかった。[上流の対象モジュール](https://github.com/pypa/setuptools/security/advisories/GHSA-5rjg-fvgr-3xxf) |
+| Compose の High 1件と追加調査 | Go モジュール `x/net` に一致したが、公式 govulncheck のバイナリ解析では対象 HTML パーサーのシンボルは見つからなかった。別途、OpenTelemetry の2件は対象シンボルを確認した。標準 CLI の設定、影響を受ける条件、公式安定版更新後の確認方法を記録した。[Issue #516](https://github.com/hinoshiba/dockerfiles/issues/516) |
+
+ブランチ統合前のコード一式と当時の `origin/master` の履歴717コミットを Gitleaks 8.30.1 の既定ルールでスキャンし、該当は0件だった。
