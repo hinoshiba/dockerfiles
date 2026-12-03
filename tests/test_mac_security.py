@@ -88,6 +88,16 @@ class MacSecurityTests(unittest.TestCase):
                 self.assertEqual('CVE-2026-114409' in out.getvalue(), bool(expected))
                 if expected:
                     self.assertIn('Docker Desktop.app を 4.97.0 以降', out.getvalue())
+        with patch.object(audit.platform, 'system', return_value='Darwin'), \
+                patch.object(audit.shutil, 'which', return_value=audit.CLI_PATHS[0]), \
+                patch.object(audit, 'cli_version', return_value=(1, 1, 9)), \
+                patch.object(audit, 'running_server', return_value=((1, 7, 0), '')), \
+                patch.object(audit, 'desktop_version', return_value=(4, 45, 2)), contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(audit.main(), 1)
+            rows = out.getvalue().splitlines()
+            self.assertEqual(rows[:3], ['Apple container CLI 1.1.9', 'Apple container API server 1.7.0', 'Docker Desktop.app 4.45.2'])
+            self.assertEqual([row.split()[1] for row in rows if row.startswith('該当 ')],
+                             ['GHSA-xwgf-4rc5-p4m4', 'CVE-2026-114409', 'CVE-2026-123082'])
         with patch.object(audit.platform, 'system', return_value='Linux'), patch.object(audit, 'read_command') as command, \
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(audit.main(), 0)
