@@ -5,6 +5,8 @@ import contextlib
 import concurrent.futures
 import os
 import importlib.util
+import contextlib
+import hashlib
 import json
 import subprocess
 import socket
@@ -92,6 +94,60 @@ class NativeSessionTests(unittest.TestCase):
         self.assertEqual(Session('true', ['tool:1'], memory='1G').memory, '1G')
         with self.assertRaisesRegex(ValueError, 'native_memory'):
             Session('true', ['tool:1'], memory='4G')
+
+    def test_index_offer_requires_one_arm64_member_in_the_complete_local_index(self):
+        index_type = 'application/vnd.oci.image.index.v1+json'
+        manifest_type = 'application/vnd.oci.image.manifest.v1+json'
+        member = 'sha256:' + 'a' * 64
+        arm = dict(mediaType=manifest_type, digest=member, platform=dict(os='linux', architecture='arm64'))
+        x86 = dict(arm, digest='sha256:' + 'b' * 64, platform=dict(os='linux', architecture='amd64'))
+        other_arm = dict(arm, digest='sha256:' + 'c' * 64, platform=dict(os='linux', architecture='arm64', variant='v9'))
+        alias = dict(other_arm, platform=dict(os='Linux', architecture='AARCH64'))
+        for entries, damaged, valid in [([arm, x86], '', True), ([arm, other_arm], '', False),
+                                        ([arm, alias], '', False),
+                                        ([x86], '', False), ([arm, dict(x86, platform={})], '', False),
+                                        ([arm, dict(x86, mediaType=index_type)], '', False),
+                                        ([arm, x86], 'changed', False), ([arm, x86], 'symlink', False),
+                                        ([arm, x86], 'missing', False), ([arm, x86], 'legacy', True),
+                                        ([arm, x86], 'status-list', False), ([arm, x86], 'status-conflict', False)]:
+            with self.subTest(entries=entries, damaged=damaged), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                store = root / 'content/blobs/sha256'
+                store.mkdir(parents=True)
+                raw = json.dumps(dict(mediaType=index_type, schemaVersion=2, manifests=entries)).encode()
+                checksum = hashlib.sha256(raw).hexdigest()
+                blob = store / checksum
+                if damaged == 'symlink':
+                    source = root / 'different-file'
+                    source.write_bytes(raw)
+                    blob.symlink_to(source)
+                elif damaged != 'missing':
+                    blob.write_bytes(b'x' * len(raw) if damaged == 'changed' else raw)
+                desc = dict(mediaType=index_type, size=len(raw), digest='sha256:' + checksum)
+                # Apple inspect only reports the loaded member, including in the ambiguous fixture.
+                image = [dict(configuration=dict(descriptor=desc), variants=[arm])]
+                session = Session('true', ['tool:1'], automatic=True)
+                session.session_id = 'fixture'
+                status = {'status': 'running', 'paths': {'appRoot': str(root)}}
+                if damaged == 'legacy':
+                    status = {'status': 'running', 'appRoot': str(root)}
+                elif damaged == 'status-list':
+                    status = []
+                elif damaged == 'status-conflict':
+                    status['appRoot'] = '/different-store'
+
+                def native(*args):
+                    data = status if args[:2] == ('system', 'status') else image
+                    return subprocess.CompletedProcess(args, 0, json.dumps(data).encode())
+                with mock.patch.object(session, 'cli', side_effect=native), contextlib.ExitStack() as cleanup:
+                    session.cleanup = cleanup
+                    if valid:
+                        _, index_offer, variant_offer = session.pin('tool:1')
+                        self.assertEqual((index_offer, variant_offer), (desc['digest'], member))
+                    else:
+                        with self.assertRaisesRegex(ValueError, 'unique'):
+                            session.pin('tool:1')
+                        self.assertFalse(session.pinned)
 
     def test_automatic_route_declines_an_ambiguous_arm64_index_before_pinning(self):
         digest = 'sha256:' + 'd' * 64
