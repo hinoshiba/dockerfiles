@@ -83,7 +83,7 @@ Apple container 1.0.0 は、ディレクトリとその直下の単一ファイ�
 `ssh_agent=<socket>` の明示指定、`ssh -G github.com` が返す使用可能な
 `IdentityAgent`、`SSH_AUTH_SOCK` の順に選びます。これにより、macOS の標準 Agent と
 1Password を併用している場合も GitHub 向けの設定を利用できます。別のホスト向けの
-Agent を使う場合は `ssh_agent` を指定してください。
+Agent を使う場合は `ssh_agent` を指定してください。設定先のソケットが見つからない場合や、Agent が終了して接続を受け付けなくなった場合は、ログイン Agent にフォールバックし、通常の `SSH_AUTH_SOCK` で利用できます。新規コンテナでは、欠落したプロバイダーのパスにログイン Agent を割り当てません。以前の起動で作られた名前付きコンテナには作成時のマウントが残るため、該当する場合は別の `cname` で起動してください。Apple で 1Password の起動を必須にする場合は、`ssh_agent` に実際の 1Password ソケットを明示すると、指定先に接続できないときに起動を中断します。確認には Unix ソケットの接続と切断だけを使います。
 ([1Password の Agent 設定](https://www.1password.dev/ssh/agent/compatibility))
 
 Apple container では `--ssh` を使用し、コンテナ内の `SSH_AUTH_SOCK` は実行環境が設定します。
@@ -110,6 +110,8 @@ daemon から参照できないため、既定では従来の Docker Desktop 用
 `docker_ssh_agent=/path/on/docker/host/agent.sock` でその daemon から見えるパスを指定します。
 この情報は `DOCKERFILES_DOCKER_SSH_SOCK` として workbench とその子コンテナに引き継ぎます。
 
+名前付きの Workbench、Claude、Codex に `make attach` する際に `docker_socket`、`docker_ssh_agent`、または `mount` を明示すると、作成時の割り当てと照合します。別の接続先やプロジェクトを使う場合は新しい `cname` で起動してください。
+
 Docker Desktop 経由の転送は Desktop 側の Agent 設定を使用します。Apple 側の
 `ssh_agent` を指定しても、Desktop 側の Agent が自動で同じものへ切り替わるわけではありません。
 1Password の鍵が必要な場合は、期待する公開鍵を読み取り専用で渡し、親と子のそれぞれで
@@ -128,6 +130,7 @@ Docker Desktop 経由の転送は Desktop 側の Agent 設定を使用します�
 `~/git` と `~/work` のプロジェクトは Mac と workbench に同じ絶対パスで共有されます。
 それ以外のプロジェクトを使う場合は、Mac で実際のプロジェクトディレクトリに移動してから次のように起動します。
 名前付き VM のマウントと Docker 側の Agent は作成時に決まるため、設定を変えるときは新しい `cname` を選んでください。
+Docker 側の Agent だけを委譲する場合、子では通常の `SSH_AUTH_SOCK` を使用できます。子の SSH 設定に使用できない別名があっても、親から同じ `SSH_AGENT_ALIAS` と転送先のデーモンソケットを引き継いだ場合や `ssh_agent` で転送元を明示した場合に限って、その別名を追加します。
 Docker エンジンの名前付き workbench でも、`start`・`attach` 時の明示的な `mount`、`docker_socket`、`docker_ssh_agent` を既存の bind と照合します。ソケットには作成時と同じデーモン側のパスを指定してください。
 
 ```sh

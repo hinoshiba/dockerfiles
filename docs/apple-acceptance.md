@@ -12,6 +12,7 @@ SSH・Docker の権限境界と公開 arm64 イメージの依存関係は、[20
 | --- | --- |
 | Make の互換性 | `make check` の launcher テストで build・pull・test・start・attach・stop、名前・タグ、root、TTY、終了コード、ポートの loopback 公開を確認。workbench の `cmd` は Bash として、Claude/Codex の `ARGS` は引用符とドル記号を保った引数として届く |
 | Apple workbench → Docker | `make check-apple` で一般ユーザーの UID と sudo、Docker サーバー疎通、`docker compose run`、`devcontainer up/exec`、内側の `make test engine=docker` を実行。スペースを含む共有パスに書いたファイルが Mac に戻る。Make 経由で作成したファイルはホストの利用者が所有する |
+| 名前付き Claude・Codex の再接続 | Apple と Docker で `cname` を付けて起動し、別の端末から同じ `docker_socket`・`docker_ssh_agent`・`mount` を指定して `make attach`。テスト鍵による `ssh-add -T` と `docker version` が成功する。3項目を一つずつ別の値にするとコマンド実行前に拒否し、元の設定で再接続できる |
 | 保持した workbench の再起動 | 一般ユーザーのまま Docker サーバーのバージョンを取得し、標準と `IdentityAgent` の両方から署名する。同じ VM への再接続と、停止・再起動でブート ID が変わった後に同じ操作を繰り返し、Mac 側ソケットの所有者とモードを照合する |
 | Docker 子への bind mount | `tests/apple_runtime_smoke.py --image <Apple の Workbench> --docker-image <Docker の Workbench>` で、親と子に別々の使い捨て Agent を用意する。子の `docker run`、`docker create`、Compose と生成プロジェクトで選んだ鍵だけが署名できること、子から Docker API が応答すること、共有パスの読み書きと読み取り専用指定を確認する |
 | SSH・1Password | 実機テストは使い捨ての鍵と Agent で、Apple の `SSH_AUTH_SOCK` と OpenSSH の `IdentityAgent` 用の別名から署名・検証する。Docker Desktop のブリッジは別経路。実際に利用者の鍵が選ばれることは下記の対話確認で検証する |
