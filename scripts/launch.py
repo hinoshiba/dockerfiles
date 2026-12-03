@@ -86,6 +86,20 @@ def is_socket(path):
         return False
 
 
+def ssh_agent_listens(path):
+    if not path or not is_socket(path):
+        return False
+    # An agent that exited can leave a socket inode. Connect without issuing
+    # any agent protocol request, so no identities or signatures are requested.
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(0.25)
+            client.connect(path)
+        return True
+    except OSError:
+        return False
+
+
 class Launcher:
     def __init__(self, options=None, runtime=None):
         self.o = options or Options()
@@ -149,19 +163,32 @@ class Launcher:
                     if value not in ('none', 'SSH_AUTH_SOCK', '$SSH_AUTH_SOCK'):
                         configured = os.path.expandvars(os.path.expanduser(value))
                     break
-        source = self.o.ssh_agent or (configured if configured and is_socket(configured) else '')
-        if not source:
+        if self.o.ssh_agent:
+            source = self.o.ssh_agent
+        elif configured and ssh_agent_listens(configured):
+            return (os.path.abspath(configured) if self.runtime.engine == 'apple' else configured), configured
+        else:
             source = os.environ.get('SSH_AUTH_SOCK', '')
-            if source:
-                # A login agent is usable on its own socket, not as the missing identity provider.
+            # An enclosing guest may have established this alias for a daemon
+            # endpoint which cannot be inspected from the current namespace.
+            parent_daemon = os.environ.get('DOCKERFILES_DOCKER_SSH_SOCK')
+            if (self.runtime.engine != 'docker' or not parent_daemon
+                    or (self.o.docker_ssh_agent and self.o.docker_ssh_agent != parent_daemon)
+                    or configured != os.environ.get('SSH_AGENT_ALIAS')):
                 configured = ''
         if source and self.runtime.engine == 'apple':
             source = os.path.abspath(source)
+            self.require_apple_agent(source)
         return source, configured
 
     @staticmethod
+    def require_apple_agent(source):
+        if not ssh_agent_listens(source):
+            raise RuntimeError('SSH agent socket not found or not accepting connections; set ssh_agent to a live host agent socket')
+
+    @staticmethod
     def use_apple_agent(source):
-        if not source or not is_socket(source):
+        if not source:
             raise RuntimeError('SSH agent socket not found; set ssh_agent to a live host agent socket')
         # Apple reads this variable from the caller on every run or start.
         os.environ['SSH_AUTH_SOCK'] = source
@@ -617,6 +644,8 @@ class Launcher:
             if not config['ssh']:
                 raise RuntimeError('Existing container was created without an SSH agent; use a new cname')
             self.check_saved_agent(config, os.path.abspath(self.o.ssh_agent), explicit=True)
+            if running:
+                self.require_apple_agent(os.path.abspath(self.o.ssh_agent))
         return self.o.name
 
     @staticmethod

@@ -8,6 +8,7 @@ import platform
 import re
 import shlex
 import shutil
+import socket
 import subprocess
 import tempfile
 import time
@@ -206,12 +207,15 @@ def missing_agent_alias_roundtrip(make, env, home, public_key):
     config = home / '.ssh/config'
     original = config.read_bytes()
     missing = home / '.1password/unavailable.sock'
+    with socket.socket(socket.AF_UNIX) as unavailable:
+        unavailable.bind(str(missing))
     try:
         config.write_text(f'Host github.com\n    IdentityAgent "{missing}"\n')
         command = ('set -eu; test -S "$SSH_AUTH_SOCK"; test -z "${SSH_AGENT_ALIAS:-}"; '
                    + 'test ! -S ' + shlex.quote(str(missing)) + '; ssh-add -T ' + shlex.quote(str(public_key)))
         subprocess.run([*make, 'docker_socket=n', 'cmd=' + command], env=env, check=True, timeout=120)
     finally:
+        missing.unlink()
         config.write_bytes(original)
 
 

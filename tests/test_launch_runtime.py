@@ -172,26 +172,34 @@ class NestedAgentTests(unittest.TestCase):
         self.assertIn('SSH_AUTH_SOCK=/run/custom-agent.sock', args)
         self.assertNotIn('/run/old-agent.sock', ' '.join(args))
 
-    def test_nested_identity_agent_alias_mount_uses_daemon_source(self):
+    def test_nested_identity_agent_alias_requires_a_selected_or_inherited_provider(self):
         configured = '/Users/example/.1password/agent.sock'
         daemon = '/run/host-services/ssh-auth.sock'
         output = subprocess.CompletedProcess([], 0, stdout='identityagent ' + configured + '\n')
-        with patch.dict(os.environ, {'DOCKERFILES_DOCKER_SSH_SOCK': daemon}), \
-                patch('launch.shutil.which', return_value='ssh'), \
-                patch('launch.Path.is_file', return_value=True), \
-                patch('launch.platform.system', return_value='Linux'), \
-                patch('launch.is_socket', return_value=False), \
-                patch('launch.subprocess.run', return_value=output) as run:
-            args = []
-            self.launcher.ssh(args)
-        self.assertEqual(run.call_args.args[0], ['ssh', '-F', '/Users/example/.ssh/config', '-G', 'github.com'])
-        self.assertIn('type=bind,src=' + daemon + ',dst=' + configured, args)
-        self.assertIn('SSH_AGENT_ALIAS=' + configured, args)
+        for explicit, inherited_alias, inherited_daemon, requested_daemon, alias in (
+                ('', configured, daemon, '', True), ('/run/explicit-host.sock', '', daemon, '', True),
+                ('', '/unrelated.sock', daemon, '', False), ('', '', daemon, '', False),
+                ('', '', '', daemon, False), ('', configured, '', daemon, False),
+                ('', configured, '/old/daemon.sock', daemon, False), ('', configured, daemon, daemon, True)):
+            self.options.ssh_agent = explicit
+            self.options.docker_ssh_agent = requested_daemon
+            env = {'SSH_AGENT_ALIAS': inherited_alias, 'DOCKERFILES_DOCKER_SSH_SOCK': inherited_daemon}
+            with self.subTest(env=env, requested=requested_daemon, explicit=explicit), patch.dict(os.environ, env), \
+                    patch('launch.shutil.which', return_value='ssh'), patch('launch.Path.is_file', return_value=True), \
+                    patch('launch.ssh_agent_listens', return_value=False) as probe, \
+                    patch('launch.subprocess.run', return_value=output) as run:
+                args = []
+                self.launcher.ssh(args)
+            self.assertEqual(run.call_args.args[0], ['ssh', '-F', '/Users/example/.ssh/config', '-G', 'github.com'])
+            self.assertIn('SSH_AUTH_SOCK=' + daemon, args)
+            self.assertEqual('type=bind,src=' + daemon + ',dst=' + configured in args, alias)
+            self.assertEqual('SSH_AGENT_ALIAS=' + configured in args, alias)
+            self.assertNotIn(daemon, [call.args[0] for call in probe.call_args_list])
 
     def test_apple_workbench_passes_desktop_hint_for_nested_launchers(self):
         self.runtime.engine = 'apple'
         with patch.dict(os.environ, {'SSH_AUTH_SOCK': '/run/parent-agent.sock'}), \
-                patch('launch.is_socket', return_value=True), patch('launch.shutil.which', return_value=None):
+                patch('launch.ssh_agent_listens', return_value=True), patch('launch.shutil.which', return_value=None):
             args = []
             self.launcher.ssh(args)
         self.assertIn('DOCKERFILES_DOCKER_SSH_SOCK=/run/host-services/ssh-auth.sock', args)
@@ -222,7 +230,7 @@ class NestedAgentTests(unittest.TestCase):
         self.options.target = 'codex'
         self.options.ai = True
         with patch.dict(os.environ, {'SSH_AUTH_SOCK': '/run/parent-agent.sock'}), \
-                patch('launch.is_socket', return_value=True), patch('launch.shutil.which', return_value=None):
+                patch('launch.ssh_agent_listens', return_value=True), patch('launch.shutil.which', return_value=None):
             args = []
             self.launcher.ssh(args)
         self.assertIn('DOCKERFILES_DOCKER_SSH_SOCK=/run/host-services/ssh-auth.sock', args)

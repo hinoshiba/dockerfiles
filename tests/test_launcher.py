@@ -16,7 +16,7 @@ from unittest import mock
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts"))
-from launch import Launcher, Options, SSH_SOURCE_LABEL, guest_gpg_policy_mount
+from launch import Launcher, Options, SSH_SOURCE_LABEL, guest_gpg_policy_mount, ssh_agent_listens
 from container_runtime import GPG_MOUNT_LABEL, GPG_POLICY_MOUNT, Runtime
 
 
@@ -45,7 +45,8 @@ class FakeRuntime:
 
 class LauncherCLITests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix="dockerfiles-launcher-")
+        # Keep even the full configured alias path within the Unix socket limit on macOS.
+        self.tmp = tempfile.TemporaryDirectory(prefix="dockerfiles-launcher-", dir=Path("/tmp").resolve())
         self.addCleanup(self.tmp.cleanup)
         self.base = Path(self.tmp.name)
         self.home = self.base / "home with spaces"
@@ -627,6 +628,7 @@ elif argv[:1] == ["run"]:
         path = self.base / name
         sock = socket.socket(socket.AF_UNIX)
         sock.bind(str(path))
+        sock.listen(64)
         self.addCleanup(sock.close)
         return path
 
@@ -672,6 +674,7 @@ elif argv[:1] == ["run"]:
         agent_path = self.base / "agent.sock"
         agent = socket.socket(socket.AF_UNIX)
         agent.bind(str(agent_path))
+        agent.listen()
         self.addCleanup(agent.close)
         call = self.apple_launch(SSH_AUTH_SOCK=str(agent_path))
         self.assertIn("--ssh", call)
@@ -723,6 +726,9 @@ elif argv[:1] == ["run"]:
                 with mock.patch.dict(os.environ, env, clear=True):
                     launcher = Launcher(Options(), runtime)
                     launcher.attach()
+                    with mock.patch('launch.ssh_agent_listens', return_value=False):
+                        with self.assertRaisesRegex(RuntimeError, 'not accepting connections'):
+                            launcher.attach()
                     launcher.o.ssh_agent = str(other)
                     with self.assertRaisesRegex(RuntimeError, 'selected for this retained container'):
                         launcher.attach()
@@ -823,14 +829,33 @@ elif argv[:1] == ["run"]:
         self.assertEqual(self.apple_runtime.environment["SSH_AUTH_SOCK"], str(override))
         self.assertEqual(self.mounts(call)[str(configured)], (str(override), False))
 
+    def test_agent_readiness_probe_sends_no_protocol_bytes(self):
+        path = self.base / 'probe.sock'
+        with socket.socket(socket.AF_UNIX) as server:
+            server.bind(str(path))
+            server.listen()
+            server.settimeout(1)
+            self.assertTrue(ssh_agent_listens(str(path)))
+            connection, _ = server.accept()
+            with connection:
+                self.assertEqual(connection.recv(1), b'')
+
     def test_unavailable_configured_agent_does_not_alias_or_pin_the_login_agent(self):
         configured = self.configured_agent()
         configured.unlink()
         ambient = str(self.agent_socket('login.sock'))
-        for entry in ('absent', 'regular'):
+        for entry in ('absent', 'regular', 'stale'):
             with self.subTest(entry=entry):
                 if entry == 'regular':
                     configured.touch()
+                elif entry == 'stale':
+                    configured.unlink()
+                    stale = self.base / 'disconnected.sock'
+                    with socket.socket(socket.AF_UNIX) as client:
+                        client.bind(str(stale))
+                    configured.symlink_to(stale)
+                    with self.assertRaisesRegex(RuntimeError, 'not accepting connections'):
+                        self.apple_launch(DF_SSH_AGENT=str(configured), SSH_AUTH_SOCK=ambient)
                 run = self.apple_launch(DF_AUTORM='n', DF_TEST_IDENTITY_AGENT=str(configured), SSH_AUTH_SOCK=ambient)
                 self.assertEqual(self.apple_runtime.environment['SSH_AUTH_SOCK'], ambient)
                 self.assertIn('--ssh', run)
