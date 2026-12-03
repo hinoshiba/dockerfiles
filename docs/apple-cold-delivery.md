@@ -102,6 +102,42 @@ Apple ライブラリの新規ストアで、1 回目は gzip → zstd、2 回�
 
 リリース側で展開済み EXT4 を生成する手順と追加容量は、[Apple 向けルートファイルシステムの配布](apple-rootfs-publication.md) を参照してください。
 
+### Apple container 1.7.1 のストリーミング展開
+
+Apple container 1.7.1 が利用する Containerization 0.54.0 は、zstd を固定長の入出力バッファで復号して tar リーダーに渡します。以前の一時 tar が不要になったため、同じ公開 Workbench を Apple M1 Pro・macOS 26.5.2 で再測定しました。通常の OCI 経路を使用します。[Apple の zstd 実装](https://github.com/apple/containerization/blob/0.54.0/Sources/ContainerizationArchive/ZstdArchiveSource.swift#L32-L85)・[EXT4 への適用順](https://github.com/apple/containerization/blob/0.54.0/Sources/Containerization/Image/Unpacker/EXT4Unpacker.swift#L99-L140)
+
+公開 index `2978a19b…` の arm64 マニフェスト `5652ba44…` に含まれる 30 層を、順序・設定 JSON・tar バイト列を保って zstd 1.5.7 レベル 3 に変換しました。各 gzip と再復号した zstd の SHA-256 が同じ位置の DiffID に一致しました。配布レイヤーは 859,098,300 B から 752,792,457 B に減少（12.4%）し、展開 tar の合計は 3,273,754,112 B でした。最大の Rust 層だけで gzip 301,106,019 B、zstd 260,338,995 B、展開後 1,482,395,648 B です。[全層のハッシュ・バイト数と各試行](benchmarks/workbench-oci-zstd.json)
+
+毎回空の HOME と Apple ストアを起動し、バージョン別の公式 VM init・カーネル・同じ arm64 イメージをループバック HTTP で配信しました。各試行で受信した descriptor とディスクを確認し、通常の `make test` で非 root ユーザーの Cargo、rustfmt、sudo、Vim 用ディレクトリを確認しました。配布元ファイルを事前にハッシュ検証し、Mac のページキャッシュには手を加えていません。帯域制限は全アプリレイヤーの合算で、WAN の往復遅延や Docker Hub の応答待ちは含みません。
+
+| Apple CLI | 配布帯域 | 形式 | 回数 | HTTP 応答期間 | 取得＋EXT4 展開 | 空の状態から最初のコマンド完了 |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| 1.7.1 | ループバック無制限 | gzip | 3 | 1.54 秒 | 16.53 秒 | 19.41 秒 |
+| 1.7.1 | ループバック無制限 | zstd | 3 | 1.33 秒 | 23.77 秒 | 27.13 秒 |
+| 1.7.1 | 200 Mbps | gzip | 2 | 34.37 秒 | 56.50 秒 | 59.75 秒 |
+| 1.7.1 | 200 Mbps | zstd | 2 | 30.12 秒 | 52.40 秒 | 55.53 秒 |
+| 1.0.0 | ループバック無制限 | gzip | 1 | 1.54 秒 | 28.02 秒 | 31.58 秒 |
+| 1.0.0 | ループバック無制限 | zstd | 1 | 1.32 秒 | 25.57 秒 | 28.43 秒 |
+
+時刻は各形式の中央値です。HTTP 応答期間は配布元が最初のアプリ応答を開始してから最後の応答を送り終えるまでです。取得＋展開は公式 `container image pull` 呼び出し全体、最初のコマンド完了は専用ストアの起動直前からゲスト検査完了までです。1.0.0 は各 1 回の互換性確認です。
+
+1.7.1 の 200 Mbps 条件では、zstd にするとコマンド完了が 4.22 秒（7.1%）短縮しました。無制限では 7.72 秒（39.8%）長くなり、転送量の削減は両条件での起動短縮につながりませんでした。通常 OCI は gzip を継続します。既定の準備済み EXT4 は別の転送経路です。
+
+比較を再実行するには、対象の index・arm64 マニフェスト・config・レイヤーと VM init がある `source_store`、作業用ディレクトリ `scratch`、対象 CLI に対応する公式 `kernel` と `vminit` を指定します。サービスが停止している専用の Apple Silicon ログインで実行してください。帯域制限下では最後のコマンドに `--publisher-mbps 200` を加えます。
+
+```sh
+published_index=sha256:2978a19b2965a9909390d6b65951bddb6dd61cd4df3ba89d1439ac34d3a1381c
+python3 tests/prepare-workbench-zstd.py \
+  --source-blobs "$source_store/content/blobs/sha256" \
+  --index "$published_index" --output "$scratch/publisher"
+
+python3 tests/benchmark-cold-first-command.py \
+  --case gzip workbench local/workbench:gzip --case zstd workbench local/workbench:zstd \
+  --inventory "$scratch/publisher/inventory.json" --inventory-blobs "$scratch/publisher/blobs/sha256" \
+  --source-store "$source_store" --kernel "$kernel" --vminit "$vminit" \
+  --scratch "$scratch" --samples 3 --output "$scratch/results.json"
+```
+
 ## 準備済み workbench ディスクの圧縮サイズと復元時間
 
 M1 Pro・macOS 26.5.2 で、workbench の準備済み EXT4 を格納する同じ GNU sparse tar（3,557,447,680 B）を比較しました。元の gzip は 878,342,974 B、下表の基準は同じ tar を配布形式の BGZF にしたものです。圧縮は各 1 回で、CPU 秒は user と sys の合計です。復元は毎回新しいプロセスで全バイトの SHA-256 を照合し、2 回の中央値を示します。[計測値・ハッシュ・並列復元の再現手順](https://github.com/hinoshiba/dockerfiles/issues/395)
