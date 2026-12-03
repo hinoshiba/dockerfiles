@@ -36,7 +36,6 @@ if [[ -n ${SSH_AUTH_SOCK:-} ]]; then
             exit 1
         fi
     fi
-    export GIT_SSH_COMMAND="ssh -o IdentityAgent=$SSH_AUTH_SOCK"
 fi
 exec "${as_project[@]}" "${groups[@]}" /bin/bash -eu -c "$user_setup" -- "$@"
 endef
@@ -74,6 +73,29 @@ bind() {
     case "$1" in *','*|*'"'*) echo "Docker bind source contains a comma or quote: $1" >&2; exit 2 ;; esac
     options+=(--mount "type=bind,src=$1,dst=$2${3:-}")
 }
+bind_provider_alias() {
+    local alias_path=${SSH_AGENT_ALIAS:-${SSH_AUTH_SOCK:-}} guest_alias
+    case "$alias_path" in
+        "$HOME/.1password/agent.sock"|"$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock") ;;
+        *) return 0 ;;
+    esac
+    [[ -z ${DOCKER_HOST:-}${DOCKER_CONTEXT:-}${DOCKER_CONFIG:-}${DOCKER_TLS:-}${DOCKER_TLS_VERIFY:-}${DOCKER_CERT_PATH:-}${DOCKER_CUSTOM_HEADERS:-} ]] || return 0
+    if [[ -n ${DOCKERFILES_GUEST_SSH_SOCK:-} ]]; then
+        # An Apple guest's socket and Docker Desktop's agent are independent.
+        [[ $agent == "${DOCKERFILES_DOCKER_SSH_ALIAS_SOURCE:-}" && -n ${SSH_AGENT_ALIAS:-} ]] || return 0
+    else
+        [[ $agent != /run/host-services/ssh-auth.sock && -S $alias_path && $alias_path -ef $agent ]] || return 0
+    fi
+    [[ $(docker context show 2>/dev/null) == default ]] || return 0
+    guest_alias="$guest_home/${alias_path#"$HOME/"}"
+    bind "$agent" "$guest_alias" ,readonly
+    # Keep absolute host paths out of the shared project and SSH mounts.
+    [[ $HOME == "$(cd -P -- "$HOME" && pwd -P)" ]] || return 0
+    case "$HOME/" in
+        /src/*|"$guest_home/.ssh/"*|"$guest_home/.gitconfig/"*) return 0 ;;
+    esac
+    if [[ $alias_path != "$guest_alias" ]]; then bind "$agent" "$alias_path" ,readonly; fi
+}
 options=(run)
 if [[ -n ${PROJECT_OPTIONS:-} ]]; then
     read -r -a extra <<<"$PROJECT_OPTIONS"
@@ -83,10 +105,12 @@ else
     if [[ -t 0 ]]; then options+=(--tty); fi
 fi
 bind "$project" /src
+share_ssh_config=false
 if [[ ${PROJECT_SSH_FILES:-} == n || ${DOCKERFILES_SSH_FILES_DISABLED:-} == 1 ]]; then
     options+=(--env DOCKERFILES_SSH_FILES_DISABLED=1)
 elif [[ -d $HOME/.ssh ]]; then
     bind "$HOME/.ssh" "$guest_home/.ssh" ,readonly
+    if [[ -f $HOME/.ssh/config ]]; then share_ssh_config=true; fi
 fi
 if [[ -f $HOME/.gitconfig ]]; then bind "$HOME/.gitconfig" "$guest_home/.gitconfig" ,readonly; fi
 agent=${DOCKERFILES_DOCKER_SSH_SOCK:-}
@@ -97,6 +121,7 @@ if [[ ${DOCKERFILES_SSH_AGENT_DISABLED:-} != 1 ]]; then
     if [[ -n $agent ]]; then
         bind "$agent" /run/project-ssh-agent.sock ,readonly
         options+=(--env SSH_AUTH_SOCK=/run/project-ssh-agent.sock)
+        if [[ $share_ssh_config == true ]]; then bind_provider_alias; fi
     fi
 fi
 exec docker "${options[@]}" --env "HOME=$guest_home" --env PROJECT_LANGUAGE --env COOLDOWN_DAYS \

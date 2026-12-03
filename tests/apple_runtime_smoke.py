@@ -421,8 +421,13 @@ make d-attach "TARGET=${CHILD_IMAGE%:*}" "VERSION=${CHILD_IMAGE##*:}" 'OPT=--rm 
 set -eu
 test "$(id -u)" != 0
 test "$(cat exchange)" = host
+test -z "${GIT_SSH_COMMAND+x}"
 ssh-add -T nested.pub
 if ssh-add -T fixture.pub >/dev/null 2>&1; then exit 1; fi
+for alias in "$HOME/.1password/agent.sock" "$(ssh -G github.com 2>/dev/null | sed -n 's/^identityagent //p')"; do
+    SSH_AUTH_SOCK="$alias" ssh-add -T nested.pub
+    if SSH_AUTH_SOCK="$alias" ssh-add -T fixture.pub >/dev/null 2>&1; then exit 1; fi
+done
 printf template > template-result
 PROJECT
 parent_version=$(docker version --format '{{.Server.Version}}')

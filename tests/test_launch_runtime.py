@@ -205,6 +205,21 @@ class NestedAgentTests(unittest.TestCase):
         self.assertIn('DOCKERFILES_DOCKER_SSH_SOCK=/run/host-services/ssh-auth.sock', args)
         self.assertNotIn('DOCKERFILES_DOCKER_SSH_EXPLICIT=1', args)
 
+    def test_apple_project_provider_hint_needs_shared_ssh_files_and_explicit_daemon_source(self):
+        self.runtime.engine = 'apple'
+        configured = '/Users/example/.1password/agent.sock'
+        for daemon, disabled, expected in [('', False, False), ('/run/provider.sock', True, False),
+                                          ('/run/provider.sock', False, True)]:
+            self.options.docker_ssh_agent = daemon
+            self.options.ssh_files_disabled = disabled
+            with self.subTest(daemon=daemon, disabled=disabled), \
+                    patch.object(self.launcher, 'host_ssh_agent', return_value=(configured, configured)), \
+                    patch.dict(os.environ):
+                args = []
+                self.launcher.ssh(args)
+                hints = [arg for arg in args if arg.startswith('DOCKERFILES_DOCKER_SSH_ALIAS_SOURCE=')]
+                self.assertEqual(hints, ['DOCKERFILES_DOCKER_SSH_ALIAS_SOURCE=' + daemon] if expected else [])
+
     def test_absent_parent_agent_does_not_enable_desktop_agent_for_children(self):
         self.runtime.engine = 'apple'
         for target in ('workbench', 'codex'):
