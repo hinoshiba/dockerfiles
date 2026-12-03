@@ -21,8 +21,8 @@ jobs:
     # publisher holds the separate release lock through all tag and volume writes.
     concurrency:
       group: >-
-        ${{ matrix.lock == 'composites' && github.run_attempt == '1' && needs.plan.outputs.workflow_tree &&
-            format('pending-composite-push-{0}-{1}', needs.plan.outputs.workflow_tree, join(matrix.images, '-')) ||
+        ${{ matrix.lock == 'composites' && github.run_attempt == '1' && needs.plan.outputs.publication_generation &&
+            format('pending-composite-push-{0}-{1}', needs.plan.outputs.publication_generation, join(matrix.images, '-')) ||
             format('publish-invocation-{0}-{1}-{2}', github.run_id, github.run_attempt, matrix.lock) }}
       cancel-in-progress: false
     uses: ./.github/workflows/publish_selected_group.yml

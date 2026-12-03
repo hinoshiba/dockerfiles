@@ -8,7 +8,7 @@ import unittest
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'scripts'))
 from image_build import COMPOSITES, IMAGES, changed_paths, publish_groups
-from plan_image_changes import NATIVE_PUBLISH_WORKFLOWS, plan, pull_request_base
+from plan_image_changes import EVENT_PLANNERS, NATIVE_PUBLISH_CONTRACT, plan, pull_request_base, push_generation
 
 
 class ImageChangePlanTests(unittest.TestCase):
@@ -20,7 +20,6 @@ class ImageChangePlanTests(unittest.TestCase):
     def test_validation_changes_do_not_publish(self):
         cases = {
             '.github/workflows/build_test.yml': IMAGES,
-            'scripts/plan_image_changes.py': IMAGES,
             'tests/screen-vim-grid.sh': ['workbench'],
             'tests/screen-vim-grid.vim': ['workbench'],
             'tests/language-image-smoke.sh': ['golang', 'rust'],
@@ -43,11 +42,12 @@ class ImageChangePlanTests(unittest.TestCase):
                           'scripts/plan_image_changes.py', 'scripts/native_composite_release.py'],
                          IMAGES, ['workbench', 'claude-codex'])
 
-    def test_every_native_workflow_contract_change_enqueues_both_composites(self):
-        for path in NATIVE_PUBLISH_WORKFLOWS:
+    def test_every_native_publish_contract_change_enqueues_both_composites(self):
+        for path in NATIVE_PUBLISH_CONTRACT:
             with self.subTest(path=path):
                 validation = COMPOSITES if path.endswith('/publish_native_composites.yml') else IMAGES
-                self.assert_plan([path], validation, COMPOSITES)
+                published = IMAGES if path == 'scripts/image_build.py' else COMPOSITES
+                self.assert_plan([path], validation, published)
 
     def test_composite_smoke_edits_only_validate_the_two_composites(self):
         self.assert_plan(['.github/actions/verify-composite-image/action.yml'], ['workbench', 'claude-codex'], [])
@@ -128,6 +128,43 @@ class ImageChangePlanTests(unittest.TestCase):
             self.assertEqual(subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=shallow, text=True).strip(),
                              new_merge)
             self.assertIsNone(pull_request_base(shallow, new_merge, image_head))
+
+    def test_generation_distinguishes_event_planners_actions_and_workflows(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            checkout = Path(temporary)
+
+            def git(*args):
+                return subprocess.check_output(['git', '-c', 'user.name=CI', '-c', 'user.email=ci@example.invalid',
+                                                '-c', 'commit.gpgsign=false', *args], cwd=checkout, text=True).strip()
+
+            def update(path, content):
+                file = checkout / path
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(content)
+                git('add', path)
+
+            git('init', '-q', '-b', 'master')
+            workflow = '.github/workflows/publish_native_composites.yml'
+            for path in (workflow, *EVENT_PLANNERS):
+                update(path, 'original')
+            git('commit', '-qm', 'initial')
+            original = git('rev-parse', 'HEAD')
+            first_generation = previous = push_generation(checkout, original)
+            for path in (*EVENT_PLANNERS, '.github/actions/setup-image-builder/action.yml', workflow):
+                update(path, 'replacement')
+                git('commit', '-qm', path)
+                current = push_generation(checkout, git('rev-parse', 'HEAD'))
+                self.assertNotEqual(current, previous, path)
+                previous = current
+            git('update-index', '--chmod=+x', EVENT_PLANNERS[0])
+            git('commit', '-qm', 'executable mode')
+            current = push_generation(checkout, git('rev-parse', 'HEAD'))
+            self.assertNotEqual(current, previous)
+            previous = current
+            update('dockerfiles/workbench/README.md', 'new guest context')
+            git('commit', '-qm', 'guest')
+            self.assertEqual(push_generation(checkout, git('rev-parse', 'HEAD')), previous)
+            self.assertEqual(push_generation(checkout, original), first_generation)
 
     def test_workflow_command_emits_empty_and_unconditional_plans(self):
         for base, expected in [('HEAD', []), ('0' * 40, list(IMAGES))]:

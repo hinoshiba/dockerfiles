@@ -58,13 +58,20 @@ class NativeReleaseTests(unittest.TestCase):
 
             git('init', '-q', '-b', 'master')
             publisher = '.github/workflows/publish_native_composites.yml'
-            old_contract = commit(publisher, 'version one')
-            current_contract = commit(publisher, 'version two')
+            commit('scripts/plan_image_changes.py', 'initial selection rule')
+            commit('scripts/image_build.py', 'initial image inputs')
+            old_workflow = commit(publisher, 'version one')
+            old_rule = commit(publisher, 'version two')
+            old_inputs = commit('scripts/plan_image_changes.py', 'new selection rule')
+            current_contract = commit('scripts/image_build.py', 'new image inputs')
+            for event, selected in ((old_workflow, old_rule), (old_rule, old_inputs), (old_inputs, current_contract)):
+                with self.subTest(event=event), self.assertRaisesRegex(RuntimeError, 'current default branch'):
+                    native.verify_publisher_contract(upstream, event, selected)
             source = commit('.github/workflows/unrelated.yml', 'independent workflow change')
             git('clone', '--quiet', '--depth=1', upstream.as_uri(), str(checkout))
             self.assertEqual(git('rev-parse', '--is-shallow-repository', repo=checkout), 'true')
             with patch.object(native, 'ROOT', checkout), patch.object(native, 'current_tag', return_value=DIGEST) as tags:
-                for event in ('', old_contract):
+                for event in ('', old_workflow, old_rule, old_inputs):
                     with self.subTest(event=event), patch.dict(os.environ, GITHUB_ACTIONS='true', GITHUB_SHA=event):
                         with self.assertRaisesRegex((ValueError, RuntimeError), 'workflow revision|current default branch'):
                             native.snapshot(dict(GROUP, source=source))

@@ -20,15 +20,15 @@ class NativeWorkflowTests(unittest.TestCase):
         self.assertIn('group: publish-composites', (WORKFLOWS / 'repair_apple_rootfs.yml').read_text())
         self.assertIn('group: publish-${{ inputs.lock }}', (WORKFLOWS / 'publish_group.yml').read_text())
 
-    def test_only_first_attempt_pushes_share_a_pending_slot_for_the_same_images_and_workflow_tree(self):
+    def test_only_first_attempt_pushes_share_a_pending_slot_for_the_same_images_and_generation(self):
         push = (WORKFLOWS / 'build_pr.yml').read_text()
         plan = (WORKFLOWS / 'image_plan.yml').read_text()
-        self.assertIn('workflow_tree=$(git rev-parse "$GITHUB_SHA:.github")', plan)
-        self.assertIn('value: ${{ jobs.plan.outputs.workflow_tree }}', plan)
-        self.assertIn('workflow_tree: ${{ steps.select.outputs.workflow_tree }}', plan)
+        self.assertIn('--base "$BASE" --push-revision "$GITHUB_SHA"', plan)
+        self.assertIn('value: ${{ jobs.plan.outputs.publication_generation }}', plan)
+        self.assertIn('publication_generation: ${{ steps.select.outputs.publication_generation }}', plan)
         concurrency = push.split('    concurrency:\n')[1].split('    uses:')[0]
-        self.assertIn("matrix.lock == 'composites' && github.run_attempt == '1' && needs.plan.outputs.workflow_tree", concurrency)
-        self.assertIn("format('pending-composite-push-{0}-{1}', needs.plan.outputs.workflow_tree, join(matrix.images, '-'))", concurrency)
+        self.assertIn("matrix.lock == 'composites' && github.run_attempt == '1' && needs.plan.outputs.publication_generation", concurrency)
+        self.assertIn("format('pending-composite-push-{0}-{1}', needs.plan.outputs.publication_generation, join(matrix.images, '-'))", concurrency)
         self.assertIn("format('publish-invocation-{0}-{1}-{2}', github.run_id, github.run_attempt, matrix.lock)", concurrency)
         self.assertIn('cancel-in-progress: false', concurrency)
         self.assertNotIn('queue: max', concurrency)

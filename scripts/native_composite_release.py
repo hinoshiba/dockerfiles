@@ -11,7 +11,7 @@ import tempfile
 from urllib.error import HTTPError
 
 from oci_registry import INDEX, JSON_LIMIT, MANIFEST, Registry, digest
-from plan_image_changes import NATIVE_PUBLISH_WORKFLOWS
+from plan_image_changes import NATIVE_PUBLISH_CONTRACT
 from publish_apple_rootfs import descriptor, encode, oras, push_manifest
 from release_images import release_plan
 
@@ -91,8 +91,8 @@ def verify_publisher_contract(repo, event, source):
         # Older workflow checkouts contain only the selected default branch tip.
         subprocess.run(['git', 'fetch', '--no-tags', '--no-write-fetch-head', '--depth=1', 'origin', event],
                        cwd=repo, check=True)
-    result = subprocess.run(['git', 'diff', '--quiet', '--no-ext-diff', event, source, '--',
-                             *sorted(NATIVE_PUBLISH_WORKFLOWS)], cwd=repo)
+    result = subprocess.run(['git', 'diff', '--quiet', '--no-ext-diff', '--no-textconv', event, source, '--',
+                             *sorted(NATIVE_PUBLISH_CONTRACT)], cwd=repo)
     if result.returncode == 1:
         raise RuntimeError('The native publication workflow changed while this run waited. '
                            'Run the build_cron workflow on the current default branch to publish with its configuration.')
