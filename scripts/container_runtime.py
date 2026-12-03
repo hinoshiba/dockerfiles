@@ -26,6 +26,21 @@ GPG_MOUNT_LABEL = "io.github.hinoshiba.gpg-files-explicit-mount-sha256"
 DOCKER_SERVER_VERSION = ("version", "--format", "{{.Server.Version}}")
 
 
+def apple_service_root(status) -> Optional[Path]:
+    """Identify the running store from legacy and current native status records."""
+    if not isinstance(status, dict) or status.get("status") != "running":
+        return None
+    paths = status.get("paths", status)
+    if not isinstance(paths, dict):
+        return None
+    root = paths.get("appRoot")
+    if not isinstance(root, str) or not os.path.isabs(root):
+        return None
+    if paths is not status and "appRoot" in status and status["appRoot"] != root:
+        return None
+    return Path(root).resolve()
+
+
 def apple_supported() -> bool:
     """Only use Apple's supported Apple silicon/macOS 26+ configuration."""
     if platform.system() != "Darwin" or platform.machine().lower() not in (

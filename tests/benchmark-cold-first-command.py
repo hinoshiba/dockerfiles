@@ -26,6 +26,9 @@ from urllib.request import ProxyHandler, build_opener, urlopen
 
 
 REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / 'scripts'))
+from container_runtime import apple_service_root
+
 DEFAULT_SOURCE = Path.home() / 'Library/Application Support/com.apple.container'
 INIT = 'ghcr.io/apple/containerization/vminit:0.33.3'
 FULL_PLUGINS = {'cc@sendbird', 'codex@openai-codex', 'security-guidance@claude-plugins-official', 'ecc@dockerfiles-ecc'}
@@ -197,8 +200,7 @@ def ensure_available():
 
 
 def owns(app_root):
-    state = status()
-    return state['status'] == 'running' and Path(state['appRoot']).resolve() == app_root
+    return apple_service_root(status()) == app_root
 
 
 def release(directory, app_root, project):

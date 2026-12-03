@@ -347,11 +347,11 @@ class CacheTests(unittest.TestCase):
             a = leases / (rootfs.PREFIX + '1' * 32)
             b = leases / (rootfs.PREFIX + '2' * 32)
             b.touch()
-            status.stdout = json.dumps({'appRoot': '/private/b', 'status': 'running'})
+            status.stdout = json.dumps({'paths': {'appRoot': '/private/b'}, 'status': 'running'})
             other = rootfs.lease_directory(runtime, cache)
             other.mkdir(parents=True)
             (other / a.name).touch()
-            status.stdout = json.dumps({'appRoot': '/private/a', 'status': 'running'})
+            status.stdout = json.dumps({'paths': {'appRoot': '/private/a/'}, 'status': 'running'})
             with a.open('wb') as starting, patch.object(rootfs, 'delete_lease') as delete:
                 fcntl.flock(starting, fcntl.LOCK_EX)
                 rootfs.reap(runtime, cache)
