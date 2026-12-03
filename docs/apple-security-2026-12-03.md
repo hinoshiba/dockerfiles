@@ -100,6 +100,8 @@ Mac 上の通常の Make コマンドから、当日 npm の latest だった Co
 
 GitHub Actions の「Public image security」は毎週月曜 05:23 UTC と手動実行時に、Docker Hub の `hinoshiba/workbench:latest` と `hinoshiba/claude-codex:latest` を匿名で検査する。公開 index から Linux arm64 の manifest を一意に選び、digest で固定して Trivy 0.77.0 を実行する。レポートを採用する前に、Trivy が調べた config digest と OS・CPU が OCI メタデータと一致することを確認する。[ワークフロー](../.github/workflows/public_image_security.yml)
 
+公開前は Linux の amd64 と arm64、週次検査では arm64 のイメージ設定を確認します。環境変数は `名前=値` の形式で、空の値や値中の `=` は有効です。設定の省略、`null`、空の配列も利用できます。古い Apple CLI がホスト環境から値を補う名前単独のエントリを検出すると、公開またはスキャンを中断します。診断にはイメージの環境変数名と値を含めません。[OCI イメージ設定仕様](https://github.com/opencontainers/image-spec/blob/v1.1.1/config.md#properties)・[Apple のアドバイザリ](https://github.com/apple/container/security/advisories/GHSA-xwgf-4rc5-p4m4)
+
 ローカルでは同じバージョンの Trivy を PATH に置き、次のコマンドを実行する。別の実行ファイルや DB キャッシュは `--trivy` と `--cache-dir` で指定できる。
 
 ```sh
