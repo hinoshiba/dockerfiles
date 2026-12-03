@@ -69,6 +69,18 @@ Apple M1 Pro と署名済み Apple container 1.7.1 で、毎回空の HOME と�
 
 完走した各 3 回の中央値は、pull が 44.720 秒から 36.060 秒（19.4% 短縮）、ストア準備開始からコマンド終了までが 55.039 秒から 48.702 秒（11.5% 短縮）でした。取得数を増やしても、Apple は全 blob の取得後にマニフェスト順で展開します。展開開始の時刻は CLI の進捗通知による推定です。RSS、費用、ランチャーによるローカルの `--help` 照会時間はこの比較では測っていません。[初回5試行と HTTP 429](https://github.com/hinoshiba/dockerfiles/issues/572#issuecomment-7376114733)・[再試行と中央値](https://github.com/hinoshiba/dockerfiles/issues/572#issuecomment-7376397880)・[Apple の取得・展開順](https://github.com/apple/container/blob/1.7.1/Sources/ContainerCommands/Image/ImagePull.swift)
 
+通常の Make 自体を比較する場合は、準備済みディスクを持たない同じ公式 index を両条件に固定します。次のコマンドでは `reference` に `hinoshiba/workbench:<週タグ>@sha256:<index digest>`、`stock` と `candidate` に比較する checkout の絶対パスを設定します。計測には Apple サービスを専有できる Mac が必要です。各条件の Make は空の HOME とストアで既定の配布方法を選びます。`--foreground` の Workbench は `daemon=n` で起動し、Cargo・rustfmt を確認してからゲストを終了・削除します。結果 JSON の `delivery`、`confirmedIndex`、カーネルの情報、`makeTarget` を確認できます。
+
+```sh
+python3 tests/benchmark-cold-first-command.py \
+  --case base workbench "$reference" --case candidate workbench "$reference" \
+  --case-checkout base "$stock" --case-checkout candidate "$candidate" \
+  --direct-product --public base --public candidate \
+  --default-delivery base --default-delivery candidate \
+  --foreground base --foreground candidate --trace-stages --samples 3 \
+  --output /tmp/workbench-foreground.json
+```
+
 ## Workbench のどの転送が最後まで残るか
 
 公開 `202648@sha256:be7383e7dae41353bdcf60013a0fa0fab77e4dc348a82675ca72c9fa3e841919` の通常の arm64 OCI は gzip 29 層、合計 857,060,931 B です。最大は Rust の 301,106,019 B（35.1%）、次いで共通パッケージと Docker CLI の 157,915,776 B（18.4%）です。Apple container 1.0.0 の通常の pull は既定で 3 件を同時取得し、取得済みの各層をマニフェスト順で EXT4 に適用します。[Apple の取得処理](https://github.com/apple/containerization/blob/0.33.3/Sources/Containerization/Image/ImageStore/ImageStore%2BImport.swift)・[EXT4 の展開処理](https://github.com/apple/containerization/blob/0.33.3/Sources/Containerization/Image/Unpacker/EXT4Unpacker.swift)
