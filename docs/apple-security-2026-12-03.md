@@ -63,3 +63,18 @@ Trivy 0.77.0 の脆弱性 DB（2026-12-03 01:13 UTC）を使い、下記 OCI ind
 | Compose の High 1件と追加調査 | Go モジュール `x/net` に一致したが、公式 govulncheck のバイナリ解析では対象 HTML パーサーのシンボルは見つからなかった。別途、OpenTelemetry の2件は対象シンボルを確認した。標準 CLI の設定、影響を受ける条件、公式安定版更新後の確認方法を記録した。[Issue #516](https://github.com/hinoshiba/dockerfiles/issues/516) |
 
 ブランチ統合前のコード一式と当時の `origin/master` の履歴717コミットを Gitleaks 8.30.1 の既定ルールでスキャンし、該当は0件だった。
+
+## 公開 arm64 イメージの継続スキャン
+
+GitHub Actions の「Public image security」は毎週月曜 05:23 UTC と手動実行時に、Docker Hub の `hinoshiba/workbench:latest` と `hinoshiba/claude-codex:latest` を匿名で検査する。公開 index から Linux arm64 の manifest を一意に選び、digest で固定して Trivy 0.77.0 を実行する。レポートを採用する前に、Trivy が調べた config digest と OS・CPU が OCI メタデータと一致することを確認する。[ワークフロー](../.github/workflows/public_image_security.yml)
+
+ローカルでは同じバージョンの Trivy を PATH に置き、次のコマンドを実行する。別の実行ファイルや DB キャッシュは `--trivy` と `--cache-dir` で指定できる。
+
+```sh
+python3 scripts/check_public_image.py workbench
+python3 scripts/check_public_image.py claude-codex
+```
+
+HIGH・CRITICAL の新規指摘または昇格、および全重大度の秘密検出で検査を失敗させる。ファイルシステムとイメージ設定を検査し、秘密検出の出力はルール ID と件数に限定する。Actions のジョブサマリーには全 HIGH・CRITICAL のパッケージ、場所、アドバイザリ、インストール版と修正版、前回の基準から消えた指摘と新しく修正版が提示された指摘を記載する。場所は Trivy の対象とパッケージのパスを使う。個別パスがなければ OS パッケージデータベース、言語グループ、実行ファイルなど Trivy の対象単位で照合する。
+
+初期の基準は上記の両イメージを 2026-12-03 01:13 UTC 更新の DB で測定した結果で、各 Critical 26件・High 348件・秘密0件だった。各画像の計測済み manifest digest は基準ファイルに含まれる。基準を更新するときは新しい場所・ID・重大度と修正可能性を個別に確認し、その画像の実測結果だけを登録する。開発用ヘッダー、npm、Compose の適用条件は上の実機評価と追跡 Issue を参照。[基準ファイル](public-image-findings.json)・[npm の追跡](https://github.com/hinoshiba/dockerfiles/issues/512)・[Compose の追跡](https://github.com/hinoshiba/dockerfiles/issues/516)
