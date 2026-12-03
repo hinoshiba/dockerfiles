@@ -156,7 +156,7 @@ class Launcher:
             return '/run/host-services/ssh-auth.sock'
         return source
 
-    def ssh(self, args):
+    def ssh(self, args, *, retained=False):
         if self.o.ssh_files_disabled:
             self.env(args, 'DOCKERFILES_SSH_FILES_DISABLED', '1')
         if self.ssh_disabled():
@@ -180,9 +180,11 @@ class Launcher:
         if self.runtime.engine == 'apple':
             self.use_apple_agent(source)
             args.append('--ssh')
-            # Even an auto-removed VM can be reattached while it is running.
-            fingerprint = hashlib.sha256(os.fsencode(source)).hexdigest()
-            args.extend(['--label', SSH_SOURCE_LABEL + '=' + fingerprint])
+            # A retained VM can select a new ambient agent on each boot. Its
+            # immutable creation label cannot attest to a later selection.
+            if not retained or self.o.ssh_agent or configured:
+                fingerprint = hashlib.sha256(os.fsencode(source)).hexdigest()
+                args.extend(['--label', SSH_SOURCE_LABEL + '=' + fingerprint])
         else:
             # The daemon source may belong to another VM and need not exist locally.
             if not daemon_source and platform.system() != 'Darwin' and not is_socket(source):
@@ -600,7 +602,7 @@ class Launcher:
             if not alias:
                 if explicit:
                     raise RuntimeError('Existing container has no recorded SSH agent source; use a new cname to select ssh_agent')
-                # A legacy container without an alias selected the ambient agent on restart.
+                # No source was pinned. Apple selects the host agent anew on restart.
                 return
             sources = [m['source'] for m in config['mounts'] if m['destination'] == alias]
             matches = len(sources) == 1 and source and os.path.realpath(sources[0]) == os.path.realpath(source)
@@ -806,7 +808,8 @@ class Launcher:
         if not testing and (not self.o.ai or self.o.cname):
             args += ['--name', self.o.name]
         args += self.terminal_options(not testing)
-        if native_socket or testing or not self.o.autorm or self.o.ai:
+        retained = bool(self.o.autorm) and not (native_socket or testing or self.o.ai)
+        if not retained:
             args.append('--rm')
         if not native_socket and not testing and not self.o.daemon and not self.o.ai:
             args.append('--detach')
@@ -851,7 +854,7 @@ class Launcher:
             elif not self.o.root:
                 args.extend(['--user', str(self.o.uid) + ':' + str(os.getgid())])
                 self.env(args, 'HOME', '/tmphome')
-            self.ssh(args)
+            self.ssh(args, retained=retained)
             if self.o.mount:
                 destination = Path(self.o.mount)
                 existing = self.mount_sources.get(destination)

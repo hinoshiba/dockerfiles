@@ -175,6 +175,33 @@ def named_agent_roundtrip(launch, env, selected, other):
         subprocess.run([*make, 'stop'], env=env, check=True, timeout=120)
 
 
+def ambient_agent_roundtrip(launch, env, first, second):
+    name = 'df-ambient-agent-' + uuid.uuid4().hex[:12]
+    # An empty home exercises the macOS login agent without an IdentityAgent in ssh_config.
+    with tempfile.TemporaryDirectory(prefix='ambient-', dir=Path(env['HOME']).parent) as home:
+        workspace = Path(home) / 'work'
+        workspace.mkdir()
+        make = [*launch, 'cname=' + name, 'autorm=n', 'ssh_files=n', 'docker_socket=n', 'work_dir=' + str(workspace)]
+        try:
+            for current, other in ((first, second), (second, first)):
+                socket, public_key = current
+                other_socket, other_key = other
+                login = {**env, 'HOME': home, 'SSH_AUTH_SOCK': str(socket)}
+                if current == second:
+                    subprocess.run(['container', 'stop', name], env=login, check=True, timeout=60)
+                shutil.copy2(public_key, workspace / 'selected.pub')
+                shutil.copy2(other_key, workspace / 'other.pub')
+                subprocess.run([*make, 'start'], env=login, check=True, timeout=120)
+                sign = 'cmd=ssh-add -T "$HOME/work/selected.pub" && ! ssh-add -T "$HOME/work/other.pub" 2>/dev/null'
+                subprocess.run([*make, 'attach', sign], env=login, check=True, timeout=60)
+                result = subprocess.run([*make, 'attach', 'ssh_agent=' + str(other_socket), 'cmd=true'],
+                                        env=login, capture_output=True, text=True, timeout=60)
+                if result.returncode == 0 or 'no recorded SSH agent source' not in result.stderr:
+                    raise RuntimeError('Ambient Workbench accepted an unverified explicit SSH agent')
+        finally:
+            subprocess.run(['container', 'delete', '--force', name], env=env, check=True, timeout=90)
+
+
 def linked_known_hosts_roundtrip(make, env, ssh):
     known_hosts = ssh / 'known_hosts'
     previous = known_hosts.read_bytes()
@@ -527,6 +554,7 @@ def smoke(image, child_image, docker_socket, docker_image, ai_image=None):
             ssh_alias = ssh / 'agent.sock'
             with test_agent(agent_keys, ssh_alias) as ssh_key:
                 named_agent_roundtrip(launch, env, socket, ssh_alias)
+                ambient_agent_roundtrip(launch, env, (socket, public_key), (ssh_alias, ssh_key))
                 shutil.copy2(ssh_key, workspace / 'ssh-dir.pub')
                 (ssh / 'config').write_text('Host github.com\n    IdentityAgent "' + str(ssh_alias) + '"\n')
                 shutil.copy2(ssh_key, ai_cache / 'fixture.pub')
