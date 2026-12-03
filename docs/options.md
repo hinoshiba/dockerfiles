@@ -16,7 +16,7 @@
 |`root=y`|起動したコンテナのアタッチユーザをrootにします。<br> 指定無し時は、ローカルユーザのuidを用いてアタッチします。<br>値は見ていません。`root=n`であっても、`root=y`の挙動をします。|-|
 |`cmd=<cmd>`|起動したコンテナで実行するコマンドを指定します。<br>コマンドへ引数を与える場合は、`cmd="<cmd> <arg1> <arg2>"`のように`"`で囲います。<br>デフォルトは、/bin/bashです。|`cmd="/usr/bin/init.sh run"`|
 |`work_dir=<work directory>`|起動したコンテナが作業場所とするディレクトリを指定します。<br>dockerの-wと等しいです。|`work_dir=/var/service/work/`|
-|`localimg=y`|localimgモードで動作します。docker pullをせず、手元のdockerfileをbuild, runします。<br>`cname=localhost creater=localhost`のaliasです。両方指定する場合、本オプションが優先されます。<br>値は見ていません。`root=n`であっても、`root=y`の挙動をします。|-|
+|`localimg=y`|localimgモードで動作します。docker pullをせず、手元のdockerfileをbuild, runします。<br>`cname=localhost creater=localhost`のaliasです。両方指定する場合、本オプションが優先されます。<br>値は見ていません。ローカルビルドを使わない場合は省略してください。|-|
 
 Apple と Docker の `make target=claude` は `claude` を起動します。セッションの権限モードは Claude Code がユーザー設定・管理者設定に従って選びます。今回だけモードを指定するには `make target=claude ARGS='--permission-mode plan'` を使います。既存の `CLAUDE_CMD` で起動コマンドを指定する場合も、その後ろに `ARGS` が続きます。権限確認を省略する `--dangerously-skip-permissions` は、利用者が明示して渡せます。[Claude Code の権限モード](https://code.claude.com/docs/en/permission-modes)・[CLI オプション](https://code.claude.com/docs/en/cli-reference)
 
@@ -36,7 +36,7 @@ $ make target=python port=80 cname=develop daemon=n root=y
 
 `cname`の値を指定することで、既存インスタンスとは別に起動できます。  
 加えて、`daemon=n` することで、確認後に即停止でき、自動削除され便利に扱えます。  
-特別なイメージ出ない限り、制限されない`root=y`で実行すると幸せです。  
+共有するソースを通常の UID で編集する場合は `root` を省略します。管理用シェルが必要なときに `root=y` を指定してください。
 
 
 ### 手元のpythonを雑に試したい

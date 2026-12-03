@@ -136,11 +136,38 @@ Apple と Docker で Claude と Codex の名前付きセッションをそれぞ
 
 ### 両 CLI と4プラグインを空の環境から使うまで
 
-`6944b64` の AI 配布版でも、各回空の Apple ストアと HOME から通常のフォアグラウンド起動を行い、Codex 0.173.0 と Claude Code 2.1.335 の完了、4プラグインのオフライン操作を確認した。次の時間は Make 起動から各条件を満たすまでの3回の中央値。レジストリ検査用のメタデータのみテスト側で再利用し、製品側のキャッシュは毎回空にした。
+`6944b64` の AI 配布版でも、各回空の Apple ストアと HOME から通常のフォアグラウンド起動を行い、Codex 0.173.0 と Claude Code 2.1.335 の完了、4プラグインのオフライン操作を確認した。次の時間は Make 起動から各条件を満たすまでの3回の中央値。レジストリ検査用のメタデータのみテスト側で再利用し、製品側のキャッシュは毎回空にした。[Codex 先行の実測](benchmarks/apple-security-2026-12-03/integrated-6944b64-codex.json)・[Claude 先行の実測](benchmarks/apple-security-2026-12-03/integrated-6944b64-claude.json)
 
 | 起動順 | 両 CLI のコマンドが終了 | 4プラグインの検査が終了 |
 | --- | ---: | ---: |
 | Codex → Claude | 40.175秒 | 40.680秒 |
 | Claude → Codex | 39.512秒 | 40.013秒 |
 
-同じ arm64 イメージを通常 OCI で起動する公開直後の状態と、準備済みディスクを選ぶ状態との別実験では、両方のコマンド完了が Codex 先行で 75.397 → 38.616秒、Claude 先行で 72.195 → 38.722秒だった。準備済みディスクをすでに使っている状態からさらに50%短縮する目標は継続している。[Codex 先行の実測](benchmarks/apple-security-2026-12-03/integrated-6944b64-codex.json)・[Claude 先行の実測](benchmarks/apple-security-2026-12-03/integrated-6944b64-claude.json)・[配布方式だけを比較した12試行](https://github.com/hinoshiba/dockerfiles/pull/564)・[残る起動時間](https://github.com/hinoshiba/dockerfiles/issues/487)
+以前のリリースの arm64 manifest `8f764d5b…` に固定し、通常 OCI で起動する公開直後の状態と、準備済みディスクを選ぶ状態を比較した別実験では、両方のコマンド完了が Codex 先行で 75.397 → 38.616秒、Claude 先行で 72.195 → 38.722秒だった。準備済みディスクをすでに使っている状態からさらに50%短縮する目標は継続している。[Codex 先行の実測](benchmarks/apple-security-2026-12-03/release-window-codex.json)・[Claude 先行の実測](benchmarks/apple-security-2026-12-03/release-window-claude.json)・[配布方式だけを比較した12試行](https://github.com/hinoshiba/dockerfiles/pull/564)・[残る起動時間](https://github.com/hinoshiba/dockerfiles/issues/487)
+
+## 常用環境に戻す前の確認
+
+Apple container の既定レジストリを専用のローカルレジストリへ切り替え、短縮名の `make target=codex` がそこに置いたイメージを実行することを確認した。実効設定を確認できるまで公開メタデータを先読みしない。レジストリを変更した後の `make clean` でも、同名の別レジストリのイメージやキャッシュを取り違えないよう修正した。通常の Docker Hub 設定とレジストリを明示する使い方も回帰試験に含む。Mac 全体の npm 設定でレジストリや CA を選ぶ環境では、ホストの公開 npm 先行取得を省き、通常のインストール経路を使う。[起動と実機確認](https://github.com/hinoshiba/dockerfiles/pull/584#issuecomment-7377302835)・[指定したレジストリのクリーンアップ](https://github.com/hinoshiba/dockerfiles/pull/591)・[npm 設定の試験](https://github.com/hinoshiba/dockerfiles/pull/595)
+
+公開 arm64 の Workbench と Claude/Codex を別々に取得し、Trivy 0.77.0 の脆弱性 DB（12月3日 01:13 UTC）で再スキャンした。両方とも Critical 26件・High 348件で、保存済みの基準から新規・昇格は0件。OS、npm、pip、Compose の4種類のパッケージ一覧を照合し、ファイルとイメージ設定の全重大度の秘密検出は0件だった。Critical 26件と High 327件の対象は開発用ヘッダーで、ゲストが動かしたカーネルの判定は含まない。npm に同梱された `tar` 19件と Compose の上流修正を引き続き追跡している。[検査対象の digest と内訳](benchmarks/apple-security-2026-12-03/final-public-scans.json)・[同日の CI](https://github.com/hinoshiba/dockerfiles/actions/runs/47098027862)・[npm](https://github.com/hinoshiba/dockerfiles/issues/512)・[Compose](https://github.com/hinoshiba/dockerfiles/issues/516)
+
+常用 Mac で `make check-mac-security` を実行すると Apple CLI と公式インストール記録は 1.0.0、Docker Desktop は 4.79.0 だった。選択したアドバイザリでは Apple の4件、Docker Desktop の2件がこれらの版に該当する。Apple は 1.6.0 以降、Docker Desktop は 4.97.0 以降で今回の対象が修正される。Apple は署名済み 1.7.1 を専用ストアで検証した。1Password 8.12.46 の標準ソケットとホーム側の別名はどちらも待受しておらず、ログイン時の SSH Agent は待受していた。独立した一時鍵の署名を実機で確認し、1Password アプリによる本人承認の手順を残した。[Mac の検査結果](https://github.com/hinoshiba/dockerfiles/pull/587#issuecomment-7377274154)・[1Password の受け入れ手順](apple-acceptance.md)
+
+準備済みディスクがまだない期間の Claude/Codex は、以前の公開 index `fee62149…` と arm64 manifest `8f764d5b…` を対照と候補の両方に固定して測定した。設定を指定しない新品のストアでは、通常 OCI pull と同時に検証付きの npm・プラグイン取得を始められる。最終候補と直前の master を交互に比較すると、両コマンド完了は Codex 先行で 72.697→69.289秒、Claude 先行で 71.794→62.901秒だった（各順序1組）。プラグインのオフライン操作も4回すべてで成功した。2秒間隔でサンプルしたテストプロセスと子プロセスの RSS は候補で約81〜84 MiB 増えた。VM や launchd はこの値に含まれず、Codex 先行の対照では最初の約16秒の観測が欠けている。[全試行と測定範囲](https://github.com/hinoshiba/dockerfiles/issues/487#issuecomment-7377608652)
+
+Workbench の通常 OCI 経路では、公式の arm64 イメージの取得を同時3本から6本にすると、空のストアと HOME から Cargo と rustfmt を確認するまでの中央値が 55.013→49.368秒（10.3%短縮）だった。起動順を入れ替えた6組のうち4組で短縮した。別試験では zstd により30層の転送量が 859,098,300→752,792,457 バイトになったが、1.7.1 のローカル配布元（loopback）で帯域制限なしの初回中央値は 19.406→27.129秒（各3回）に延びた。同じ配布元を 200 Mbps に制限した中央値は 59.750→55.528秒（各2回）だった。全レイヤーの展開後の内容を照合し、配布形式は gzip を維持した。[通常 Make の同時取得比較](https://github.com/hinoshiba/dockerfiles/pull/581)・[圧縮形式の比較](benchmarks/workbench-oci-zstd.json)
+
+名前付きの Claude/Codex で別のプロジェクトを明示した場合は、Apple と Docker の両方でゲストのコマンドを実行する前に拒否する。元のプロジェクトに再接続できること、一般ユーザーと明示 root の作業ディレクトリ、正しい SSH Agent の署名を、両 CLI と両エンジンの4セッションで確認した。作業ディレクトリの指定を省いた再接続は、起動時のプロジェクトを使う。[PR と実機結果](https://github.com/hinoshiba/dockerfiles/pull/590#issuecomment-7377866925)
+
+独自レジストリの修正を取り込んだランチャー `bd112260` で、公開 AI index `a4ca0b9a…` の通常の準備済みディスク経路を再測定した。Mac のイメージストアとユーザー HOME は試行ごとに新規作成した。Codex 0.173.0 と Claude Code 2.1.335 の両コマンド、4プラグイン、終了後にストアを回収できたことを全6試行で確認した。所要時間は通常の `make` 開始からの中央値。
+
+| 起動順（各3回） | 両コマンドの終了 | 4プラグインの検査終了 |
+| --- | ---: | ---: |
+| Codex → Claude | 39.477秒 | 39.952秒 |
+| Claude → Codex | 39.498秒 | 39.992秒 |
+
+Codex 先行では1回が両コマンド 50.726秒で、全6回の範囲は 38.786〜50.726秒だった。従来の通常 OCI 経路との比較に対し、準備済みディスク利用時からの追加50%短縮は未達。[Codex 先行](benchmarks/apple-security-2026-12-03/final-prepared-codex.json)・[Claude 先行](benchmarks/apple-security-2026-12-03/final-prepared-claude.json)・[性能目標](https://github.com/hinoshiba/dockerfiles/issues/487)
+
+マシン全体の npm 設定に対応した master `3541b4b` でも空の状態から各順序をもう1回確認した。両 CLI の終了と4プラグインの検査終了は、Codex 先行が 39.230秒・39.742秒、Claude 先行が 39.071秒・39.568秒だった。統合版の Mac 受け入れ試験では、別々の使い捨て鍵での署名、Apple Workbench からの子 Docker・Compose・Dev Containers、読み取り専用マウント、名前付きゲストの再起動・再接続が成功した。Mac の単体テスト559件のうちローカルの実行環境によってスキップした3件は、ネットワークを無効にした公開 arm64 Workbench で個別に全件成功した。Gitleaks 8.30.1 は検証コミット `18af479` の追跡ファイルおよび到達できた1,141コミットで検出0件だった。[追加の2試行](benchmarks/apple-security-2026-12-03/merged-3541b4b-ai.json)・[検証 PR](https://github.com/hinoshiba/dockerfiles/pull/596)
+
+Docker 互換の自動振り分けでは、イメージ全体の index と実行する arm64 manifest の両方を照合する。イメージの同一性を確定できないときは通常の Docker を使う。公式 Alpine 3.22 では Docker が index のみを記録している構成でも一致を確認し、Apple 側でネットワークなし・読み取り専用の子が終了コード0でコマンドを実行した。通常の Workbench から Docker に固定したい場合は `make target=workbench docker_backend=docker` を使える。[互換性と検証結果](https://github.com/hinoshiba/dockerfiles/pull/597)
