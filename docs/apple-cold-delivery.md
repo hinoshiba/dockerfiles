@@ -53,6 +53,22 @@ Apple のデータを別の場所に置いている場合は、`--source-blobs` 
 - 各条件の 2 本を処理した後、転送先の index、manifest、config、全 layer のサイズと SHA-256 を元の descriptor と照合します。既存の Apple サービスを停止したり、キャッシュを削除したりする手順はありません。[OCI Image Layout](https://github.com/opencontainers/image-spec/blob/v1.1.1/image-layout.md)
 - 結果はローカル配布元からの取得と展開を表します。レジストリ認証、WAN、共有サービスの XPC、VM の初回起動、料金は計測対象外です。3 試行の比較では、試行ごとに変更前と通常の Make の実行順を入れ替えました。ホストのメモリ・ディスクキャッシュは通常動作のままです。
 
+## 公開 Workbench の OCI 取得を 3 並列と 6 並列で比較する
+
+Apple M1 Pro と署名済み Apple container 1.7.1 で、毎回空の HOME とストアから、同じ Linux arm64 Workbench を取得しました。対象は `hinoshiba/workbench:202648@sha256:2978a19b2965a9909390d6b65951bddb6dd61cd4df3ba89d1439ac34d3a1381c` で、gzip 30 層・859,098,300 B です。ネイティブ pull の直後、通常の `make test target=workbench engine=apple apple_rootfs=n` で非 root の Cargo と rustfmt を起動しました。完走した全回でカーネルの SHA-256、ユーザー UID、Cargo 1.100.0、rustfmt 1.11.0、後片付けを確認しました。[対象マニフェスト・レイヤー内訳](https://github.com/hinoshiba/dockerfiles/issues/572#issuecomment-7376062652)
+
+| 試行順 | 同時取得数 | 展開開始通知まで（秒） | 通知後の pull（秒） | pull 全体（秒） | ストア準備開始からコマンド終了まで（秒） |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 3 | 27.018 | 21.483 | 48.501 | 63.676 |
+| 2 | 6 | 17.799 | 24.795 | 42.594 | 51.548 |
+| 3 | 6 | 18.237 | 14.191 | 32.428 | 41.336 |
+| 4 | 3 | 22.123 | 19.045 | 41.168 | 53.359 |
+| 5 | 3 | 22.009 | 22.711 | 44.720 | 55.039 |
+| 6 | 6 | — | — | — | Docker Hub の匿名 pull 枠で層の取得前に HTTP 429 |
+| 6 再試行 | 6 | 17.973 | 18.087 | 36.060 | 48.702 |
+
+完走した各 3 回の中央値は、pull が 44.720 秒から 36.060 秒（19.4% 短縮）、ストア準備開始からコマンド終了までが 55.039 秒から 48.702 秒（11.5% 短縮）でした。取得数を増やしても、Apple は全 blob の取得後にマニフェスト順で展開します。展開開始の時刻は CLI の進捗通知による推定です。RSS、費用、ランチャーによるローカルの `--help` 照会時間はこの比較では測っていません。[初回5試行と HTTP 429](https://github.com/hinoshiba/dockerfiles/issues/572#issuecomment-7376114733)・[再試行と中央値](https://github.com/hinoshiba/dockerfiles/issues/572#issuecomment-7376397880)・[Apple の取得・展開順](https://github.com/apple/container/blob/1.7.1/Sources/ContainerCommands/Image/ImagePull.swift)
+
 ## Workbench のどの転送が最後まで残るか
 
 公開 `202648@sha256:be7383e7dae41353bdcf60013a0fa0fab77e4dc348a82675ca72c9fa3e841919` の通常の arm64 OCI は gzip 29 層、合計 857,060,931 B です。最大は Rust の 301,106,019 B（35.1%）、次いで共通パッケージと Docker CLI の 157,915,776 B（18.4%）です。Apple container 1.0.0 の通常の pull は既定で 3 件を同時取得し、取得済みの各層をマニフェスト順で EXT4 に適用します。[Apple の取得処理](https://github.com/apple/containerization/blob/0.33.3/Sources/Containerization/Image/ImageStore/ImageStore%2BImport.swift)・[EXT4 の展開処理](https://github.com/apple/containerization/blob/0.33.3/Sources/Containerization/Image/Unpacker/EXT4Unpacker.swift)

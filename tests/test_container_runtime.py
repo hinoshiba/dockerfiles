@@ -408,23 +408,27 @@ class RuntimeTests(unittest.TestCase):
         ]
         for candidate in valid + invalid:
             expected = ["inspect"] if candidate in valid else ["inspect", "pull"]
-            with self.subTest(candidate=candidate), patch.object(runtime, "call",
+            # These cases isolate how the native inspect record proves a cache hit.
+            with self.subTest(candidate=candidate), patch.dict(runtime.__dict__, _apple_pull_has_download_limit=True), patch.object(runtime, "call",
                     return_value=completed(json.dumps([candidate]))) as call:
                 runtime.pull(image, for_run=True)
                 self.assertEqual([event.args[0][1] for event in call.call_args_list], expected)
         for result in (completed("not found", 1), completed("[]"), completed("invalid JSON"),
                        subprocess.TimeoutExpired("inspect", 10)):
-            with self.subTest(result=result), patch.object(runtime, "call", side_effect=[result, completed()]) as call:
+            with self.subTest(result=result), patch.dict(runtime.__dict__, _apple_pull_has_download_limit=True), \
+                    patch.object(runtime, "call", side_effect=[result, completed()]) as call:
                 runtime.pull(image, for_run=True)
-                self.assertEqual(call.call_args.args[0], ["image", "pull", "--platform", "linux/arm64", image])
+                self.assertEqual(call.call_args.args[0], ["image", "pull", "--platform", "linux/arm64",
+                                                        "--max-concurrent-downloads", "6", image])
 
-    def test_mutable_foreign_other_platform_and_explicit_pulls_keep_registry_refresh(self):
+    def test_foreign_malformed_other_platform_and_explicit_pulls_keep_native_arguments(self):
         digest = "sha256:" + "a" * 64
         image = "hinoshiba/workbench:latest@" + digest
         cases = [(self.apple(), image, "linux/amd64", True), (self.apple(), image, "linux/arm64/v8", True),
                  (self.apple(), image, "", False), (Runtime("docker"), image, "", True)]
-        for reference in ("hinoshiba/workbench:latest", "hinoshiba/workbench:latest@sha256:abc",
-                          "localhost/hinoshiba/workbench@" + digest, "hinoshiba/claude-codex@" + digest):
+        for reference in ("hinoshiba/workbench:latest@sha256:abc", "docker.io/hinoshiba/workbench-test:latest",
+                          "ghcr.io/apple/containerization/vminit:latest", "localhost/hinoshiba/workbench@" + digest,
+                          "hinoshiba/claude-codex@" + digest):
             cases.append((self.apple(), reference, "", True))
         for runtime, reference, platform, for_run in cases:
             with self.subTest(reference=reference, platform=platform, for_run=for_run), patch.dict(
@@ -436,6 +440,45 @@ class RuntimeTests(unittest.TestCase):
                     selection = ["--platform", platform or "linux/arm64"] if for_run else []
                     command = ["image", "pull", *selection, reference]
                 call.assert_called_once_with(command)
+
+    def test_official_native_workbench_downloads_probe_local_cli_once(self):
+        image = 'hinoshiba/workbench:latest'
+        qualified = 'docker.io/hinoshiba/workbench:202648'
+        probe = ['image', 'pull', '--help']
+        old_args = ['image', 'pull', '--platform', 'linux/arm64']
+        option = '--max-concurrent-downloads'
+        for help_result, supported in [
+                (completed('  --max-concurrent-downloads <count>   Maximum concurrent layer downloads.'), True),
+                (completed('  --platform <platform>'), False), (completed(option, 1), False),
+                (subprocess.TimeoutExpired('container', 3), False)]:
+            runtime = self.apple()
+            with self.subTest(probe=help_result), patch.dict(os.environ, CONTAINER_DEFAULT_PLATFORM=''), \
+                    patch.object(runtime, 'call', side_effect=[help_result, completed(), completed()]) as call:
+                runtime.pull(image, for_run=True)
+                runtime.pull(qualified, for_run=True)
+                args = [*old_args, option, '6'] if supported else old_args
+                self.assertEqual([item.args[0] for item in call.call_args_list],
+                                 [probe, [*args, image], [*args, qualified]])
+                self.assertEqual(call.call_args_list[0].kwargs, dict(capture=True, check=False, timeout=3))
+                self.assertEqual(call.call_args_list[1].kwargs, {})
+
+    def test_verified_local_pin_skips_help_and_rate_limit_is_not_retried(self):
+        runtime = self.apple()
+        image = 'docker.io/hinoshiba/workbench@sha256:' + 'a' * 64
+        with patch.dict(os.environ, CONTAINER_DEFAULT_PLATFORM=''), \
+                patch.object(runtime, '_has_installed_workbench_pin', return_value=True), patch.object(runtime, 'call') as call:
+            runtime.pull(image, for_run=True)
+            call.assert_not_called()
+        failure = subprocess.CalledProcessError(1, 'image pull', stderr='429 Too Many Requests')
+        with patch.dict(os.environ, CONTAINER_DEFAULT_PLATFORM=''), \
+                patch.object(runtime, '_has_installed_workbench_pin', return_value=False), \
+                patch.object(runtime, 'call', side_effect=[completed('--max-concurrent-downloads <count>'), failure]) as call:
+            with self.assertRaises(subprocess.CalledProcessError) as error:
+                runtime.pull(image, for_run=True)
+            self.assertIs(error.exception, failure)
+            self.assertEqual(call.call_count, 2)
+            self.assertEqual(call.call_args.args[0],
+                             ['image', 'pull', '--platform', 'linux/arm64', '--max-concurrent-downloads', '6', image])
 
     def test_cached_entrypoint_follows_the_selected_apple_variant(self):
         runtime = self.apple()
