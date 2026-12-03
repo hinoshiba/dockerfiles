@@ -1,10 +1,15 @@
 name: version file check
 on:
   pull_request:
+permissions:
+  contents: read
+
 jobs:
   file_check:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Validate exact numeric version-cycle boundaries
         run: python3 scripts/version_lifecycle.py --check-files
