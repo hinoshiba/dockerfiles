@@ -207,7 +207,8 @@ class Session:
                 if entry['mediaType'] not in image_types or not all(isinstance(platform[key], str) and platform[key]
                                                                    for key in ('os', 'architecture')):
                     return False
-                if (platform['os'], platform['architecture']) == ('linux', 'arm64'):
+                # Docker containerd accepts these equivalent platform spellings.
+                if platform['os'].lower() == 'linux' and platform['architecture'].lower() in ('arm64', 'aarch64'):
                     candidates.append(entry['digest'])
             return candidates == [manifest]
         except (KeyError, TypeError, ValueError, OSError, RecursionError, subprocess.SubprocessError):

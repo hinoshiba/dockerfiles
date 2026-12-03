@@ -102,7 +102,9 @@ class NativeSessionTests(unittest.TestCase):
         arm = dict(mediaType=manifest_type, digest=member, platform=dict(os='linux', architecture='arm64'))
         x86 = dict(arm, digest='sha256:' + 'b' * 64, platform=dict(os='linux', architecture='amd64'))
         other_arm = dict(arm, digest='sha256:' + 'c' * 64, platform=dict(os='linux', architecture='arm64', variant='v9'))
+        alias = dict(other_arm, platform=dict(os='Linux', architecture='AARCH64'))
         for entries, damaged, valid in [([arm, x86], '', True), ([arm, other_arm], '', False),
+                                        ([arm, alias], '', False),
                                         ([x86], '', False), ([arm, dict(x86, platform={})], '', False),
                                         ([arm, dict(x86, mediaType=index_type)], '', False),
                                         ([arm, x86], 'changed', False), ([arm, x86], 'symlink', False),
