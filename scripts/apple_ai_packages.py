@@ -341,7 +341,51 @@ def custom_network():
                  'ssl_cert_file', 'ssl_cert_dir', 'node_extra_ca_certs', 'node_tls_reject_unauthorized'}
     config_dirs = [Path.home(), Path.cwd(), Path(os.environ.get('DF_WORK_DIR') or '.')]
     return (bool(keys & overrides) or any(name.startswith('npm_config_') for name in keys)
-            or any(os.path.lexists(path / '.npmrc') for path in config_dirs))
+            or any(os.path.lexists(path / '.npmrc') for path in config_dirs)
+            or global_npm_config())
+
+
+def global_npm_config():
+    # npm derives its Unix prefix from the actual Node executable. Do not run
+    # PATH programs or open a configuration file that can contain credentials.
+    prefix = os.environ.get('PREFIX')
+    node = shutil.which('node')
+    prefixes = set()
+    try:
+        if prefix:
+            prefixes.add(Path(prefix))
+        elif node:
+            node_prefix = Path(node).resolve().parent.parent
+            destdir = os.environ.get('DESTDIR')
+            prefixes.add(Path(destdir) / node_prefix.relative_to('/') if destdir else node_prefix)
+
+        if sys.platform == 'darwin':
+            npm = shutil.which('npm')
+            if npm:
+                location = Path(npm).parent
+                volta = Path(os.environ.get('VOLTA_HOME') or Path.home() / '.volta') / 'bin'
+                if location.name == 'shims' or location == volta:
+                    # These dispatch to a project-dependent installation.
+                    return True
+                # Homebrew ships a built-in prefix and then links npm from
+                # its global lib/node_modules. A keg-only install stays in Cellar.
+                cli = Path(npm).resolve()
+                if cli.parts[-5:] == ('lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'):
+                    if os.path.lexists(cli.parent.parent / 'npmrc'):
+                        cellar = next((p for p in cli.parents if p.name == 'Cellar'), None)
+                        prefixes.add(cellar.parent if cellar else cli.parents[4])
+            elif not prefix and not os.environ.get('DESTDIR'):
+                # A Mac can launch the guest without installing npm locally.
+                prefixes.update((Path('/opt/homebrew'), Path('/usr/local')))
+        for path in prefixes:
+            try:
+                (path / 'etc/npmrc').lstat()
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+            return True
+    except (OSError, RuntimeError):
+        return True
+    return False
 
 
 def system_proxy():
