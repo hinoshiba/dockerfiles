@@ -86,14 +86,17 @@ from pathlib import Path
 argv = sys.argv[1:]
 with open(os.environ["DF_TEST_CALLS"], "a") as stream:
     stream.write(json.dumps(argv) + "\n")
-if argv[:1] == ["info"]:
+if argv == ["version", "--format", "{{.Server.Platform.Name}}"]:
+    print(os.environ.get("DF_TEST_SERVER_PLATFORM", "Docker Engine"))
+elif argv[:1] == ["info"]:
     print("{}")
 elif argv[:1] == ["ps"]:
     for item in json.loads(os.environ.get("DF_TEST_STATE") or "[]"):
         print(json.dumps(item))
 elif argv[:2] == ["container", "inspect"]:
     env = json.loads(os.environ.get("DF_TEST_CONTAINER_ENV", "[]"))
-    print(json.dumps([{"Config": {"Env": env}, "Mounts": []}]))
+    mounts = json.loads(os.environ.get("DF_TEST_CONTAINER_MOUNTS", "[]"))
+    print(json.dumps([{"Id": "0123456789abcdef" * 4, "Config": {"Env": env}, "Mounts": mounts}]))
 elif argv[:2] == ["image", "inspect"]:
     if "--format" not in argv and os.environ.get("DF_TEST_IMAGE_EXISTS", "1") == "0":
         sys.exit(1)
@@ -537,7 +540,7 @@ elif argv[:1] == ["run"]:
             runtime = Runtime("apple")
             launcher = Launcher(Options(), runtime)
             image_inspect = subprocess.CompletedProcess([], 0, stdout=json.dumps([stored]))
-            with mock.patch.object(launcher, "ensure_runtime"), mock.patch.object(launcher, "check_reuse"), \
+            with mock.patch.object(launcher, "ensure_runtime"), mock.patch.object(launcher, "check_reuse", return_value=launcher.o.name), \
                     mock.patch.object(runtime, "lookup_container", side_effect=[(None, None), ("running", {})]), \
                     mock.patch.object(runtime, "call", return_value=image_inspect) as cli, \
                     mock.patch.object(runtime, "run") as start, mock.patch.object(
@@ -967,6 +970,81 @@ elif argv[:1] == ["run"]:
                 self.invoke(action, ssh_agent="n", docker_socket="n", ssh_files="n")
                 expected = "start" if state == "exited" else "exec"
                 self.assertTrue(any(call[0] == expected for call in self.calls()))
+
+    def test_docker_reuse_checks_requested_daemon_binds_once_before_using_the_inspected_id(self):
+        project_root = self.home / 'git'
+        project = self.work
+        daemon = '/daemon-fixture/docker.sock'
+        agent = '/daemon-fixture/agent.sock'
+        guest_agent = '/run/dockerfiles-ssh-agent.sock'
+        mounts = [
+            dict(Type='bind', Source=str(project_root), Destination=str(project_root)),
+            dict(Type='bind', Source=daemon, Destination='/var/run/docker.sock'),
+            dict(Type='bind', Source=agent, Destination=guest_agent),
+        ]
+        self.env['DF_TEST_CONTAINER_ENV'] = json.dumps([
+            'SSH_AUTH_SOCK=' + guest_agent, 'DOCKERFILES_DOCKER_SSH_SOCK=' + agent, 'DOCKERFILES_SSH_FILES_DISABLED=1'])
+        self.env['DF_TEST_CONTAINER_MOUNTS'] = json.dumps(mounts)
+        requested = dict(mount=str(project), docker_socket=daemon, docker_ssh_agent=agent, ssh_files='n')
+        inspected = '0123456789abcdef' * 4
+        for action, state, command in (('attach', 'running', 'exec'), ('all', 'running', 'exec'),
+                                       ('start', 'exited', 'start')):
+            with self.subTest(action=action):
+                self.env['DF_TEST_STATE'] = json.dumps([dict(Names='workbench', State=state)])
+                self.calls_path.unlink(missing_ok=True)
+                self.invoke(action, **requested)
+                calls = self.calls()
+                self.assertEqual(sum(call[:2] == ['container', 'inspect'] for call in calls), 1)
+                self.assertTrue(any(call[0] == command and inspected in call for call in calls))
+        self.env['DF_TEST_STATE'] = json.dumps([dict(Names='workbench', State='running')])
+        for option, path in (('docker_socket', agent), ('docker_ssh_agent', daemon), ('mount', str(self.home))):
+            with self.subTest(option=option):
+                self.calls_path.unlink()
+                result = self.invoke('attach', **{**requested, option: path}, ok=False)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(option, result.stderr)
+                self.assertFalse(any(call[0] in ('start', 'exec') for call in self.calls()))
+        # The closest mount wins even if the parent is shared at the correct path.
+        for mount_type, source in (('volume', str(project)), ('bind', '/different/project')):
+            self.env['DF_TEST_CONTAINER_MOUNTS'] = json.dumps([*mounts,
+                dict(Type=mount_type, Source=source, Destination=str(project))])
+            result = self.invoke('attach', **requested, ok=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('requested mount', result.stderr)
+        desktop_share = dict(mounts[0], Source='/host_mnt' + str(project_root))
+        self.env['DF_TEST_CONTAINER_MOUNTS'] = json.dumps([desktop_share, *mounts[1:]])
+        self.assertIn('requested mount', self.invoke('attach', **requested, ok=False).stderr)
+        self.env['DF_TEST_SERVER_PLATFORM'] = 'Docker Desktop 4.79.0'
+        self.invoke('attach', **requested)
+        self.env['DF_TEST_CONTAINER_MOUNTS'] = json.dumps([desktop_share,
+            dict(mounts[1], Source='/host_mnt' + daemon), mounts[2]])
+        self.assertIn('docker_socket', self.invoke('attach', **requested, ok=False).stderr)
+        # Matching environment alone is insufficient if the active agent bind changed.
+        self.env['DF_TEST_CONTAINER_MOUNTS'] = json.dumps([*mounts[:2], dict(mounts[2], Source=daemon)])
+        result = self.invoke('attach', **requested, ok=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('docker_ssh_agent', result.stderr)
+        self.calls_path.unlink()
+        self.invoke('attach')
+        self.assertFalse(any(call[:2] == ['container', 'inspect'] for call in self.calls()))
+
+    def test_docker_reuse_respects_the_daemon_endpoint_selected_for_a_host_ssh_agent(self):
+        desktop_agent = '/run/host-services/ssh-auth.sock'
+        host_agent = '/fixture/selected.sock'
+        explicit_agent = '/fixture/daemon.sock'
+        env = dict(self.env, DF_TARGET='workbench', DF_SSH_AGENT=host_agent)
+        for system, daemon_source, expected in (('Darwin', '', desktop_agent), ('Linux', '', host_agent),
+                                                ('Darwin', explicit_agent, explicit_agent)):
+            with self.subTest(system=system, source=daemon_source), mock.patch.dict(os.environ, env, clear=True), \
+                    mock.patch('launch.platform.system', return_value=system):
+                launcher = Launcher(Options(), Runtime('docker'))
+                launcher.o.docker_ssh_agent = daemon_source
+                record = dict(Id='docker-id', Mounts=[dict(Type='bind', Source=expected, Destination='/guest')],
+                              Config=dict(Env=['SSH_AUTH_SOCK=/guest', 'DOCKERFILES_DOCKER_SSH_SOCK=' + expected]))
+                self.assertEqual(launcher.check_reuse(record), 'docker-id')
+                record['Mounts'][0]['Source'] = '/different/daemon/agent'
+                with self.assertRaisesRegex(RuntimeError, 'docker_ssh_agent'):
+                    launcher.check_reuse(record)
 
     def test_similar_container_name_does_not_suppress_start(self):
         self.env["DF_TEST_STATE"] = json.dumps([{"Names": "workbench-backup", "State": "running"}])
