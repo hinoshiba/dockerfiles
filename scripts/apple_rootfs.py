@@ -628,6 +628,13 @@ def cache_lock(cache, exclusive=False, *, wait=True):
         yield True
 
 
+def prepared_repository(image):
+    # Both spellings use the same OCI host for prepared content, including old short-name records.
+    repository = image_repository(image)
+    registry, _, path = repository.partition('/')
+    return 'docker.io/' + path if registry == 'registry-1.docker.io' else repository
+
+
 def reclaim(cache, repository=None, *, all_images=False, wait=True):
     if not cache.is_dir():
         return
@@ -659,7 +666,7 @@ def reclaim(cache, repository=None, *, all_images=False, wait=True):
             except (KeyError, TypeError, ValueError):
                 unknown_owner = True
                 continue
-            if repository and image_repository(image) == image_repository(repository):
+            if repository and prepared_repository(image) == prepared_repository(repository):
                 item.unlink()
             else:
                 referenced.add(key)

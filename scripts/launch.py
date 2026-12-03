@@ -3,6 +3,7 @@
 import contextlib
 import datetime
 import grp
+import glob
 import hashlib
 import json
 import os
@@ -1134,14 +1135,18 @@ class Launcher:
                 from apple_rootfs import cache_path, reap
                 reap(self.runtime, cache_path(self.o.home))
         elif action == 'clean':
+            repository = self.runtime.cleanup_repository(self.o.creater + '/' + self.o.image_target)
             if self.runtime.engine == 'apple':
                 from apple_rootfs import cache_path, reap, reclaim
                 cache = cache_path(self.o.home)
                 reap(self.runtime, cache)
-                reclaim(cache, self.o.image)
-            self.runtime.remove_images(self.o.creater + '/' + self.o.image_target)
-            for p in (self.o.repo / '.mtx').glob(self.runtime.engine + '.' + self.o.image_target + '.' + self.o.creater.replace('/', '_') + '.*'):
-                p.unlink()
+                # Prepared references use the OCI reader's namespace. A native-only
+                # hostname cannot own references the reader recorded under Docker Hub.
+                reclaim(cache, repository if self.runtime.apple_registry_matches_reference(repository) else None)
+            self.runtime.remove_images(repository)
+            marker_prefix = self.runtime.engine + '.' + self.o.image_target + '.' + self.o.creater.replace('/', '_')
+            for marker in (self.o.repo / '.mtx').glob(glob.escape(marker_prefix) + '.*'):
+                marker.unlink()
         elif action in ('allrm', 'allrmi', 'allrmo', 'allclean'):
             if action in ('allrm', 'allclean'):
                 self.runtime.prune_containers()
