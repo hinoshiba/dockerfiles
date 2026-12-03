@@ -28,8 +28,15 @@ FROM downloads AS rust_builder
 # rustup records concurrently installed components in completion order.
 ARG RUST_VERSION
 RUN test -n "${RUST_VERSION}" && \
-    curl --proto '=https' --tlsv1.2 -fsSLo /tmp/rustup-init.sh https://sh.rustup.rs && \
-    sh /tmp/rustup-init.sh -y --profile minimal --default-toolchain "${RUST_VERSION}" \
+    arch="$(uname -m)" && case "$arch" in \
+        x86_64) checksum=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55 ;; \
+        aarch64) checksum=9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282 ;; \
+        *) echo "Unsupported rustup architecture: $arch" >&2; exit 1 ;; \
+    esac && \
+    curl --proto '=https' --tlsv1.2 -fsSLo /tmp/rustup-init \
+        "https://static.rust-lang.org/rustup/archive/1.29.3/$arch-unknown-linux-gnu/rustup-init" && \
+    printf '%s  %s\n' "$checksum" /tmp/rustup-init | sha256sum -c - && chmod 755 /tmp/rustup-init && \
+    /tmp/rustup-init -y --profile minimal --default-toolchain "${RUST_VERSION}" \
         --component clippy,rustfmt,rust-analyzer,rust-src,rust-docs && \
     manifest="$(/root/.cargo/bin/rustc --print sysroot)/lib/rustlib/components" && LC_ALL=C sort -o "$manifest" "$manifest" && \
     chgrp -R workbench-tools /root/.cargo /root/.rustup && chmod -R g+rwX /root/.cargo /root/.rustup && \
