@@ -53,6 +53,7 @@ $ make target=python mount=/home/john/src/pythoncodes/
 | `auto_install=n` | 未導入の Apple container の自動インストールを無効化。指定しなければ Homebrew 経由、Homebrew がない場合は Apple 公式の署名済み package で導入 |
 | `ssh_agent=<socket>` | 転送元の SSH Agent を明示。1Password の Agent にも使用可能 |
 | `ssh_agent=n` | SSH Agent の自動転送と子コンテナ向けの Agent ブリッジを無効化。Docker ソケットは独立して指定できます |
+| `gpg_files=n` | Workbench の GnuPG 鍵、鍵束、失効証明書、`~/.docker.credential.gpg` の自動共有を省きます。子 Workbench にも引き継ぎます |
 | `ssh_files=n` | ホストの `~/.ssh` の自動共有を省きます。Agent を有効にした場合はゲストの `SSH_AUTH_SOCK` で署名できます。子 workbench と新しく生成した言語プロジェクトにも引き継ぎます |
 | `ai_build=n` | Claude/Codex 起動前のプロジェクト内スクリプト（`.claude-build`、`.codex-build`）をスキップ。通常は該当ファイルがあればイメージのユーザー初期化前に実行します |
 | `docker_socket=<path>` | Docker/Compose 連携用の Unix socket を指定 |

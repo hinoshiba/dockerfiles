@@ -115,6 +115,14 @@ Docker Desktop 経由の転送は Desktop 側の Agent 設定を使用します�
 1Password の鍵が必要な場合は、期待する公開鍵を読み取り専用で渡し、親と子のそれぞれで
 `ssh-add -T /path/to/expected.pub` を実行すると、その鍵で署名できることを確認できます。
 
+### Workbench で GnuPG の自動共有を選ぶ
+
+既定ではホストの GnuPG 鍵と鍵束、失効証明書、暗号化済みの Docker レジストリ認証ファイルを読み取り専用で共有します。`make target=workbench gpg_files=n` でこれらの自動マウントを省けます。SSH agent と Docker ソケットは個別の起動設定に従います。`mount=` で指定したディレクトリにはその中身が見えます。新しい Workbench イメージでは、通常のシェルと `sudo make` のどちらから起動する子 Workbench にもこの設定を引き継ぎます。
+
+ホストで鍵を追加した直後など、署名の検証時に GnuPG が読み取り専用の信頼データベースの更新を求めた場合は、Workbench の作成前にホストで `gpg --check-trustdb` を実行してください。
+
+既存の名前付き Workbench にこの設定で接続するには、作成時にも `gpg_files=n` を指定します。以前の設定で作成した Workbench には新しい `cname` が必要です。Claude・Codex 自体には GPG ファイルの自動共有がありません。`make attach target=codex cname=… gpg_files=n`（Claude では `target=claude`）を実行すると、すでに起動中の AI コンテナでも、そのシェルから起動する子 Workbench に設定を引き継ぎます。
+
 ### Workbench から Docker の子にディレクトリやソケットを渡す
 
 `~/git` と `~/work` のプロジェクトは Mac と workbench に同じ絶対パスで共有されます。

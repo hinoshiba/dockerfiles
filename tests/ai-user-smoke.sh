@@ -3,7 +3,7 @@
 set -euo pipefail
 
 export LOCAL_WHOAMI=ai_fixture LOCAL_UID=1777 LOCAL_GID=1777 DOCKERFILES_ENGINE=apple
-export DOCKER_SOCKET_DISABLED=1 AI_TOOLS=on-demand WORK_DIR='/tmp/AI work'
+export DOCKER_SOCKET_DISABLED=1 DOCKERFILES_GPG_FILES_DISABLED=1 AI_TOOLS=on-demand WORK_DIR='/tmp/AI work'
 if [ -z "${SSH_AGENT_ALIAS:-}" ]; then export DOCKERFILES_SSH_AGENT_DISABLED=1; fi
 user_home="/home/${LOCAL_WHOAMI}"
 mkdir -p "$WORK_DIR"
@@ -23,6 +23,8 @@ bash /fixture/exec_user.sh bash -eu -c '
     test "$(id -u):$(id -g)" = 1777:1777
     test "${DOCKER_SOCKET_DISABLED:-}" = 1
     test "$(sudo -n printenv DOCKER_SOCKET_DISABLED)" = 1
+    test "${DOCKERFILES_GPG_FILES_DISABLED:-}" = 1
+    test "$(sudo -n printenv DOCKERFILES_GPG_FILES_DISABLED)" = 1
     if [ -S "$HOME/.ssh/agent.sock" ]; then
         test ! -w "$HOME/.ssh"
         test ! -w "$HOME/.ssh/known_hosts"
