@@ -34,13 +34,15 @@ FIELDS = 'state,isDraft,baseRefName,mergeable,headRefOid,changedFiles,statusChec
 
 
 def read_json(*args):
+    if args[0] == 'api':
+        args = ('api', '--hostname', 'github.com', *args[1:])
     output = subprocess.check_output(['gh', *args], text=True)
     return json.loads(output)
 
 
 def expected_jobs(number, changed_count):
     endpoint = f'repos/{REPOSITORY}/pulls/{number}/files?per_page=100'
-    lines = subprocess.check_output(['gh', 'api', '--paginate', endpoint, '--jq',
+    lines = subprocess.check_output(['gh', 'api', '--hostname', 'github.com', '--paginate', endpoint, '--jq',
                                      '.[] | {filename, previous_filename} | @json'], text=True)
     files = [json.loads(line) for line in lines.splitlines()]
     if len(files) != changed_count:
@@ -86,10 +88,14 @@ def reviewed_jobs(pr, expected_jobs):
     return jobs, runs
 
 
-def verify_runs(head, jobs, runs):
+def verify_runs(number, head, jobs, runs):
     for workflow, run_id in runs.items():
         path = f'repos/{REPOSITORY}/actions/runs/{run_id}'
         run = read_json('api', path)
+        linked = run['pull_requests']
+        if (len(linked) != 1 or linked[0]['number'] != number or linked[0]['head']['sha'] != head
+                or linked[0]['base']['ref'] != 'master'):
+            raise ValueError(f'{workflow} is not unambiguously associated with this PR and target branch')
         if (run['head_sha'] != head or run['event'] != 'pull_request' or run['name'] != workflow
                 or run['path'] != '.github/workflows/' + WORKFLOWS[workflow]
                 or (run['status'], run['conclusion']) != ('completed', 'success')):
@@ -102,10 +108,13 @@ def verify_runs(head, jobs, runs):
             raise ValueError(f'Incomplete GitHub job listing for {workflow}')
         remaining = {job_id for (group, _), job_id in jobs.items() if group == workflow}
 
-        def verify_job(job):
+        def verify_job(job, *, retained=False):
             key = (workflow, job['name'])
             expected = 'skipped' if key == ('build_test', SKIPPED_MATRIX) else 'success'
-            if (job['head_sha'] != head or str(job['run_id']) != run_id or jobs.get(key) != str(job['id'])
+            if retained and job['run_attempt'] >= run['run_attempt']:
+                raise ValueError(f'Retained job does not come from an earlier attempt of {workflow}')
+            if (not 1 <= job['run_attempt'] <= run['run_attempt'] or job['head_sha'] != head
+                    or str(job['run_id']) != run_id or jobs.get(key) != str(job['id'])
                     or (job['status'], job['conclusion']) != ('completed', expected)):
                 raise ValueError(f'Job evidence differs from the PR for {workflow}')
             if workflow == 'runtime checks' and (HOSTED_RUNNERS[job['name']] not in job['labels'] or
@@ -118,12 +127,12 @@ def verify_runs(head, jobs, runs):
         if remaining and run['run_attempt'] == 1:
             raise ValueError(f'Missing jobs in the first attempt of {workflow}')
         for job_id in remaining:
-            verify_job(read_json('api', f'repos/{REPOSITORY}/actions/jobs/{job_id}'))
+            verify_job(read_json('api', f'repos/{REPOSITORY}/actions/jobs/{job_id}'), retained=True)
 
 
 def checked_head(number, reviewed=None):
     def pr():
-        return read_json('pr', 'view', str(number), '--repo', REPOSITORY, '--json', FIELDS)
+        return read_json('pr', 'view', str(number), '--repo', 'github.com/' + REPOSITORY, '--json', FIELDS)
 
     first = pr()
     head = open_head(first)
@@ -131,7 +140,7 @@ def checked_head(number, reviewed=None):
         raise ValueError('The reviewed SHA differs from the current PR head')
     expected = expected_jobs(number, first['changedFiles'])
     jobs, runs = reviewed_jobs(first, expected)
-    verify_runs(head, jobs, runs)
+    verify_runs(number, head, jobs, runs)
     last = pr()
     if (open_head(last) != head or last['changedFiles'] != first['changedFiles']
             or reviewed_jobs(last, expected) != (jobs, runs)):

@@ -25,7 +25,7 @@ def fixture():
         result = 'SKIPPED' if name == gate.SKIPPED_MATRIX else 'SUCCESS'
         jobs.append(dict(__typename='CheckRun', workflowName=workflow, name=name, status='COMPLETED', conclusion=result,
                          detailsUrl=f'https://github.com/{gate.REPOSITORY}/actions/runs/{run_id}/job/{job_id}'))
-        rows.setdefault(run_id, []).append(dict(name=name, id=job_id, run_id=run_id, head_sha=HEAD, status='completed',
+        rows.setdefault(run_id, []).append(dict(name=name, id=job_id, run_id=run_id, run_attempt=1, head_sha=HEAD, status='completed',
                                                  conclusion=result.lower(), labels=[gate.HOSTED_RUNNERS.get(name, 'ubuntu-24.04')],
                                                  runner_name='hosted fixture', runner_group_name='GitHub Actions'))
     pr = dict(state='OPEN', isDraft=False, baseRefName='master', mergeable='MERGEABLE', headRefOid=HEAD,
@@ -34,7 +34,8 @@ def fixture():
     for workflow, run_id in runs.items():
         path = f'repos/{gate.REPOSITORY}/actions/runs/{run_id}'
         api[path] = dict(name=workflow, path='.github/workflows/' + gate.WORKFLOWS[workflow], head_sha=HEAD,
-                         event='pull_request', status='completed', conclusion='success', run_attempt=1)
+                         event='pull_request', status='completed', conclusion='success', run_attempt=1,
+                         pull_requests=[dict(number=13, head=dict(sha=HEAD), base=dict(ref='master'))])
         api[path + '/jobs?filter=latest&per_page=100'] = dict(total_count=len(rows[run_id]), jobs=rows[run_id])
     return pr, api
 
@@ -77,7 +78,9 @@ class CheckedPRHeadTests(unittest.TestCase):
 
     def test_run_evidence_and_final_head_are_bound_to_the_reviewed_commit(self):
         for defect in ('none', 'reviewed SHA', 'new head', 'reopened draft', 'stale run', 'same-named push',
-                       'unfinished run', 'missing REST job', 'dropped REST job', 'retained earlier pass', 'foreign job', 'unassigned Mac', 'wrong Mac OS', 'restarted check'):
+                       'wrong PR', 'unknown PR', 'ambiguous PR', 'other base', 'unfinished run', 'missing REST job',
+                       'dropped REST job', 'retained earlier pass', 'retained current job', 'foreign job',
+                       'unassigned Mac', 'wrong Mac OS', 'restarted check'):
             pr, api = fixture()
             final = copy.deepcopy(pr)
             first_run = next(iter(api.values()))
@@ -90,15 +93,24 @@ class CheckedPRHeadTests(unittest.TestCase):
                 first_run['head_sha'] = 'b' * 40
             elif defect == 'same-named push':
                 first_run['event'] = 'push'
+            elif defect == 'wrong PR':
+                first_run['pull_requests'][0]['number'] = 14
+            elif defect == 'unknown PR':
+                first_run['pull_requests'].clear()
+            elif defect == 'ambiguous PR':
+                first_run['pull_requests'].append(dict(number=14))
+            elif defect == 'other base':
+                first_run['pull_requests'][0]['base']['ref'] = 'release'
             elif defect == 'unfinished run':
                 first_run['status'] = 'in_progress'
             elif defect == 'missing REST job':
                 listing['total_count'] += 1
-            elif defect in ('dropped REST job', 'retained earlier pass'):
+            elif defect in ('dropped REST job', 'retained earlier pass', 'retained current job'):
                 missing_job = listing['jobs'].pop()
                 listing['total_count'] -= 1
-                if defect == 'retained earlier pass':
+                if defect != 'dropped REST job':
                     first_run['run_attempt'] = 2
+                    missing_job['run_attempt'] = 2 if defect == 'retained current job' else 1
                     api[f'repos/{gate.REPOSITORY}/actions/jobs/{missing_job["id"]}'] = missing_job
             elif defect in ('unassigned Mac', 'wrong Mac OS'):
                 mac = next(row for value in api.values() for row in value.get('jobs', []) if row['name'] == 'launcher (macos-15)')
