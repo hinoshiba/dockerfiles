@@ -9,7 +9,7 @@
 | Python | `make d-test COOLDOWN_DAYS=14` で `tests/` の pytest を実行します |
 | Rust / Node | `make d-attach` でシェルに入り、Cargo、rustc、Node、npm を実行できます |
 
-既定のタグは workbench をビルドした checkout の `version/*/strict` から埋め込みます。Go のイメージ名は `golang` です。`make d-attach VERSION=タグ` や、互換イメージへの `TARGET=名前` 指定ができます。Docker CLI と、Bash・getent・useradd・setpriv を備えた Debian 系イメージを使います。Python は同梱 pip が古い場合だけ、日数指定に対応する pip 26.1.2 をユーザー用ホームに導入し、pytest と依存パッケージには指定した待機期間を適用します。[pip のアップロード日時による絞り込み](https://pip.pypa.io/en/stable/user_guide/#filtering-by-upload-time)
+既定のタグは workbench をビルドした checkout の `version/*/strict` から埋め込みます。Go のイメージ名は `golang` です。`make d-attach VERSION=タグ` や、互換イメージへの `TARGET=名前` 指定ができます。Docker CLI と、Bash・getent・useradd・setpriv を備えた Debian 系イメージを使います。Python は同梱 pip が古い場合だけ、SHA-256 を確認した pip 26.1.2 をユーザー用ホームに導入します。pytest と依存パッケージの導入後に、初期化に使った pip も待機期間を満たす最新版へ入れ替えます。[pip のアップロード日時による絞り込み](https://pip.pypa.io/en/stable/user_guide/#filtering-by-upload-time)
 
 プロジェクトは `/src` に読み書き可能でマウントします。コンテナ内で UID/GID に対応するアカウントを準備してから、呼び出し元の UID/GID でコマンドを実行します。生成物の所有者を保ち、大きなプロジェクトでの再帰的な所有者変更を省きます。Git 設定と SSH ディレクトリは存在する場合に読み取り専用で渡します。Docker デーモンが参照できる絶対パスを使用してください。workbench からは通常 `~/git` または `~/work` を使用します。
 

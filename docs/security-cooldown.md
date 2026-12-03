@@ -18,9 +18,7 @@ maintain.
 | npm | `workbench`, `claude-codex`, `node` | `npm install --before=<today − COOLDOWN_DAYS>` — npm's native flag; only versions published before the cutoff are eligible. |
 | vim plugins (git) | `workbench` | `vim-plugin-cooldown` rolls every NeoBundle plugin back to the newest commit that is ≥ `COOLDOWN_DAYS` days old (git has no native release-age flag). |
 
-`pip` self-upgrade is bootstrapped first (`pip install --upgrade pip`) so that
-the resolver is new enough to understand `--uploaded-prior-to`; the subsequent
-install then re-pins pip itself within the cooldown window.
+Image builds first install the reviewed pip 26.1.2 wheel, checking the SHA-256 recorded in the Dockerfile before installation. This bootstrap supports duration-based cutoffs. It installs the requested packages and then replaces itself with the newest compatible pip wheel eligible under `COOLDOWN_DAYS`, including when the window selects an older version. Generated Python projects use this bootstrap only when the image's bundled resolver predates pip 26.1. [Official bootstrap wheel and SHA-256](https://pypi.org/project/pip/26.1.2/#files) · [pip upload-time filtering](https://pip.pypa.io/en/stable/user_guide/#filtering-by-upload-time)
 
 `vim-plugin-cooldown` lives in `dockerfiles/workbench/scripts/`.
 

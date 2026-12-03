@@ -20,9 +20,10 @@ ENV COOLDOWN_DAYS=${COOLDOWN_DAYS}
 
 ADD ./requirements.txt /tmp/requirements.txt
 
-RUN pip install --upgrade pip && \
-    pip install --uploaded-prior-to P${COOLDOWN_DAYS}D --upgrade pip && \
-    pip install --uploaded-prior-to P${COOLDOWN_DAYS}D -r /tmp/requirements.txt
+RUN printf '%s\n' 'pip==26.1.2 --hash=sha256:382ff9f685ee3bc25864f820aa50505825f10f5458ffff07e30a6d96e5715cab' | \
+        python -m pip install --no-cache-dir --force-reinstall --only-binary=:all: --no-deps --require-hashes -r /dev/stdin && \
+    python -m pip install --no-cache-dir --uploaded-prior-to "P${COOLDOWN_DAYS}D" -r /tmp/requirements.txt && \
+    python -m pip install --no-cache-dir --uploaded-prior-to "P${COOLDOWN_DAYS}D" --force-reinstall --only-binary=:all: --no-deps pip
 
 RUN mkdir /tmphome && \
     chmod 777 /tmphome
