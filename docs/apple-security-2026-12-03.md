@@ -143,7 +143,7 @@ Apple と Docker で Claude と Codex の名前付きセッションをそれぞ
 | Codex → Claude | 40.175秒 | 40.680秒 |
 | Claude → Codex | 39.512秒 | 40.013秒 |
 
-同じ arm64 イメージを通常 OCI で起動する公開直後の状態と、準備済みディスクを選ぶ状態との別実験では、両方のコマンド完了が Codex 先行で 75.397 → 38.616秒、Claude 先行で 72.195 → 38.722秒だった。準備済みディスクをすでに使っている状態からさらに50%短縮する目標は継続している。[Codex 先行の実測](benchmarks/apple-security-2026-12-03/integrated-6944b64-codex.json)・[Claude 先行の実測](benchmarks/apple-security-2026-12-03/integrated-6944b64-claude.json)・[配布方式だけを比較した12試行](https://github.com/hinoshiba/dockerfiles/pull/564)・[残る起動時間](https://github.com/hinoshiba/dockerfiles/issues/487)
+以前のリリースの arm64 manifest `8f764d5b…` に固定し、通常 OCI で起動する公開直後の状態と、準備済みディスクを選ぶ状態を比較した別実験では、両方のコマンド完了が Codex 先行で 75.397 → 38.616秒、Claude 先行で 72.195 → 38.722秒だった。準備済みディスクをすでに使っている状態からさらに50%短縮する目標は継続している。[Codex 先行の実測](benchmarks/apple-security-2026-12-03/integrated-6944b64-codex.json)・[Claude 先行の実測](benchmarks/apple-security-2026-12-03/integrated-6944b64-claude.json)・[配布方式だけを比較した12試行](https://github.com/hinoshiba/dockerfiles/pull/564)・[残る起動時間](https://github.com/hinoshiba/dockerfiles/issues/487)
 
 ## 常用環境に戻す前の確認
 
@@ -153,7 +153,7 @@ Apple container の既定レジストリを専用のローカルレジストリ�
 
 常用 Mac で `make check-mac-security` を実行すると Apple CLI と公式インストール記録は 1.0.0、Docker Desktop は 4.79.0 だった。選択したアドバイザリでは Apple の4件、Docker Desktop の2件がこれらの版に該当する。Apple は 1.6.0 以降、Docker Desktop は 4.97.0 以降で今回の対象が修正される。Apple は署名済み 1.7.1 を専用ストアで検証した。1Password 8.12.46 の標準ソケットとホーム側の別名はどちらも待受しておらず、ログイン時の SSH Agent は待受していた。独立した一時鍵の署名を実機で確認し、1Password アプリによる本人承認の手順を残した。[Mac の検査結果](https://github.com/hinoshiba/dockerfiles/pull/587#issuecomment-7377274154)・[1Password の受け入れ手順](apple-acceptance.md)
 
-同じ公開 arm64 イメージについて、準備済みディスクがまだない期間の Claude/Codex も測定した。設定を指定しない新品のストアでは、通常 OCI pull と同時に検証付きの npm・プラグイン取得を始められる。最終候補と直前の master を交互に比較すると、両コマンド完了は Codex 先行で 72.697→69.289秒、Claude 先行で 71.794→62.901秒だった（各順序1組）。プラグインのオフライン操作も4回すべてで成功した。2秒間隔でサンプルしたテストプロセスと子プロセスの RSS は候補で約81〜84 MiB 増えた。VM や launchd はこの値に含まれず、Codex 先行の対照では最初の約16秒の観測が欠けている。[全試行と測定範囲](https://github.com/hinoshiba/dockerfiles/issues/487#issuecomment-7377608652)
+準備済みディスクがまだない期間の Claude/Codex は、以前の公開 index `fee62149…` と arm64 manifest `8f764d5b…` を対照と候補の両方に固定して測定した。設定を指定しない新品のストアでは、通常 OCI pull と同時に検証付きの npm・プラグイン取得を始められる。最終候補と直前の master を交互に比較すると、両コマンド完了は Codex 先行で 72.697→69.289秒、Claude 先行で 71.794→62.901秒だった（各順序1組）。プラグインのオフライン操作も4回すべてで成功した。2秒間隔でサンプルしたテストプロセスと子プロセスの RSS は候補で約81〜84 MiB 増えた。VM や launchd はこの値に含まれず、Codex 先行の対照では最初の約16秒の観測が欠けている。[全試行と測定範囲](https://github.com/hinoshiba/dockerfiles/issues/487#issuecomment-7377608652)
 
 Workbench の通常 OCI 経路では、公式の arm64 イメージの取得を同時3本から6本にすると、空のストアと HOME から Cargo と rustfmt を確認するまでの中央値が 55.013→49.368秒（10.3%短縮）だった。起動順を入れ替えた6組のうち4組で短縮した。別試験では zstd により30層の転送量が 859,098,300→752,792,457 バイトになったが、1.7.1 のローカル配布元（loopback）で帯域制限なしの初回中央値は 19.406→27.129秒（各3回）に延びた。同じ配布元を 200 Mbps に制限した中央値は 59.750→55.528秒（各2回）だった。全レイヤーの展開後の内容を照合し、配布形式は gzip を維持した。[通常 Make の同時取得比較](https://github.com/hinoshiba/dockerfiles/pull/581)・[圧縮形式の比較](benchmarks/workbench-oci-zstd.json)
 
