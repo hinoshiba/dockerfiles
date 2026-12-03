@@ -19,10 +19,15 @@ def example():
                          InstalledVersion='1', PkgPath='usr/lib/a/package.json')
     os_group = dict(Class='os-pkgs', Type='ubuntu', Target=REF + ' (ubuntu 24.04)',
                     Packages=[dict(Name='libc', Version='1')])
-    packages = dict(Class='lang-pkgs', Type='node-pkg', Target='Node.js', Vulnerabilities=[vulnerability])
+    packages = dict(Class='lang-pkgs', Type='node-pkg', Target='Node.js', Vulnerabilities=[vulnerability],
+                    Packages=[dict(Name='npm', Version='1', FilePath='usr/local/lib/node_modules/npm/package.json')])
+    python = dict(Class='lang-pkgs', Type='python-pkg', Target='Python', Packages=[
+        dict(Name='pip', Version='2', FilePath='usr/local/lib/python3.14/site-packages/pip-2.dist-info/METADATA')])
+    compose = dict(Class='lang-pkgs', Type='gobinary', Target='usr/libexec/docker/cli-plugins/docker-compose',
+                   Packages=[dict(Name='example.invalid/module/v9', Version='v9.0.0', Relationship='root')])
     return dict(SchemaVersion=2, Trivy=dict(Version=check.TRIVY_VERSION), ArtifactType='container_image',
                 ArtifactName=REF, Metadata=dict(ImageID=CONFIG, ImageConfig=dict(os='linux', architecture='arm64')),
-                Results=[os_group, packages])
+                Results=[os_group, packages, python, compose])
 
 
 class PublicImageSecurityTests(unittest.TestCase):
@@ -56,6 +61,39 @@ class PublicImageSecurityTests(unittest.TestCase):
         self.assertFalse(failed)
         self.assertIn('NO LONGER HIGH/CRITICAL HIGH GHSA-example', text)
 
+    def test_complete_inventories_allow_zero_findings_and_genuine_upstream_removal(self):
+        report = example()
+        old, _ = check.read_findings(report, REF, CONFIG)
+        del report['Results'][1]['Vulnerabilities']
+        findings, secrets = check.read_findings(report, REF, CONFIG)
+        for known in ({}, {key: ('HIGH', False) for key in old}):
+            text, failed = check.summary(REF, CONFIG, findings, secrets, known)
+            self.assertFalse(failed)
+            self.assertIn(f'{len(known)} no longer HIGH/CRITICAL', text)
+
+    def test_missing_empty_and_unrelated_inventories_cannot_report_resolved_findings(self):
+        for index, component in enumerate(('OS', 'npm', 'pip', 'Docker Compose')):
+            for missing in ('analyzer', 'packages', 'identity'):
+                with self.subTest(component=component, missing=missing):
+                    report = example()
+                    group = report['Results'][index]
+                    if missing == 'analyzer':
+                        report['Results'].remove(group)
+                    elif missing == 'packages':
+                        group['Packages'].clear()
+                    elif component == 'OS':
+                        group['Packages'] = [{}]
+                    elif component == 'Docker Compose':
+                        group['Target'] = 'usr/bin/another-go-binary'
+                    else:
+                        group['Packages'][0]['FilePath'] = 'workspace/project/' + group['Packages'][0]['FilePath']
+                    with self.assertRaisesRegex(check.CheckError, component):
+                        check.read_findings(report, REF, CONFIG)
+        report = example()
+        report['Results'][3]['Packages'] = [dict(Name='stdlib', Version='1', Relationship='direct')]
+        with self.assertRaisesRegex(check.CheckError, 'Docker Compose'):
+            check.read_findings(report, REF, CONFIG)
+
     def test_secret_matches_at_every_severity_report_only_rule_and_count(self):
         report = example()
         marker = 'do-not-print-this-fixture'
@@ -77,7 +115,7 @@ class PublicImageSecurityTests(unittest.TestCase):
             with self.subTest(change=change):
                 data = example()
                 change(data)
-                with self.assertRaises((ValueError, KeyError)):
+                with self.assertRaises((ValueError, KeyError, check.CheckError)):
                     check.read_findings(data, REF, CONFIG)
         for output, status in ((b'sensitive fixture is not JSON', 0), (b'sensitive fixture', 1)):
             with patch.object(check.subprocess, 'run', return_value=subprocess.CompletedProcess([], status, output)) as scan:
