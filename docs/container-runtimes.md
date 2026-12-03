@@ -120,6 +120,7 @@ Docker Desktop 経由の転送は Desktop 側の Agent 設定を使用します�
 `~/git` と `~/work` のプロジェクトは Mac と workbench に同じ絶対パスで共有されます。
 それ以外のプロジェクトを使う場合は、Mac で実際のプロジェクトディレクトリに移動してから次のように起動します。
 名前付き VM のマウントと Docker 側の Agent は作成時に決まるため、設定を変えるときは新しい `cname` を選んでください。
+Docker エンジンの名前付き workbench でも、`start`・`attach` 時の明示的な `mount`、`docker_socket`、`docker_ssh_agent` を既存の bind と照合します。ソケットには作成時と同じデーモン側のパスを指定してください。
 
 ```sh
 # Mac のプロジェクトディレクトリで実行。Docker Desktop 側の Agent を子に指定する例
