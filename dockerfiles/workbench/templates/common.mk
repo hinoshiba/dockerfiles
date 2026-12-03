@@ -20,14 +20,25 @@ else
 fi
 install -d -m 700 -o "$uid" -g "$gid" "$HOME"
 export USER="$account" LOGNAME="$account"
+as_project=(setpriv --reuid "$uid" --regid "$gid" --no-new-privs)
 groups=(--clear-groups)
 if [[ -n ${SSH_AUTH_SOCK:-} ]]; then
-    test -S "$SSH_AUTH_SOCK"
-    read -r owner socket_group < <(stat -c '%u %g' "$SSH_AUTH_SOCK")
-    if [[ $uid != "$owner" && $gid != "$socket_group" ]]; then groups=(--groups "$socket_group"); fi
+    if [[ ! -S $SSH_AUTH_SOCK ]]; then
+        echo 'The configured SSH agent socket is missing.' >&2
+        exit 1
+    fi
+    if ! "${as_project[@]}" --clear-groups test -w "$SSH_AUTH_SOCK"; then
+        # Docker Desktop can require the owning group of its forwarded socket.
+        socket_group=$(stat -c '%g' "$SSH_AUTH_SOCK")
+        groups=(--groups "$socket_group")
+        if ! "${as_project[@]}" "${groups[@]}" test -w "$SSH_AUTH_SOCK"; then
+            echo 'The project user cannot write to the configured SSH agent socket.' >&2
+            exit 1
+        fi
+    fi
     export GIT_SSH_COMMAND="ssh -o IdentityAgent=$SSH_AUTH_SOCK"
 fi
-exec setpriv --reuid "$uid" --regid "$gid" "${groups[@]}" --no-new-privs /bin/bash -eu -c "$user_setup" -- "$@"
+exec "${as_project[@]}" "${groups[@]}" /bin/bash -eu -c "$user_setup" -- "$@"
 endef
 
 define project_user
