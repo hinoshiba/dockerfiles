@@ -505,6 +505,11 @@ def named_ai_roundtrip(engine, image, env, workspace, docker_socket, daemon_agen
                                              env=env, capture_output=True, text=True, timeout=60)
                     if attempt.returncode == 0 or diagnostic not in attempt.stderr or denied.exists():
                         raise RuntimeError(f'{engine} {tool} did not reject changed {option} before execution')
+                root_rejected = subprocess.run([*make, 'attach', 'root=y', 'work_dir=' + str(extra),
+                                                'cmd=' + shlex.join(['touch', str(denied)])],
+                                               env=env, capture_output=True, text=True, timeout=60)
+                if root_rejected.returncode == 0 or 'work_dir' not in root_rejected.stderr or denied.exists():
+                    raise RuntimeError(f'{engine} {tool} executed in the wrong project as root')
                 subprocess.run([*make, 'attach', 'cmd=' + check], env=env, check=True, timeout=60)
                 root_check = shlex.join(['sh', '-ec', 'test "$(id -u)" = 0 && test "$PWD" = "$1"', 'check', str(workspace)])
                 subprocess.run([*make, 'attach', 'root=y', 'cmd=' + root_check],
