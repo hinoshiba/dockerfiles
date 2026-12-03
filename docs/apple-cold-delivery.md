@@ -81,6 +81,19 @@ python3 tests/benchmark-cold-first-command.py \
   --output /tmp/workbench-foreground.json
 ```
 
+同じ M1 Pro で、通常の Make 起動についても 6 組、計 12 回測定しました。上記の公式 Workbench index を固定し、各回空の HOME とストアから公開レジストリ経由で取得しました。6 並列対応前後の各 checkout を同じ計測器から呼び、準備済みディスクがない場合の既定の OCI 取得、検証済み Kata カーネル、非 root の Cargo・rustfmt、終了後のストアとサービスの解放を確認しました。[各回のタイムスタンプ・生の経過時間・対象コミット](benchmarks/workbench-oci-pull-concurrency.json)
+
+| 試行順 | 組内の実行順 | 初回コマンド（3 並列、秒） | 初回コマンド（6 並列、秒） | pull 呼び出しから run 呼び出し（3 並列、秒） | 同（6 並列、秒） |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 前半 1 | 3 → 6 | 45.808 | 49.758 | 35.753 | 40.290 |
+| 前半 2 | 6 → 3 | 50.531 | 41.593 | 37.380 | 31.608 |
+| 前半 3 | 3 → 6 | 56.486 | 55.680 | 45.116 | 42.605 |
+| 後半 1 | 6 → 3 | 53.541 | 55.129 | 44.201 | 40.695 |
+| 後半 2 | 3 → 6 | 57.179 | 40.260 | 47.199 | 31.339 |
+| 後半 3 | 6 → 3 | 60.184 | 48.979 | 46.364 | 39.900 |
+
+Make 実行から初回コマンド確認までの中央値は前半 50.531 → 49.758 秒、順番を反転した後半 57.179 → 48.979 秒でした。6 組全体では 55.013 → 49.368 秒で 10.26% 短縮し、6 組中 4 組で速くなりました。pull 呼び出しから VM の run 呼び出しまでの中央値は、前半で 37.380 → 40.290 秒、後半で 46.364 → 39.900 秒、全体で 44.659 → 40.095 秒でした。ネットワークやホストのファイルキャッシュによる変動を含む、1 台での観測です。使用メモリと料金は測定していません。
+
 ## Workbench のどの転送が最後まで残るか
 
 公開 `202648@sha256:be7383e7dae41353bdcf60013a0fa0fab77e4dc348a82675ca72c9fa3e841919` の通常の arm64 OCI は gzip 29 層、合計 857,060,931 B です。最大は Rust の 301,106,019 B（35.1%）、次いで共通パッケージと Docker CLI の 157,915,776 B（18.4%）です。Apple container 1.0.0 の通常の pull は既定で 3 件を同時取得し、取得済みの各層をマニフェスト順で EXT4 に適用します。[Apple の取得処理](https://github.com/apple/containerization/blob/0.33.3/Sources/Containerization/Image/ImageStore/ImageStore%2BImport.swift)・[EXT4 の展開処理](https://github.com/apple/containerization/blob/0.33.3/Sources/Containerization/Image/Unpacker/EXT4Unpacker.swift)

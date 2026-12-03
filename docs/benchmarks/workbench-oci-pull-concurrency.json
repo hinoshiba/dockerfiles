@@ -1,0 +1,286 @@
+{
+  "macOS": "26.5.2",
+  "arch": "arm64",
+  "chip": "Apple M1 Pro",
+  "ramBytes": 17179869184,
+  "appleCLI": "container CLI version 1.7.1 (build: release, commit: a15b460)",
+  "metricsOrigin": "immediately before the public image make command recorded by makeTarget",
+  "caseCommits": {
+    "base": "4c36f5b340c84a1b845890ea468a5cce289b1c75",
+    "candidate": "3bde47eb5e1decfe1b1269ff2bf58f3ed994d1cc"
+  },
+  "image": "hinoshiba/workbench:202648@sha256:2978a19b2965a9909390d6b65951bddb6dd61cd4df3ba89d1439ac34d3a1381c",
+  "confirmedIndex": "sha256:2978a19b2965a9909390d6b65951bddb6dd61cd4df3ba89d1439ac34d3a1381c",
+  "imageManifest": "sha256:5652ba441baa16fb60e6c9dac9d01a667e3e76359d19735e881b89733f58d58d",
+  "kernel": {
+    "size": 30564864,
+    "digest": "sha256:98a1005f8cc395e99b85775b9dce2b239190520b102bf549f4225104dcd7f511",
+    "mediaType": "application/octet-stream"
+  },
+  "kernelDelivery": "verified-kata-component",
+  "vminit": "ghcr.io/apple/containerization/vminit:0.54.0",
+  "versions": [
+    "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+    "rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09)"
+  ],
+  "trials": [
+    {
+      "series": 1,
+      "sample": 1,
+      "condition": "base",
+      "startedAtUTC": "2026-12-03T11:52:39.685404+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "delivery": "stock-oci",
+      "makeTarget": "all",
+      "stagesFromEmptySeconds": {
+        "launcherInterpreterStarted": 0.102974,
+        "systemStartCalled": 0.533859,
+        "nativeImagePullCalled": 3.743143,
+        "nativeRunCalled": 39.496102,
+        "firstCommandVerified": 45.807914
+      },
+      "firstCommandFromEmptySeconds": 45.807916,
+      "exitFromEmptySeconds": 45.919211,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true
+    },
+    {
+      "series": 1,
+      "sample": 1,
+      "condition": "candidate",
+      "startedAtUTC": "2026-12-03T11:53:26.788546+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "delivery": "stock-oci",
+      "makeTarget": "all",
+      "stagesFromEmptySeconds": {
+        "launcherInterpreterStarted": 0.142887,
+        "systemStartCalled": 0.76591,
+        "nativeImagePullHelpCalled": 4.148907,
+        "nativeImagePullCalled": 4.168165,
+        "nativeRunCalled": 44.458342,
+        "firstCommandVerified": 49.757732
+      },
+      "firstCommandFromEmptySeconds": 49.757734,
+      "exitFromEmptySeconds": 49.872696,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true
+    },
+    {
+      "series": 1,
+      "sample": 2,
+      "condition": "candidate",
+      "startedAtUTC": "2026-12-03T11:54:17.702097+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "delivery": "stock-oci",
+      "makeTarget": "all",
+      "stagesFromEmptySeconds": {
+        "launcherInterpreterStarted": 0.145249,
+        "systemStartCalled": 0.590469,
+        "nativeImagePullHelpCalled": 4.007476,
+        "nativeImagePullCalled": 4.026709,
+        "nativeRunCalled": 35.634932,
+        "firstCommandVerified": 41.593174
+      },
+      "firstCommandFromEmptySeconds": 41.593192,
+      "exitFromEmptySeconds": 41.70283,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true
+    },
+    {
+      "series": 1,
+      "sample": 2,
+      "condition": "base",
+      "startedAtUTC": "2026-12-03T11:55:00.540783+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "delivery": "stock-oci",
+      "makeTarget": "all",
+      "stagesFromEmptySeconds": {
+        "launcherInterpreterStarted": 0.143682,
+        "systemStartCalled": 0.58699,
+        "nativeImagePullCalled": 5.415205,
+        "nativeRunCalled": 42.795057,
+        "firstCommandVerified": 50.531196
+      },
+      "firstCommandFromEmptySeconds": 50.531199,
+      "exitFromEmptySeconds": 50.640701,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true
+    },
+    {
+      "series": 1,
+      "sample": 3,
+      "condition": "base",
+      "startedAtUTC": "2026-12-03T11:55:52.312535+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "delivery": "stock-oci",
+      "makeTarget": "all",
+      "stagesFromEmptySeconds": {
+        "launcherInterpreterStarted": 0.142127,
+        "systemStartCalled": 0.589749,
+        "nativeImagePullCalled": 3.888524,
+        "nativeRunCalled": 49.00437,
+        "firstCommandVerified": 56.485729
+      },
+      "firstCommandFromEmptySeconds": 56.485734,
+      "exitFromEmptySeconds": 56.60965,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true
+    },
+    {
+      "series": 1,
+      "sample": 3,
+      "condition": "candidate",
+      "startedAtUTC": "2026-12-03T11:56:50.050061+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "delivery": "stock-oci",
+      "makeTarget": "all",
+      "stagesFromEmptySeconds": {
+        "launcherInterpreterStarted": 0.142773,
+        "systemStartCalled": 0.585244,
+        "nativeImagePullHelpCalled": 3.460674,
+        "nativeImagePullCalled": 3.481036,
+        "nativeRunCalled": 46.085887,
+        "firstCommandVerified": 55.680077
+      },
+      "firstCommandFromEmptySeconds": 55.680081,
+      "exitFromEmptySeconds": 55.829997,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true
+    },
+    {
+      "series": 2,
+      "sample": 1,
+      "condition": "candidate",
+      "startedAtUTC": "2026-12-03T12:05:26.272062+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "delivery": "stock-oci",
+      "makeTarget": "all",
+      "stagesFromEmptySeconds": {
+        "launcherInterpreterStarted": 0.145743,
+        "systemStartCalled": 0.806103,
+        "nativeImagePullHelpCalled": 4.283486,
+        "nativeImagePullCalled": 4.302647,
+        "nativeRunCalled": 44.997235,
+        "firstCommandVerified": 55.129437
+      },
+      "firstCommandFromEmptySeconds": 55.12944,
+      "exitFromEmptySeconds": 55.244598,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true
+    },
+    {
+      "series": 2,
+      "sample": 1,
+      "condition": "base",
+      "startedAtUTC": "2026-12-03T12:06:22.826498+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "delivery": "stock-oci",
+      "makeTarget": "all",
+      "stagesFromEmptySeconds": {
+        "launcherInterpreterStarted": 0.143715,
+        "systemStartCalled": 0.59687,
+        "nativeImagePullCalled": 4.088154,
+        "nativeRunCalled": 48.289511,
+        "firstCommandVerified": 53.540709
+      },
+      "firstCommandFromEmptySeconds": 53.540712,
+      "exitFromEmptySeconds": 53.661753,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true
+    },
+    {
+      "series": 2,
+      "sample": 2,
+      "condition": "base",
+      "startedAtUTC": "2026-12-03T12:07:17.658280+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "delivery": "stock-oci",
+      "makeTarget": "all",
+      "stagesFromEmptySeconds": {
+        "launcherInterpreterStarted": 0.141199,
+        "systemStartCalled": 0.577887,
+        "nativeImagePullCalled": 3.603998,
+        "nativeRunCalled": 50.803179,
+        "firstCommandVerified": 57.178836
+      },
+      "firstCommandFromEmptySeconds": 57.178838,
+      "exitFromEmptySeconds": 57.293429,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true
+    },
+    {
+      "series": 2,
+      "sample": 2,
+      "condition": "candidate",
+      "startedAtUTC": "2026-12-03T12:08:15.980754+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "delivery": "stock-oci",
+      "makeTarget": "all",
+      "stagesFromEmptySeconds": {
+        "launcherInterpreterStarted": 0.142088,
+        "systemStartCalled": 0.598479,
+        "nativeImagePullHelpCalled": 3.550245,
+        "nativeImagePullCalled": 3.569572,
+        "nativeRunCalled": 34.908866,
+        "firstCommandVerified": 40.26004
+      },
+      "firstCommandFromEmptySeconds": 40.260042,
+      "exitFromEmptySeconds": 40.376706,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true
+    },
+    {
+      "series": 2,
+      "sample": 3,
+      "condition": "candidate",
+      "startedAtUTC": "2026-12-03T12:08:57.444438+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "delivery": "stock-oci",
+      "makeTarget": "all",
+      "stagesFromEmptySeconds": {
+        "launcherInterpreterStarted": 0.142433,
+        "systemStartCalled": 0.592953,
+        "nativeImagePullHelpCalled": 3.774186,
+        "nativeImagePullCalled": 3.793418,
+        "nativeRunCalled": 43.693659,
+        "firstCommandVerified": 48.978732
+      },
+      "firstCommandFromEmptySeconds": 48.978734,
+      "exitFromEmptySeconds": 49.091299,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true
+    },
+    {
+      "series": 2,
+      "sample": 3,
+      "condition": "base",
+      "startedAtUTC": "2026-12-03T12:09:47.717761+00:00",
+      "emptyHome": true,
+      "emptyApplicationRoot": true,
+      "delivery": "stock-oci",
+      "makeTarget": "all",
+      "stagesFromEmptySeconds": {
+        "launcherInterpreterStarted": 0.141895,
+        "systemStartCalled": 0.594551,
+        "nativeImagePullCalled": 3.637159,
+        "nativeRunCalled": 50.001215,
+        "firstCommandVerified": 60.184391
+      },
+      "firstCommandFromEmptySeconds": 60.184394,
+      "exitFromEmptySeconds": 60.295849,
+      "privateServiceStopped": true,
+      "privateStoreRemoved": true
+    }
+  ]
+}
