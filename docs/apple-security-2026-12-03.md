@@ -29,7 +29,7 @@ Docker ソケット経由の疎通試験が通っても、Desktop アプリ自�
 
 | 用途 | 選択と影響 |
 | --- | --- |
-| 1Password Agent だけで署名 | `make target=workbench ssh_files=n`。選択した Agent で署名できる。ホストの SSH 設定・鍵ファイルをマウントする既定の使い方も選べる。読み取り専用で共有した秘密鍵はゲストから読み出せる。 |
+| Apple で 1Password Agent だけで署名 | `make target=workbench engine=apple ssh_files=n ssh_agent="$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"`。指定したソケットに接続できない場合は起動を中断する。ホストの SSH 設定・鍵ファイルも共有する場合は `ssh_files=n` を外せる。読み取り専用で共有した秘密鍵はゲストから読み出せる。[1Password のソケット設定](https://www.1password.dev/ssh/get-started) |
 | SSH が不要な作業 | `ssh_agent=n ssh_files=n` で Agent 転送と SSH ファイルの自動共有の両方を省く。`mount` と `work_dir` には、作業に渡してよい場所を指定する。 |
 | Docker や Compose の子コンテナ | 共有した Docker ソケットで接続先 daemon を操作できる。子からの読み取り専用マウントと、親に渡した daemon の操作権限は独立している。`docker_socket=n` でソケットの自動共有を省ける。 |
 | 既存の名前付きゲスト | 別の Agent や daemon を使う場合は `cname` を変える。古い Apple ゲストで明示した Agent を照合できない場合も、新しい名前で起動できる。 |
