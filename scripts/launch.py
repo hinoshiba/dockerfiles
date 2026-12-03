@@ -804,6 +804,11 @@ class Launcher:
                 early = images.returncode == 0 and not images.stdout.strip()
             if mode == 'auto' and not early and self.runtime.image_exists(self.o.image):
                 return None
+            if not self.runtime.apple_registry_matches_reference(self.o.image):
+                if mode == 'auto':
+                    return None
+                raise ValueError('Specify a fully qualified image name for apple_rootfs=y '
+                                 'when the native default registry is custom or unavailable')
             with cache_lock(cache):
                 delivery = Delivery.for_image(self.o.image, cache, initial_lookup=self.initial_image_lookup)
                 if delivery is None:
@@ -1071,7 +1076,9 @@ class Launcher:
                 # The config fetch may continue during the disk response setup.
                 pool = ThreadPoolExecutor(max_workers=2)
 
-                def begin_lookup():
+                def begin_lookup(settings):
+                    if not self.runtime.apple_registry_matches_reference(self.o.image, settings=settings):
+                        return
                     try:
                         self.initial_image_lookup = pool.submit(Delivery.resolve, self.o.image, config_pool=pool,
                                                                 cold_public_ai=self.o.ai)
@@ -1080,12 +1087,7 @@ class Launcher:
                         pass
 
                 try:
-                    if self.o.ai:
-                        begin_lookup()
-                        self.runtime.ensure(compact_kernel=True)
-                    else:
-                        # Only the process actually creating the native store starts the Workbench request.
-                        self.runtime.ensure(compact_kernel=True, on_new_store=begin_lookup)
+                    self.runtime.ensure(compact_kernel=True, on_new_store=begin_lookup)
                     if self.initial_image_lookup is not None:
                         wait([self.initial_image_lookup])
                 except BaseException:
