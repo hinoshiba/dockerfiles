@@ -48,6 +48,10 @@ export DOCKER_WORKBENCH_IMAGE
 
 .PHONY: all build pull start test install uninstall attach stop clean allclean allrm allrmi allrmo check_health check_target help check check-apple repopull are_you_sure
 
+.PHONY: check-mac-security
+check-mac-security:
+	@$(PYTHON) -I scripts/check_mac_security.py
+
 .PHONY: native-workbench
 native-workbench: export DF_TARGET = workbench
 all build pull start test install uninstall attach stop clean allrm allrmi allrmo check_health check_target native-workbench:
@@ -92,4 +96,5 @@ help:
 	  '  ssh_files=n             Omit host SSH files while retaining agent forwarding' \
 	  '  docker_ssh_agent=<path>   SSH agent source visible to nested Docker daemon' \
 	  'make check-apple           Run live Apple and nested Docker checks using local images' \
+	  'make check-mac-security    Check local Mac component versions against selected advisories' \
 	  'make install / check / help; see docs/options.md and docs/container-runtimes.md'

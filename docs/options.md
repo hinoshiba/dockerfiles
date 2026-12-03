@@ -130,3 +130,15 @@ python3 tests/apple_prepared_root_smoke.py \
 `Ctrl-T` に続けて `d` を押すと切断できます。`make attach target=workbench cmd='screen -r work'` で同じセッションに戻れます。Screen の全ウィンドウを閉じた後も、workbench には `make attach target=workbench` で接続できます。コンテナのメインプロセスを指定して起動する用途には `make start target=workbench cmd=...` を使います。
 
 旧版で `autorm=n cmd=screen` を指定して作った workbench は、再起動すると当時のメインプロセスを実行します。保存済みのコンテナを残して移行するときは、初回の起動と以後の attach に同じ新しい名前（例: `cname=workbench2`）を指定してください。
+
+## Mac 側の既知アドバイザリを確認する
+
+`make check-mac-security` は任意のローカル検査です。Apple container の正式版 CLI と稼働中の API サーバーを別々に表示し、Docker Desktop は標準の `/Applications/Docker.app` の製品バージョンを確認します。launchd に標準の API サーバーの PID があるときだけ稼働版を問い合わせます。通常の起動にこの検査は入りません。
+
+| 検査項目 | ベンダーが確認した影響範囲 | 修正版 |
+| --- | --- | --- |
+| Apple container CLI のイメージ起動時の環境変数継承 | 1.2.0 未満 | 1.2.0。[Apple のアドバイザリ](https://github.com/apple/container/security/advisories/GHSA-xwgf-4rc5-p4m4) |
+| Docker Desktop でのサードパーティ認証情報のログ記録 | 4.39.0 以上、4.97.0 未満 | 4.97.0。[Docker CNA の CVE-2026-114409](https://www.cve.org/CVERecord?id=CVE-2026-114409)・[修正版の案内](https://docs.docker.com/desktop/release-notes/#4970) |
+| Docker Desktop での Docker Hub トークンのログ記録 | 4.43.0 以上、4.94.0 未満 | 4.94.0。[Docker CNA の CVE-2026-123082](https://www.cve.org/CVERecord?id=CVE-2026-123082)・[修正版の案内](https://docs.docker.com/desktop/release-notes/#4940) |
+
+確認できた製品の版が表の範囲に該当する場合は非ゼロで終了します。複数の指摘がある製品には、すべての該当項目に対応する更新先を表示します。標準配置以外、プレビュー版、取得できなかった版は「未確認」です。終了コード 0 は、読み取れた版とこの表の比較で該当がなかったことを表します。Apple の環境変数の判定対象は起動を担当する CLI です。稼働 API サーバーの表示は、更新後に実際に使う組み合わせを確かめるために使えます。
