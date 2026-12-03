@@ -1,0 +1,106 @@
+{
+  "scanner": "Trivy 0.77.0",
+  "platform": "linux/arm64",
+  "scanners": [
+    "vulnerability",
+    "filesystem secrets",
+    "image config secrets"
+  ],
+  "severities": [
+    "UNKNOWN",
+    "LOW",
+    "MEDIUM",
+    "HIGH",
+    "CRITICAL"
+  ],
+  "reportedVulnerabilitySeverities": [
+    "HIGH",
+    "CRITICAL"
+  ],
+  "inventoryRequired": [
+    "OS",
+    "npm",
+    "pip",
+    "Docker Compose"
+  ],
+  "images": [
+    {
+      "name": "workbench",
+      "manifest": "sha256:b2f32f136ba61f3a652ee218a603d34e1931cdaf61d3483e5e6418a2022428c2",
+      "config": "sha256:e94a24cb0b06af51578cb6c349239f4a9f85afe48066819fd96c3e6807ea04d3",
+      "database": "2026-12-03T01:13:53.815589918Z",
+      "findings": {
+        "CRITICAL": 26,
+        "HIGH": 348
+      },
+      "totalSecretFindings": 0,
+      "perPackage": [
+        {
+          "package": "golang.org/x/net",
+          "severity": "HIGH",
+          "count": 1
+        },
+        {
+          "package": "linux-libc-dev",
+          "severity": "CRITICAL",
+          "count": 26
+        },
+        {
+          "package": "linux-libc-dev",
+          "severity": "HIGH",
+          "count": 327
+        },
+        {
+          "package": "setuptools",
+          "severity": "HIGH",
+          "count": 1
+        },
+        {
+          "package": "tar",
+          "severity": "HIGH",
+          "count": 19
+        }
+      ],
+      "failed": false
+    },
+    {
+      "name": "claude-codex",
+      "manifest": "sha256:beef48e41b6bf8854d3a1249155c63977bfd231a3c2708c3ce72f97933d1e6e7",
+      "config": "sha256:e07b1a75361257b773145f0a7b01e43abe53d7a05c152981b937e72dafa39fd6",
+      "database": "2026-12-03T01:13:53.815589918Z",
+      "findings": {
+        "CRITICAL": 26,
+        "HIGH": 348
+      },
+      "totalSecretFindings": 0,
+      "perPackage": [
+        {
+          "package": "golang.org/x/net",
+          "severity": "HIGH",
+          "count": 1
+        },
+        {
+          "package": "linux-libc-dev",
+          "severity": "CRITICAL",
+          "count": 26
+        },
+        {
+          "package": "linux-libc-dev",
+          "severity": "HIGH",
+          "count": 327
+        },
+        {
+          "package": "setuptools",
+          "severity": "HIGH",
+          "count": 1
+        },
+        {
+          "package": "tar",
+          "severity": "HIGH",
+          "count": 19
+        }
+      ],
+      "failed": false
+    }
+  ]
+}

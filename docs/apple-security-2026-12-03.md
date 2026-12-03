@@ -144,3 +144,11 @@ Apple と Docker で Claude と Codex の名前付きセッションをそれぞ
 | Claude → Codex | 39.512秒 | 40.013秒 |
 
 同じ arm64 イメージを通常 OCI で起動する公開直後の状態と、準備済みディスクを選ぶ状態との別実験では、両方のコマンド完了が Codex 先行で 75.397 → 38.616秒、Claude 先行で 72.195 → 38.722秒だった。準備済みディスクをすでに使っている状態からさらに50%短縮する目標は継続している。[Codex 先行の実測](benchmarks/apple-security-2026-12-03/integrated-6944b64-codex.json)・[Claude 先行の実測](benchmarks/apple-security-2026-12-03/integrated-6944b64-claude.json)・[配布方式だけを比較した12試行](https://github.com/hinoshiba/dockerfiles/pull/564)・[残る起動時間](https://github.com/hinoshiba/dockerfiles/issues/487)
+
+## 常用環境に戻す前の確認
+
+Apple container の既定レジストリを専用のローカルレジストリへ切り替え、短縮名の `make target=codex` がそこに置いたイメージを実行することを確認した。実効設定を確認できるまで公開メタデータを先読みしない。レジストリを変更した後の `make clean` でも、同名の別レジストリのイメージやキャッシュを取り違えないよう修正した。通常の Docker Hub 設定とレジストリを明示する使い方も回帰試験に含む。[起動と実機確認](https://github.com/hinoshiba/dockerfiles/pull/584#issuecomment-7377302835)・[指定したレジストリのクリーンアップ](https://github.com/hinoshiba/dockerfiles/pull/591)
+
+公開 arm64 の Workbench と Claude/Codex を別々に取得し、Trivy 0.77.0 の脆弱性 DB（12月3日 01:13 UTC）で再スキャンした。両方とも Critical 26件・High 348件で、保存済みの基準から新規・昇格は0件。OS、npm、pip、Compose の4種類のパッケージ一覧を照合し、ファイルとイメージ設定の全重大度の秘密検出は0件だった。Critical 26件と High 327件の対象は開発用ヘッダーで、ゲストが動かしたカーネルの判定は含まない。npm に同梱された `tar` 19件と Compose の上流修正を引き続き追跡している。[検査対象の digest と内訳](benchmarks/apple-security-2026-12-03/final-public-scans.json)・[同日の CI](https://github.com/hinoshiba/dockerfiles/actions/runs/47098027862)・[npm](https://github.com/hinoshiba/dockerfiles/issues/512)・[Compose](https://github.com/hinoshiba/dockerfiles/issues/516)
+
+常用 Mac で `make check-mac-security` を実行すると Apple CLI と公式インストール記録は 1.0.0、Docker Desktop は 4.79.0 だった。選択したアドバイザリでは Apple の4件、Docker Desktop の2件がこれらの版に該当する。Apple は 1.6.0 以降、Docker Desktop は 4.97.0 以降で今回の対象が修正される。Apple は署名済み 1.7.1 を専用ストアで検証した。1Password 8.12.46 の標準ソケットとホーム側の別名はどちらも待受しておらず、ログイン時の SSH Agent は待受していた。独立した一時鍵の署名を実機で確認し、1Password アプリによる本人承認の手順を残した。[Mac の検査結果](https://github.com/hinoshiba/dockerfiles/pull/587#issuecomment-7377274154)・[1Password の受け入れ手順](apple-acceptance.md)
