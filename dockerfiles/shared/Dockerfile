@@ -89,9 +89,11 @@ RUN --mount=type=bind,from=apt-mirrors,source=/build-apt,target=/run/build-apt \
     diff -u /run/cpython-source.sha256 actual.sha256 && \
     tar -xf "Python-${PYTHON_VERSION}.tgz" --strip-components=1 && \
     ./configure --enable-optimizations && make -j"$(nproc)" && make install COMPILEALL_OPTS="-j0 --hardlink-dupes" && \
-    pip${PYTHON_MAJOR} install --no-cache-dir --upgrade pip && \
+    printf '%s\n' 'pip==26.1.2 --hash=sha256:382ff9f685ee3bc25864f820aa50505825f10f5458ffff07e30a6d96e5715cab' | \
+        pip${PYTHON_MAJOR} install --no-cache-dir --force-reinstall --only-binary=:all: --no-deps --require-hashes -r /dev/stdin && \
     pip${PYTHON_MAJOR} install --no-cache-dir --uploaded-prior-to "P${COOLDOWN_DAYS}D" \
-        --upgrade pip flake8 pylint mypy black isort xyzservices ruff numpydoc pytest pytest-benchmark && \
+        --upgrade flake8 pylint mypy black isort xyzservices ruff numpydoc pytest pytest-benchmark && \
+    pip${PYTHON_MAJOR} install --no-cache-dir --uploaded-prior-to "P${COOLDOWN_DAYS}D" --force-reinstall --only-binary=:all: --no-deps pip && \
     cd / && rm -rf /tmp/cpython /var/lib/apt/lists/* && \
     library="lib/python${PYTHON_MAJOR}" && mkdir -p /python-packages/usr/local/lib /layer/usr && \
     mv "/usr/local/$library" /python-packages/usr/local/lib/ && mkdir "/usr/local/$library" && \

@@ -49,11 +49,17 @@ case "$PROJECT_LANGUAGE" in
     rust) export CARGO_HOME="$HOME/.cargo" ;;
     python)
         [[ $COOLDOWN_DAYS =~ ^[0-9]+$ ]] || { echo 'COOLDOWN_DAYS must be a number' >&2; exit 2; }
-        # Duration-based release filtering requires pip 26.1 or newer.
+        # Preserve the base image's resolver when it already supports duration cutoffs.
+        bootstrapped_pip=0
         if ! python -c 'import pip; exit(tuple(map(int, pip.__version__.split(".")[:2])) < (26, 1))'; then
-            python -m pip install --user --quiet pip==26.1.2
+            printf '%s\n' 'pip==26.1.2 --hash=sha256:382ff9f685ee3bc25864f820aa50505825f10f5458ffff07e30a6d96e5715cab' | \
+                python -m pip install --user --quiet --force-reinstall --only-binary=:all: --no-deps --require-hashes -r /dev/stdin
+            bootstrapped_pip=1
         fi
         python -m pip install --user --quiet --uploaded-prior-to "P${COOLDOWN_DAYS}D" pytest
+        if [[ $bootstrapped_pip == 1 ]]; then
+            python -m pip install --user --quiet --uploaded-prior-to "P${COOLDOWN_DAYS}D" --force-reinstall --only-binary=:all: --no-deps pip
+        fi
         ;;
 esac
 exec "$@"
