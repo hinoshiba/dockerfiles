@@ -8,6 +8,19 @@ Apple M1 Pro、Apple container 1.0.0、Docker Desktop Engine 29.5.3 で確認し
 
 署名と SHA-256 を確認した 1.7.1 の CLI・サービスを同じ Mac の専用ストアで起動した。`CONTAINER_APP_ROOT` を指定した `make check_health engine=apple` は一致するストアで成功し、別のストアでは拒否した。`apple_rootfs=y` で公開 Workbench から UID 501・Linux 6.18.56 のコマンドが実行でき、終了後に専用ボリュームのリースは残らなかった。既存の SSH agent とログイン後の新しい agent で署名を確認し、明示した接続先と実際の転送元が違うケースは拒否した。Docker への切り替え、Compose、Screen の標準・独自レイアウトも実機で確認した。[SSH の回帰試験](https://github.com/hinoshiba/dockerfiles/pull/527)
 
+### 同じ推奨カーネルでのコールド起動
+
+1.7.1 が指定する Kata 4.3.1 の配布 URL・アーカイブの SHA-256・メンバー名がすべて一致するときは、Kata が公開したカーネル単体の OCI コンポーネントを使う。取得量は 676,287,269 バイトから 22,315,303 バイトへ減った。ランチャーは OCI manifest と layer を検証し、Apple サービスにも展開前に layer の SHA-256 を照合させる。選択したカーネルは両経路とも 30,564,864 バイト、SHA-256 は `98a1005f8cc395e99b85775b9dce2b239190520b102bf549f4225104dcd7f511` だった。未登録の推奨リリースは Apple の標準取得経路を使う。[Kata 4.3.1 の公式配布](https://github.com/kata-containers/kata-containers/releases/tag/4.3.1)
+
+同じ M1 Pro 上で、試行ごとに空の Apple ストア・HOME・設定ディレクトリを作り、下記の公開 Workbench index を固定した。`make test engine=apple target=workbench apple_rootfs=y` の開始から、ゲストで `id -u` と `uname -r` が終了するまでを測った。SSH・GPG・Docker socket の自動共有は無効にし、VM 終了と一時ボリュームの回収も確認した。
+
+| カーネルの取得方法 | 3回の所要時間（秒） | 中央値（秒） |
+| --- | --- | --- |
+| Apple 推奨アーカイブ全体 | 36.338 / 36.486 / 32.319 | 36.338 |
+| 検証済みカーネル単体 | 18.553 / 17.559 / 17.501 | 17.559 |
+
+この Workbench 初回コマンドの中央値は **51.7% 短縮**した。カーネル取得量の削減率は **96.7%**。CLI と全プラグインの初期化が入る Claude・Codex は別の測定条件になる。
+
 ## 使う機能と渡す権限
 
 | 用途 | 選択と影響 |

@@ -1,5 +1,6 @@
 """Install the identical upstream Kata kernel for a newly initialized Apple store."""
 import contextlib
+from dataclasses import dataclass
 import fcntl
 import hashlib
 from http.client import HTTPException
@@ -18,34 +19,74 @@ from container_runtime import apple_service_root
 from oci_registry import MANIFEST, Registry
 
 
-RELEASE = 'https://github.com/kata-containers/kata-containers/releases/download/3.28.0/kata-static-3.28.0-arm64.tar.zst'
-MEMBER = 'opt/kata/share/kata-containers/vmlinux-6.18.15-186'
-KERNEL_SIZE = 16151040
-KERNEL_SHA256 = '2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1'
-MANIFEST_DIGEST = 'sha256:3f3b2e35602a3d2495e4e6fcfcb1241797d432b4afc69ce4e1b3e5db1578acdd'
-LAYER_DIGEST = 'sha256:0db699081b97f3302ed55f7efd1ce981c92e50c268d496e49d8418ea121c65a9'
-LAYER_SIZE = 15153901
+@dataclass(frozen=True)
+class KernelComponent:
+    version: str
+    package: str
+    member: str
+    release_digest: str
+    kernel_size: int
+    kernel_sha256: str
+    manifest_size: int
+    manifest_digest: str
+    layer_size: int
+    layer_digest: str
+
+    @property
+    def release_url(self):
+        base = 'https://github.com/kata-containers/kata-containers/releases/download'
+        return f'{base}/{self.version}/kata-static-{self.version}-arm64.tar.zst'
+
+    def matches(self, config):
+        if not isinstance(config, dict):
+            return False
+        if config.get('url') != self.release_url or config.get('binaryPath') != self.member:
+            return False
+        # Apple 1.0 did not report a release digest for the 3.28.0 recommendation.
+        return config.get('digest') == self.release_digest or (self.version == '3.28.0' and 'digest' not in config)
 
 
-def download_component(archive):
-    registry = Registry('ghcr.io/kata-containers/cached-artefacts/kernel:3.28.0-aarch64')
-    descriptor = dict(mediaType=MANIFEST, digest=MANIFEST_DIGEST, size=1269)
+COMPONENTS = (
+    KernelComponent(
+        version='3.28.0', package='kernel', member='opt/kata/share/kata-containers/vmlinux-6.18.15-186',
+        release_digest='sha256:f63d54507d1f18635d94475077e4c2330de4d8e05cedf25f7c38f063b0e66a91',
+        kernel_size=16151040, kernel_sha256='2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1',
+        manifest_size=1269, manifest_digest='sha256:3f3b2e35602a3d2495e4e6fcfcb1241797d432b4afc69ce4e1b3e5db1578acdd',
+        layer_size=15153901, layer_digest='sha256:0db699081b97f3302ed55f7efd1ce981c92e50c268d496e49d8418ea121c65a9',
+    ),
+    KernelComponent(
+        version='4.3.1', package='kernel-debug', member='opt/kata/share/kata-containers/vmlinux-6.18.56-208-debug',
+        release_digest='sha256:2c5bf7cde334ad5307d482f45cceda496f91c9b6b96f5278c47f4f4eac1bbae6',
+        kernel_size=30564864, kernel_sha256='98a1005f8cc395e99b85775b9dce2b239190520b102bf549f4225104dcd7f511',
+        manifest_size=1293, manifest_digest='sha256:12523f217504a08231071ad0f802d3ea7acdc476d7f8364b2faffef6886be69d',
+        layer_size=22315303, layer_digest='sha256:82c14e5cd2187747cd3ad53b5e079010f06e9f480342a9103a6cef0029719bb0',
+    ),
+)
+
+
+def download_component(archive, component):
+    registry = Registry(f'ghcr.io/kata-containers/cached-artefacts/{component.package}:{component.version}-aarch64')
+    descriptor = dict(mediaType=MANIFEST, digest=component.manifest_digest, size=component.manifest_size)
     manifest = registry.json('manifests', descriptor)
-    matches = [layer for layer in manifest['layers'] if layer['digest'] == LAYER_DIGEST and layer['size'] == LAYER_SIZE
-               and layer.get('annotations', {}).get('org.opencontainers.image.title') == 'kata-static-kernel.tar.zst']
+    title = f'kata-static-{component.package}.tar.zst'
+    matches = [layer for layer in manifest['layers']
+               if layer['digest'] == component.layer_digest and layer['size'] == component.layer_size
+               and layer.get('annotations', {}).get('org.opencontainers.image.title') == title]
     if len(matches) != 1:
         raise ValueError('Unexpected Kata kernel component manifest')
     with archive.open('xb') as out:
-        registry.copy('blobs', matches[0], out, LAYER_SIZE)
+        registry.copy('blobs', matches[0], out, component.layer_size)
 
 
-def verify_kernel(path):
+def verify_kernel(path, component):
     with path.open('rb') as stream:
         info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_size != KERNEL_SIZE:
+        if not stat.S_ISREG(info.st_mode) or info.st_size != component.kernel_size:
             raise ValueError('Unexpected installed Kata kernel size')
-        digest = hashlib.sha256(stream.read(KERNEL_SIZE + 1)).hexdigest()
-    if digest != KERNEL_SHA256:
+        digest = hashlib.sha256()
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(chunk)
+    if digest.hexdigest() != component.kernel_sha256:
         raise ValueError('Installed kernel does not match the official Kata release')
 
 
@@ -78,11 +119,15 @@ def finish(runtime, root, pending, archive):
     if kernels.is_symlink() or not kernels.is_dir():
         raise RuntimeError('Cannot identify the Apple kernel store')
     default = kernels / 'default.kernel-arm64'
-    expected = kernels / Path(MEMBER).name
+    marker = pending.read_text()
+    if marker == 'component':
+        marker = 'component:3.28.0'  # Resume a download started by an older launcher.
+    previous = next((profile for profile in COMPONENTS if marker == 'component:' + profile.version), None)
+    expected = kernels / Path(previous.member).name if previous else None
     if os.path.lexists(default):
         # Respect a custom default even if an earlier launcher was interrupted.
-        if pending.read_text() == 'component' and default.resolve() == expected.resolve():
-            verify_kernel(default)
+        if previous and default.resolve() == expected.resolve():
+            verify_kernel(default, previous)
         if not default.is_file():
             raise RuntimeError('Apple has an existing incomplete default kernel configuration')
         return
@@ -90,13 +135,13 @@ def finish(runtime, root, pending, archive):
     if remaining:
         # The server can be interrupted after copying the file and before
         # selecting it. Use a new name so Apple's no-force setter never overwrites it.
-        if pending.read_text() == 'component' and remaining == [expected] and not expected.is_symlink() and expected.is_file():
-            verify_kernel(expected)
+        if previous and remaining == [expected] and not expected.is_symlink() and expected.is_file():
+            verify_kernel(expected, previous)
             with tempfile.NamedTemporaryFile(dir='/tmp', prefix='recovered-vmlinux-') as recovered:
                 shutil.copyfile(expected, recovered.name)
                 if not os.path.lexists(default):
                     runtime.call(['system', 'kernel', 'set', '--binary', recovered.name])
-                    verify_kernel(default)
+                    verify_kernel(default, previous)
             return
         raise RuntimeError('The new Apple store contains an unselected kernel. Select it with container system kernel set.')
     result = runtime.call(['system', 'property', 'list', '--format', 'json'], capture=True, check=False)
@@ -105,32 +150,35 @@ def finish(runtime, root, pending, archive):
         config = settings['kernel']
     except (KeyError, TypeError, ValueError):
         config = None
-    compact = isinstance(config, dict) and config.get('url') == RELEASE and config.get('binaryPath') == MEMBER
-    if compact:
+    component = next((profile for profile in COMPONENTS if profile.matches(config)), None)
+    if component:
         try:
-            download_component(archive)
+            download_component(archive, component)
         except (OSError, HTTPException, ValueError, KeyError) as error:
             print(f'[runtime] Using the Apple recommended download after Kata component verification failed ({error}).',
                   file=sys.stderr)
-            compact = False
+            component = None
     # Recheck after network I/O. Another program may have selected its own
     # kernel while our launcher was waiting for GitHub.
     if os.path.lexists(default):
         return
     if any(kernels.iterdir()):
         raise RuntimeError('The Apple kernel store changed during initial setup')
-    if not compact:
+    if not component:
         runtime.call(['system', 'kernel', 'set', '--recommended'])
         return
-    pending.write_text('component')
+    pending.write_text('component:' + component.version)
     # Apple 1.0 tests the URL-encoded archive path for existence. Give it a
     # private ASCII path even when the cache or the caller's TMPDIR has spaces.
     with tempfile.TemporaryDirectory(dir='/tmp', prefix='dockerfiles-kernel-') as directory:
         local_archive = Path(directory) / 'component.tar.zst'
         local_archive.symlink_to(archive)
-        runtime.call(['system', 'kernel', 'set', '--tar', str(local_archive), '--binary', MEMBER])
-    verify_kernel(default)
-    print(f'[runtime] Verified the official Kata kernel component ({LAYER_SIZE} bytes).', file=sys.stderr)
+        command = ['system', 'kernel', 'set', '--tar', str(local_archive)]
+        if config.get('digest'):
+            command.extend(['--digest', component.layer_digest])
+        runtime.call([*command, '--binary', component.member])
+    verify_kernel(default, component)
+    print(f'[runtime] Verified the official Kata kernel component ({component.layer_size} bytes).', file=sys.stderr)
     vminit = settings.get('vminit')
     reference = vminit.get('image') if isinstance(vminit, dict) else None
     if isinstance(reference, str) and re.fullmatch(r'ghcr\.io/apple/containerization/vminit:[0-9]+(?:\.[0-9]+){2}', reference):
