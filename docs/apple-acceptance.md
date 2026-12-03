@@ -70,20 +70,34 @@ Docker バックエンドでは、作業ユーザーがグループ経由でソ�
 
 ### 1Password の対話確認
 
-1Password でテスト対象の SSH 鍵の**公開鍵だけ**を `~/work/agent-check.pub` に保存します。選んだ鍵を実際に利用できるか、次のコマンドの終了コードと macOS の承認画面で確認できます。`ssh-add -T` は対応する秘密鍵を Agent に使わせて署名を検証します。[1Password の SSH クライアント設定](https://www.1password.dev/ssh/agent/compatibility)・[OpenSSH ssh-add](https://man.openbsd.org/ssh-add.1)
+1Password にだけ保存したテスト鍵の**公開鍵**を `~/work/agent-check.pub` に置きます。次の2つを Mac の同じシェルから実行します。いずれも 1Password の標準ソケットを明示します。`ssh-add -T` は対応する鍵で署名・検証し、成功すると終了コード 0 を返します。[1Password の macOS ソケット](https://www.1password.dev/ssh/agent/compatibility)・[OpenSSH ssh-add](https://man.openbsd.org/ssh-add.1)
 
 ```sh
-# Mac から Apple workbench を一度だけ起動する
-make test target=workbench engine=apple ssh_files=n cmd='ssh-add -T "$HOME/work/agent-check.pub"'
+onepassword_agent="$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
 
-# Mac の同じ checkout から、内側の Docker を確認するための workbench に入る
-make target=workbench engine=apple ssh_files=n cname=agent-check
+# Mac から 1Password に直接署名を要求
+SSH_AUTH_SOCK="$onepassword_agent" ssh-add -T "$HOME/work/agent-check.pub"
 
-# その workbench のシェルで、Docker 側の Agent を同じ公開鍵で確認する
-make -C "$PATH_DOCKERFILES" test target=workbench engine=docker cmd='ssh-add -T "$HOME/work/agent-check.pub"'
+# Apple ゲストから同じ鍵で署名。接続先の Agent が起動していない場合は失敗する
+make test target=workbench engine=apple ssh_agent="$onepassword_agent" \
+    ssh_files=n gpg_files=n docker_socket=n cmd='ssh-add -T "$HOME/work/agent-check.pub"'
 ```
 
-承認、拒否、ロック後の再認証、再 attach を確認します。Docker Desktop が別の Agent を選んでいる場合、2 番目だけが失敗し得ます。Issue には対象の経路と成功・失敗だけを記載します。
+Docker Desktop 経由も調べる場合は、Mac から新しい名前付き Workbench を開きます。こちらの起動では Docker ソケットを共有します。
+
+```sh
+make target=workbench engine=apple cname=agent-check-1p \
+    ssh_agent="$onepassword_agent" ssh_files=n gpg_files=n
+```
+
+その Workbench 内で Docker ゲストから同じ公開鍵を検査します。
+
+```sh
+make -C "$PATH_DOCKERFILES" test target=workbench engine=docker \
+    cmd='ssh-add -T "$HOME/work/agent-check.pub"'
+```
+
+Docker の子は Docker daemon 側の Agent を使います。合格条件は、期待する鍵の署名成功と、承認が必要な設定では 1Password で該当要求を確認できることです。拒否後の失敗、ロック解除後の成功、再接続後の署名も確認します。Issue には経路と成否だけを記録します。
 
 ## Issue #331 の計測方法
 
