@@ -160,6 +160,54 @@ class AppleKernelTests(unittest.TestCase):
         self.assertEqual((kernels / 'default.kernel-arm64').read_bytes(), b'kernel')
         self.assertFalse(temporary[0].exists())
 
+    def test_retry_validates_the_selected_recovery_copy_until_it_matches(self):
+        current = kernel.COMPONENTS[1]
+        self.service.config = dict(url=current.release_url, binaryPath=current.member, digest=current.release_digest)
+        kernels = self.root / 'kernels'
+        call = self.service.call
+
+        def interrupt_after_native_copy(argv, **kwargs):
+            if '--tar' in argv:
+                (kernels / Path(current.member).name).write_bytes(b'kernel')
+                raise KeyboardInterrupt
+            return call(argv, **kwargs)
+
+        with patch.object(self.service, 'call', side_effect=interrupt_after_native_copy):
+            with self.assertRaises(KeyboardInterrupt):
+                self.prepare()
+        self.service.data = b'WRONG!'
+        for _ in range(2):
+            with self.assertRaisesRegex(ValueError, 'does not match'):
+                self.prepare()
+        selected = (kernels / 'default.kernel-arm64').resolve()
+        self.assertTrue(selected.name.startswith('recovered-vmlinux-'))
+        selected.write_bytes(b'kernel')
+        self.assertTrue(self.prepare())
+        self.assertFalse(list(self.home.rglob('pending')))
+        self.assertEqual(sum('--binary' in argv for argv in self.service.calls), 1)
+        self.download.assert_called_once()
+
+    def test_recovery_record_preserves_a_different_manually_selected_kernel(self):
+        kernels = self.root / 'kernels'
+        kernels.mkdir(parents=True)
+        pending = self.home / 'pending'
+        pending.write_text('component:3.28.0\nrecovered-vmlinux-12345678')
+        custom = kernels / 'recovered-vmlinux-my-kernel'
+        custom.write_bytes(b'custom')
+        default = kernels / 'default.kernel-arm64'
+        default.symlink_to(custom)
+        kernel.finish(self.service, self.root, pending, self.home / 'unused.tar')
+        self.assertEqual(default.resolve(), custom.resolve())
+        self.assertFalse(self.service.calls)
+
+    def test_incomplete_recovery_record_cannot_finish_setup(self):
+        (self.root / 'kernels').mkdir(parents=True)
+        pending = self.home / 'pending'
+        pending.write_text('component:3.28.0\n')
+        with self.assertRaisesRegex(RuntimeError, 'Invalid Apple kernel recovery record'):
+            kernel.finish(self.service, self.root, pending, self.home / 'unused.tar')
+        self.assertFalse(self.service.calls)
+
     def test_only_first_launcher_can_prefetch_the_configured_official_init(self):
         self.assertTrue(self.prepare())
         self.assertEqual(self.service.new_apple_init, (self.root.resolve(), self.service.init_image))
