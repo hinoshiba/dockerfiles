@@ -215,6 +215,138 @@ elif argv[:1] == ["run"]:
             return []
         return [json.loads(line) for line in self.calls_path.read_text().splitlines()]
 
+    def test_native_ai_pins_the_pulled_manifest_and_cleans_only_owned_aliases(self):
+        from apple_rootfs import INDEX, MANIFEST, NativeAI
+        index, arm = 'sha256:' + 'a' * 64, 'sha256:' + 'b' * 64
+        for pinned, matches, pulled in ((False, True, True), (True, True, True), (False, False, True),
+                                        (True, False, True), (False, True, False)):
+            with self.subTest(pinned=pinned, matches=matches, pulled=pulled):
+                runtime = mock.Mock(engine='apple', new_apple_init=(self.base, 'init'))
+                with mock.patch.dict(os.environ, {**self.env, 'DF_TARGET': 'codex'}, clear=True):
+                    launcher = Launcher(Options(), runtime)
+                if pinned:
+                    launcher.o.image += '@' + index
+                original = launcher.o.image
+                candidate = NativeAI(None, index, {'mediaType': MANIFEST, 'digest': arm})
+                candidate.config = {'config': {'Labels': {'io.hinoshiba.apple-ai-direct-seeds': '1'}}}
+                launcher.native_ai = candidate
+                platform = {'os': 'linux', 'architecture': 'arm64'}
+                config = {**platform, **candidate.config}
+                image = {'configuration': {'descriptor': {'digest': index, 'mediaType': INDEX}},
+                         'variants': [{'platform': platform, 'config': config, 'digest': arm if matches else 'wrong'}]}
+                runtime.call.return_value = subprocess.CompletedProcess([], 0, json.dumps([image]), '')
+                pending = mock.Mock()
+                pending.ready.return_value = (self.work, self.work)
+                with contextlib.ExitStack() as cleanup, \
+                        mock.patch('apple_ai_packages.prefetch', return_value=contextlib.nullcontext(pending)) as prefetch, \
+                        mock.patch.object(launcher, 'ai_prefetch_options', return_value=(True, True)), \
+                        mock.patch.object(launcher, 'pull', return_value=pulled) as pull:
+                    image_ref, seeds = launcher.native_ai_pull(cleanup)
+                    pull.assert_called_once_with(for_run=True)
+                    prefetch.assert_called_once_with(True, True, direct=True, cache=self.base, rootfs_bytes=8 * 1024**3)
+                    self.assertEqual(seeds, (self.work, self.work, True) if matches and pulled else None)
+                    if matches and pulled and not pinned:
+                        self.assertTrue(image_ref.startswith('localhost/df-native-ai-') and image_ref.endswith('@' + index))
+                    else:
+                        self.assertEqual(image_ref, original)
+                operations = [call.args[0] for call in runtime.call.call_args_list]
+                if not pulled:
+                    pending.ready.assert_not_called()
+                    self.assertEqual(operations, [])
+                elif pinned:
+                    pending.ready.assert_called_once_with(wait=False)
+                    self.assertEqual(operations, [['image', 'inspect', original]])
+                else:
+                    alias = operations[0][-1]
+                    self.assertEqual(operations, [['image', 'tag', original, alias], ['image', 'inspect', alias],
+                                                  ['image', 'delete', alias]])
+
+    def test_native_ai_respects_project_npm_and_user_github_configuration(self):
+        labels = {'io.hinoshiba.apple-ai-' + key: '1'
+                  for key in ('package-prefetch', 'plugin-prefetch', 'direct-seeds')}
+        (self.home / '.gitconfig').write_text('[url "https://fixture.invalid/mirror/"]\n'
+                                               '    insteadOf = https://github.com/\n')
+        project = self.base / 'project'
+        project.mkdir()
+        env = {'HOME': str(self.home), 'PATH': os.defpath, 'DF_TARGET': 'codex', 'DF_WORK_DIR': str(project)}
+        with mock.patch.dict(os.environ, env, clear=True):
+            runtime = mock.Mock(engine='apple', new_apple_init=(self.base, 'init'))
+            launcher = Launcher(Options(), runtime)
+            (project / '.npmrc').write_text('registry=https://fixture.invalid/npm/\n')
+            launcher.native_ai = mock.Mock(config={'config': {'Labels': labels}})
+            with contextlib.ExitStack() as resources, mock.patch.object(launcher, 'pull', return_value=True) as pull, \
+                    mock.patch('apple_ai_packages.system_proxy') as proxy:
+                self.assertEqual(launcher.ai_prefetch_options(launcher.native_ai), (True, True))
+                self.assertEqual(launcher.native_ai_pull(resources), (launcher.o.image, None))
+            pull.assert_called_once_with(for_run=True)
+            proxy.assert_not_called()
+            runtime.call.assert_not_called()
+
+    def test_native_ai_invalid_caps_and_cancelled_alias_leave_the_default_source_intact(self):
+        from apple_rootfs import INDEX, NativeAI
+        source_digest, arm_digest = 'sha256:' + 'a' * 64, 'sha256:' + 'b' * 64
+        runtime = mock.Mock(engine='apple', new_apple_init=(self.base, 'init'))
+        with mock.patch.dict(os.environ, {**self.env, 'DF_TARGET': 'claude'}, clear=True):
+            launcher = Launcher(Options(), runtime)
+        original = launcher.o.image
+        candidate = NativeAI(None, source_digest, {'digest': arm_digest})
+        candidate.config = {'config': {'Labels': {'io.hinoshiba.apple-ai-direct-seeds': '1'}}}
+        launcher.native_ai = candidate
+        platform = {'os': 'linux', 'architecture': 'arm64'}
+        mismatch = {'configuration': {'descriptor': {'mediaType': INDEX, 'digest': source_digest}},
+                    'variants': [{'platform': platform, 'digest': arm_digest, 'config': {**platform, 'config': {}}}]}
+        for interrupted in (False, True):
+            with self.subTest(interrupted=interrupted):
+                pending = mock.Mock()
+                pending.ready.return_value = self.work, None
+                ended = []
+                @contextlib.contextmanager
+                def stage(*args, **kwargs):
+                    try:
+                        yield pending
+                    finally:
+                        ended.append(True)
+                operations = []
+                def call(argv, **kwargs):
+                    operations.append(argv)
+                    if argv[1] == 'inspect' and interrupted:
+                        raise KeyboardInterrupt()
+                    return subprocess.CompletedProcess(argv, 0, json.dumps([mismatch]), '')
+                runtime.call.side_effect = call
+                with contextlib.ExitStack() as resources, mock.patch('apple_ai_packages.prefetch', stage), \
+                        mock.patch.object(launcher, 'pull', return_value=True), \
+                        mock.patch.object(launcher, 'ai_prefetch_options', return_value=(True, False)):
+                    if interrupted:
+                        with self.assertRaises(KeyboardInterrupt):
+                            launcher.native_ai_pull(resources)
+                    else:
+                        self.assertEqual(launcher.native_ai_pull(resources), (original, None))
+                    self.assertEqual(ended, [True])
+                    alias = operations[0][-1]
+                    self.assertNotEqual(alias, original)
+                    self.assertEqual(operations, [['image', 'tag', original, alias], ['image', 'inspect', alias],
+                                                  ['image', 'delete', alias]])
+
+    def test_native_ai_requires_fresh_home_and_successful_empty_new_store(self):
+        from apple_rootfs import NativeAI
+        for old_home, inventory, available in ((False, '', True), (True, '', False), (False, 'image', False)):
+            with self.subTest(old_home=old_home, inventory=inventory), \
+                    mock.patch.dict(os.environ, {**self.env, 'DF_TARGET': 'codex', 'DF_APPLE_ROOTFS': 'auto'}, clear=True), \
+                    mock.patch('apple_kernel.active_root', return_value=self.base), contextlib.ExitStack() as resources:
+                runtime = mock.Mock(engine='apple', new_apple_init=(self.base, 'init'))
+                launcher = Launcher(Options(), runtime)
+                home = launcher.o.home / '.shared_ai_cache'
+                if old_home:
+                    home.mkdir()
+                    resources.callback(home.rmdir)
+                runtime.call.return_value = subprocess.CompletedProcess([], 0, inventory, '')
+                runtime.image_exists.return_value = False
+                launcher.initial_image_lookup = mock.Mock()
+                candidate = NativeAI(None, 'sha256:' + 'a' * 64, {})
+                with mock.patch('apple_rootfs.Delivery.for_image', return_value=candidate):
+                    self.assertIsNone(launcher.prepared_root(resources))
+                self.assertIs(launcher.native_ai, candidate if available else None)
+
     def test_early_root_stream_requires_a_confirmed_empty_native_image_inventory(self):
         for target, status, preferred in [('codex', 0, True), ('codex', 1, False),
                                            ('workbench', 0, True), ('workbench', 1, False)]:
