@@ -1591,6 +1591,32 @@ elif argv[:1] == ["run"]:
         self.invoke(target="alpine", creater="library", root="y", daemon="n", cmd="echo remote")
         self.assertIn("library/alpine:latest", self.run_call())
 
+    def test_claude_defaults_to_configured_permissions_and_preserves_explicit_arguments(self):
+        self.env.update(AI_TOOLS='latest', SKILLS_BOOTSTRAP='1', ECC_BOOTSTRAP='1')
+        self.env['SSH_AUTH_SOCK'] = str(self.agent_socket('fixture-agent.sock'))
+        image = 'hinoshiba/claude-codex:latest'
+        for command, args, expected in (
+                ('', '', ['claude']),
+                ('', '--permission-mode plan --name "session with spaces"',
+                 ['claude', '--permission-mode', 'plan', '--name', 'session with spaces']),
+                ('claude --permission-mode auto', '--name "one session"',
+                 ['claude', '--permission-mode', 'auto', '--name', 'one session']),
+                ('claude --dangerously-skip-permissions', '', ['claude', '--dangerously-skip-permissions'])):
+            for engine in ('apple', 'docker'):
+                with self.subTest(command=command, args=args, engine=engine):
+                    if engine == 'apple':
+                        call = self.apple_launch(DF_TARGET='claude', DF_CLAUDE_CMD=command, DF_ARGS=args,
+                                                 DF_APPLE_ROOTFS='n', DF_DOCKER_SOCKET=str(self.docker_socket))
+                    else:
+                        self.calls_path.unlink(missing_ok=True)
+                        self.invoke(target='claude', CLAUDE_CMD=command, ARGS=args, docker_socket=str(self.docker_socket))
+                        call = self.run_call()
+                    self.assertEqual(call[call.index(image) + 1:], expected)
+                    env = self.envs(call)
+                    self.assertEqual([env[key] for key in ('AI_TOOLS', 'SKILLS_BOOTSTRAP', 'ECC_BOOTSTRAP')],
+                                     ['latest', '1', '1'])
+                    self.assertIn('/var/run/docker.sock', self.mounts(call))
+
     def test_custom_ai_command_overrides_are_preserved(self):
         for target, option in (("codex", "CODEX_CMD"), ("claude", "CLAUDE_CMD")):
             with self.subTest(target=target):

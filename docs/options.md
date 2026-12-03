@@ -18,6 +18,8 @@
 |`work_dir=<work directory>`|起動したコンテナが作業場所とするディレクトリを指定します。<br>dockerの-wと等しいです。|`work_dir=/var/service/work/`|
 |`localimg=y`|localimgモードで動作します。docker pullをせず、手元のdockerfileをbuild, runします。<br>`cname=localhost creater=localhost`のaliasです。両方指定する場合、本オプションが優先されます。<br>値は見ていません。`root=n`であっても、`root=y`の挙動をします。|-|
 
+Apple と Docker の `make target=claude` は `claude` を起動します。セッションの権限モードは Claude Code がユーザー設定・管理者設定に従って選びます。今回だけモードを指定するには `make target=claude ARGS='--permission-mode plan'` を使います。既存の `CLAUDE_CMD` で起動コマンドを指定する場合も、その後ろに `ARGS` が続きます。権限確認を省略する `--dangerously-skip-permissions` は、利用者が明示して渡せます。[Claude Code の権限モード](https://code.claude.com/docs/en/permission-modes)・[CLI オプション](https://code.claude.com/docs/en/cli-reference)
+
 名前付きの Claude / Codex に `make attach target=codex cname=<name>` などで再接続すると、通常起動と同じ一般ユーザー、ホーム、作業ディレクトリと CLI のパスを使います。再接続時に CLI やプラグインの初期化を繰り返しません。管理作業で root シェルが必要な場合は attach に `root=y` を追加してください。
 
 全て指定すると、以下のようなイメージになります。  

@@ -975,8 +975,7 @@ class Launcher:
             if self.o.port:
                 args.extend(['--publish', '127.0.0.1:' + self.o.port + ':' + self.o.port])
             if self.o.ai:
-                default = 'codex' if self.o.target == 'codex' else 'claude --permission-mode auto --dangerously-skip-permissions'
-                command = shlex.split(os.environ.get('DF_' + self.o.target.upper() + '_CMD') or default)
+                command = shlex.split(os.environ.get('DF_' + self.o.target.upper() + '_CMD') or self.o.target)
                 command += shlex.split(self.o.args)
                 build_file = '.' + self.o.target + '-build'
                 if self.o.ai_build != 'n' and (Path(self.o.work_dir) / build_file).is_file():
