@@ -308,17 +308,18 @@ class PreparedDeliveryTests(unittest.TestCase):
                     recommended = {'binaryPath': 'opt/kata/' + name}
                     line = f'[runtime] Verified the official Kata kernel component ({size} bytes).'
                     measured = int(benchmark.COMPACT_KERNEL_RECEIPT.fullmatch(line)[1])
-                    compact = benchmark.kernel_receipt(kernel, recommended, prepared=True, component_bytes=measured)
+                    compact = benchmark.kernel_receipt(kernel, recommended, apple_rootfs='y', component_bytes=measured)
                     self.assertEqual(compact['kernelComponentBytes'], size)
                     self.assertEqual(compact['kernelDelivery'], 'verified-kata-component')
                     self.assertEqual(compact['kernel']['digest'], 'sha256:' + hashlib.sha256(name.encode()).hexdigest())
-                    for prepared in (False, True):
-                        bundle = benchmark.kernel_receipt(kernel, recommended, prepared=prepared)
+                    self.assertEqual(benchmark.kernel_receipt(kernel, recommended, component_bytes=measured), compact)
+                    for selection in ('n', 'y', None):
+                        bundle = benchmark.kernel_receipt(kernel, recommended, apple_rootfs=selection)
                         self.assertEqual(bundle['kernel'], compact['kernel'])
                         self.assertEqual(bundle['kernelDelivery'], 'native-recommended-bundle')
                         self.assertIsNone(bundle['kernelComponentBytes'])
-                    with self.assertRaisesRegex(RuntimeError, 'stock startup'):
-                        benchmark.kernel_receipt(kernel, recommended, component_bytes=size)
+                    with self.assertRaisesRegex(RuntimeError, 'apple_rootfs=n'):
+                        benchmark.kernel_receipt(kernel, recommended, apple_rootfs='n', component_bytes=size)
                     with self.assertRaisesRegex(RuntimeError, 'recommended binary'):
                         benchmark.kernel_receipt(kernel, {'binaryPath': 'different'})
 

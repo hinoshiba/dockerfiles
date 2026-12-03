@@ -86,6 +86,19 @@ sudo python3 tests/apple-rootfs-metadata-smoke.py
 
 展開時にファイルを最終論理サイズまで sparse のまま広げてから、公開アーカイブが指定した範囲だけに書き込みます。M1 Pro の APFS 上で同じ公開 AI ディスク（XZ 588,811,660 B、論理 512 GiB）を毎回新しいファイルに展開しました。旧・新、新・旧、旧・新の 3 組で、旧版の物理使用量は 3,816,816,640 / 3,825,172,480 / 4,285,071,360 B、新版は 3 回とも 3,808,444,416 B でした。中央値で約 16 MiB、最大で約 455 MiB の余分な割り当てを削減しました。ローカル展開の中央値は 6.20 秒から 5.89 秒でした。CPU やストレージ負荷によって変動します。全 276 範囲のデータを連結した SHA-256 と最終論理サイズを全回照合しました。[試行条件と実測](https://github.com/hinoshiba/dockerfiles/issues/434)
 
+## 公開中の通常 OCI と準備済みディスクの初回起動時間
+
+2026年12月3日に Apple M1 Pro、Apple container 1.7.1 で、同じ arm64 manifest の Claude/Codex を、ディスク追加の前後に相当する2つの公開 index digest から起動しました。各試行は Apple サービス停止、空のイメージストア、空の HOME から、通常の前景 Make で開始しました。両条件とも同じ Kata カーネルを22,315,303バイトの検証済みコンポーネントから取得しました。各行は順序を入れ替えた3組の中央値です。
+
+| 最初の CLI | 両コマンド完了（通常 OCI → ディスク） | 短縮率 | 全4プラグインの検査完了（通常 OCI → ディスク） |
+| --- | ---: | ---: | ---: |
+| Codex | 75.397 → 38.616 秒 | 48.78% | 75.917 → 39.118 秒 |
+| Claude | 72.195 → 38.722 秒 | 46.36% | 72.751 → 39.203 秒 |
+
+コマンド開始までにゲストが受信した量は、両順序で約464 MBから約41 MBに減りました。Mac がレジストリから受信したイメージやホストで先行取得したパッケージの転送量は別です。表は公開中に選ばれる2つの配布経路の比較です。すでにディスクを利用している利用者向けの追加高速化は別に追跡しています。計測は通常使用中の Mac で実施し、Claude 先行の通常 OCI 1回はローカルの回帰テストと一時重なりました。[Codex 先行の全試行](benchmarks/apple-security-2026-12-03/release-window-codex.json)・[Claude 先行の全試行](benchmarks/apple-security-2026-12-03/release-window-claude.json)・[追加高速化の追跡](https://github.com/hinoshiba/dockerfiles/issues/487)
+
+表は `python3 tests/compare-cold-ai.py docs/benchmarks/apple-security-2026-12-03/release-window-codex.json --old canonical --new prepared` で再計算できます。Claude 先行には `release-window-claude.json` を指定します。
+
 ## 公開済みイメージのディスク配布を再開する
 
 通常の multi-arch OCI index が先に `latest` と週タグに反映され、`volumes` が各イメージの検証済みディスクを順に追加します。この間、空のストアで `apple_rootfs=auto` を使う利用者は通常の OCI を取得できます。`apple_rootfs=y` は補助ディスクがないタグで終了します。以前の完成済みリリースを使う必要がある場合は、記録済みの補助付き index digest を指定できます。
