@@ -21,6 +21,10 @@ Apple M1 Pro、Apple container 1.0.0、Docker Desktop Engine 29.5.3 で確認し
 
 この Workbench 初回コマンドの中央値は **51.7% 短縮**した。カーネル取得量の削減率は **96.7%**。CLI と全プラグインの初期化が入る Claude・Codex は別の測定条件になる。
 
+### Docker Desktop のホスト側の更新
+
+Docker ソケット経由の疎通試験が通っても、Desktop アプリ自体の修正は別途必要になる。Docker は 4.43.0～4.93.x で Docker Hub のアクセストークンが、4.39.0～4.96.x でサードパーティの API キーや OAuth トークンが、ローカルのログや診断バンドルに残り得ることを公表した。Mac 側で `docker desktop update --check-only` を実行して提供中の修正版を確認できる。以前のログや診断バンドルをすでに共有した場合は、利用した認証先と共有範囲をもとに資格情報への対応を判断する。[Docker Hub 認証の修正](https://docs.docker.com/desktop/release-notes/#4940)・[追加の秘匿処理と既存ログのクリーンアップ](https://docs.docker.com/desktop/release-notes/#4970)
+
 ## 使う機能と渡す権限
 
 | 用途 | 選択と影響 |
@@ -63,6 +67,34 @@ Trivy 0.77.0 の脆弱性 DB（2026-12-03 01:13 UTC）を使い、下記 OCI ind
 | Compose の High 1件と追加調査 | Go モジュール `x/net` に一致したが、公式 govulncheck のバイナリ解析では対象 HTML パーサーのシンボルは見つからなかった。別途、OpenTelemetry の2件は対象シンボルを確認した。標準 CLI の設定、影響を受ける条件、公式安定版更新後の確認方法を記録した。[Issue #516](https://github.com/hinoshiba/dockerfiles/issues/516) |
 
 ブランチ統合前のコード一式と当時の `origin/master` の履歴717コミットを Gitleaks 8.30.1 の既定ルールでスキャンし、該当は0件だった。
+
+## 修正を含む公開版の受け入れ結果
+
+ビルド元 `3de2b82` の linux/arm64 イメージを公開レジストリから取得した。通常配布と Apple 向け準備済みボリュームの双方を含む最終 index と、実行・スキャンした arm64 manifest を以下に示す。[公開ジョブ](https://github.com/hinoshiba/dockerfiles/actions/runs/47056627404)
+
+| イメージ | 準備済みボリュームを含む index | linux/arm64 manifest |
+| --- | --- | --- |
+| Workbench | `sha256:5ba6e136dcf17f9b14d8057aaa935d47f2b450750e201d5daf9f761ecb51b96a` | `sha256:f3dc9bb915f0225b040574a818a0fa5dc81bb28fb196f551b7bc4b15ccf014c2` |
+| Claude/Codex | `sha256:ad7a73c469673d1bc54129de35bdc01a691ba5fe727e1258af177cd4c1d95682` | `sha256:8f764d5bbc03e878b475086a4df26e8f1b4428dce23901264d2cce1dd13736bb` |
+
+Trivy の同じ DB で比較すると、各イメージの Critical は26件、High は354件から348件に減った。残る内訳はカーネルヘッダーの Critical 26件・High 327件、npm 同梱 tar の High 19件、setuptools と Compose の x/net 各1件。全重要度のシークレットスキャンでは、どちらのイメージでも検出は0件だった。[npm の照合結果](https://github.com/hinoshiba/dockerfiles/issues/512#issuecomment-7371657188)・[Compose の追跡](https://github.com/hinoshiba/dockerfiles/issues/516)
+
+この公開 Workbench と AI イメージで `tests/apple_runtime_smoke.py` を実行し、使い捨て SSH 鍵での署名、SSH ファイルの権限、Docker Desktop の子コンテナ・Compose とマウントを確認した。Screen 内の Vim で日本語のツリーを表示した PTY を、署名済み iTerm2 3.7.9 で描画した。91×28 と 40×24 の両方で、再描画の前後の画素差は GPU・旧レンダラーともに0だった。[描画結果](benchmarks/apple-security-2026-12-03/final-iterm.json)
+
+標準・独自の Screen 設定で新規起動と再起動を各16組、合計64回実行し、全回で成功した。別途、文字セルを調べた36条件で差分は0だった。Screen の上下・左右分割では、右寄りのカーソル位置を挿入・入力・他ペインの出力・シェル出力など計12点で期待座標と照合した。[64回の起動記録](benchmarks/apple-security-2026-12-03/screen-restarts.json)
+
+### 空のストアと HOME から両方の CLI を使うまで
+
+Mac 上の通常の Make コマンドから、当日 npm の latest だった Codex 0.173.0 と Claude Code 2.1.335 の両方を起動した。毎回新しい Apple ストアと HOME を作り、4プラグインのオフライン検査と試行後のサービス停止・ストア削除を確認した。プラグインは `cc@sendbird`、`codex@openai-codex`、`security-guidance@claude-plugins-official`、`ecc@dockerfiles-ecc`。表は各3回の中央値で、どちらの列も Make 開始からの経過時間を示す。
+
+| 最終公開イメージの起動順 | 両方のコマンドが終了 | 4プラグインの検査が終了 |
+| --- | ---: | ---: |
+| Codex → Claude | 40.904秒 | 41.437秒 |
+| Claude → Codex | 38.155秒 | 38.652秒 |
+
+試行ごとの秒数、実行したバージョン、各プラグインの識別情報、使用したディスクの SHA-256 を保存した。[Codex から起動した3回](benchmarks/apple-security-2026-12-03/published-codex.json)・[Claude から起動した3回](benchmarks/apple-security-2026-12-03/published-claude.json)
+
+カーネル取得方法だけを変え、同じ従来の AI index `0420c25c…` を使った別の比較では、両コマンド完了の中央値が Codex 先行で 57.259 → 38.463秒（32.8%短縮）、Claude 先行で 54.832 → 39.653秒（27.7%短縮）だった。この条件では AI の50%短縮目標が残っている。`python3 tests/compare-cold-ai.py --old full-kata --new component <結果JSON>` で再集計できる。[Codex 先行の比較](benchmarks/apple-security-2026-12-03/kata-431-ai-codex.json)・[Claude 先行の比較](benchmarks/apple-security-2026-12-03/kata-431-ai-claude.json)・[残る起動コストの追跡](https://github.com/hinoshiba/dockerfiles/issues/487)
 
 ## 公開 arm64 イメージの継続スキャン
 

@@ -1,0 +1,24 @@
+{
+  "index": "sha256:5ba6e136dcf17f9b14d8057aaa935d47f2b450750e201d5daf9f761ecb51b96a",
+  "iTerm2": "3.7.9",
+  "cases": [
+    {
+      "columns": 91,
+      "rows": 28,
+      "stableVimTitle": true,
+      "beforePtySHA256": "aad3b57545b827f9581f86045630e3992cabb501f67b7530e5f5725101144fb2",
+      "afterPtySHA256": "afae51038987f1d3a42d52ffeeaba922bb22431e0109a6a70e9dcd407a47342a",
+      "gpuChangedPixels": 0,
+      "legacyChangedPixels": 0
+    },
+    {
+      "columns": 40,
+      "rows": 24,
+      "stableVimTitle": true,
+      "beforePtySHA256": "81bdf5862b8e0c538db93114ca469845499baa1c6f1135c132f833aee5309597",
+      "afterPtySHA256": "c97f42a57c04507c2a4be5e80a5fda4b332c02e67245a3595539b4b52c89c71b",
+      "gpuChangedPixels": 0,
+      "legacyChangedPixels": 0
+    }
+  ]
+}
