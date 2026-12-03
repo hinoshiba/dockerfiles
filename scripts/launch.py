@@ -463,7 +463,15 @@ class Launcher:
             command = ['/bin/bash', '-c', self.o.cmd] if self.o.cmd else []
             return (['/usr/local/bin/exec_user.sh'] if attach else []) + command
         command = shlex.split(self.o.cmd) if self.o.cmd else []
-        return command or ['/bin/bash']
+        command = command or ['/bin/bash']
+        if attach and self.o.ai and not self.o.root:
+            # Engine exec bypasses the image entrypoint. The host supplies just
+            # its session handoff so published images need no new guest helper.
+            helper = Path(__file__).resolve().parents[1] / 'dockerfiles/claude-codex/ai-session.sh'
+            script = (helper.read_text() + '\nset -eu\nuser_home="/home/${LOCAL_WHOAMI:?}"\n'
+                      'prepare_ai_session\nexec_usershell "$@"')
+            return ['/bin/bash', '-c', script, 'ai-attach', *command]
+        return command
 
     @staticmethod
     def terminal_options(interactive=True):

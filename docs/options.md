@@ -18,6 +18,8 @@
 |`work_dir=<work directory>`|起動したコンテナが作業場所とするディレクトリを指定します。<br>dockerの-wと等しいです。|`work_dir=/var/service/work/`|
 |`localimg=y`|localimgモードで動作します。docker pullをせず、手元のdockerfileをbuild, runします。<br>`cname=localhost creater=localhost`のaliasです。両方指定する場合、本オプションが優先されます。<br>値は見ていません。`root=n`であっても、`root=y`の挙動をします。|-|
 
+名前付きの Claude / Codex に `make attach target=codex cname=<name>` などで再接続すると、通常起動と同じ一般ユーザー、ホーム、作業ディレクトリと CLI のパスを使います。再接続時に CLI やプラグインの初期化を繰り返しません。管理作業で root シェルが必要な場合は attach に `root=y` を追加してください。
+
 全て指定すると、以下のようなイメージになります。  
 ```bash
 $ make target=workbench mount=/var/service/work port=80 creater=john cname=develop autorm=n daemon=n root=y workdir=/var/service/work cmd="/usr/bin/init.sh run"

@@ -1,6 +1,7 @@
 #!/bin/bash
 set -eu
 source /usr/local/lib/dockerfiles/guest-init.sh
+source /usr/local/lib/dockerfiles/ai-session.sh
 
 if [ "$#" -eq 0 ]; then
 	set -- /bin/bash
@@ -41,7 +42,6 @@ function update_latest_tools() {
 	}
 	local codex_prefix=/run/dockerfiles-codex
 	install -d -m 700 -o "${LOCAL_WHOAMI}" "$codex_prefix"
-	guest_bins="$guest_bins:$codex_prefix/bin"
 	# The installers have separate prefixes. Codex writes its own plugin state;
 	# the two Claude marketplaces and ECC stay in the same sequential worker.
 	echo "Updating Claude and Codex..."
@@ -64,7 +64,6 @@ function setup_startup_tools() {
 		cached|refresh)
 			command -v codex >/dev/null || { echo "The AI image must contain codex." >&2; exit 1; }
 			sudo -H -u "${LOCAL_WHOAMI}" python3 /usr/local/bin/setup_cached_claude.py "${AI_TOOLS}"
-			tool_env=(DISABLE_AUTOUPDATER=1)
 			;;
 		on-demand|on-demand-latest)
 			# This per-VM directory contains only the guest's two command links.
@@ -74,19 +73,13 @@ function setup_startup_tools() {
 			for tool in claude codex; do
 				sudo -u "${LOCAL_WHOAMI}" ln -sfT /usr/local/libexec/ai-on-demand "$stage/$tool"
 			done
-			guest_bins="$stage:$guest_bins"
-			tool_env=("AI_TOOLS=$AI_TOOLS" "SKILLS_BOOTSTRAP=${SKILLS_BOOTSTRAP:-}"
-				"SKILLS_REFRESH=${SKILLS_REFRESH:-}" "ECC_BOOTSTRAP=${ECC_BOOTSTRAP:-}")
-			if [[ $AI_TOOLS == on-demand ]]; then
-				tool_env+=(DISABLE_AUTOUPDATER=1)
-			else
+			if [[ $AI_TOOLS == on-demand-latest ]]; then
 				sudo -u "${LOCAL_WHOAMI}" rm -f -- "$stage/codex.installed" "$stage/claude.installed"
 			fi
 			skills_scope=local
 			;;
 		*) echo 'AI_TOOLS must be latest, cached, refresh, on-demand, or on-demand-latest.' >&2; exit 1 ;;
 	esac
-	guest_path="$guest_bins:$PATH"
 	printf -v path_export 'export PATH=%q:"$PATH"' "$guest_bins"
 	for profile in "${user_home}/.bashrc" "${user_home}/.profile"; do
 		grep -qxF "$path_export" "$profile" 2>/dev/null || \
@@ -103,20 +96,6 @@ function setup_startup_tools() {
 			*) echo '[skills] Standard skills bootstrap complete.' ;;
 		esac
 	fi
-}
-
-function exec_usershell() {
-	cd "${WORK_DIR}"
-	exec sudo -H -u "${LOCAL_WHOAMI}" env \
-		HOME="/home/${LOCAL_WHOAMI}" \
-		USER="${LOCAL_WHOAMI}" \
-		LOGNAME="${LOCAL_WHOAMI}" \
-		SSH_AUTH_SOCK="${SSH_AUTH_SOCK:-}" \
-		DOCKERFILES_SSH_AGENT_DISABLED="${DOCKERFILES_SSH_AGENT_DISABLED:-}" \
-		DOCKERFILES_SSH_FILES_DISABLED="${DOCKERFILES_SSH_FILES_DISABLED:-}" \
-		DOCKERFILES_DOCKER_SSH_SOCK="${DOCKERFILES_DOCKER_SSH_SOCK:-}" \
-		PATH="$guest_path" RUSTUP_HOME="$rustup_home" "${tool_env[@]}" \
-		bash -c 'cd "$1" || exit 1; shift; exec "$@"' bash "${WORK_DIR}" "$@"
 }
 
 function notice_codex_setup() {
@@ -180,14 +159,7 @@ if [ -d "${user_home}/.host.ssh" ] && [ ! -e "${user_home}/.ssh" ]; then
 	sudo -u "${LOCAL_WHOAMI}" ln -s "${user_home}/.host.ssh" "${user_home}/.ssh"
 fi
 
-guest_bins="$user_home/.local/bin:$user_home/.cargo/bin:/opt/workbench-tools/cargo/bin:/usr/local/go/bin"
-# Cargo installs into the guest home. Rustup can use the image's toolchain
-# without copying it or granting the guest write access to shared binaries.
-rustup_home=${RUSTUP_HOME:-$user_home/.rustup}
-if [[ -z ${RUSTUP_HOME:-} && ! -f $rustup_home/settings.toml && ! -d $rustup_home/toolchains ]]; then
-	rustup_home=/opt/workbench-tools/rustup
-fi
-tool_env=()
+prepare_ai_session
 setup_startup_tools
 
 notice_codex_setup "$@"

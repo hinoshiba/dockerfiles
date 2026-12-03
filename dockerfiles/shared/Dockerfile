@@ -142,6 +142,7 @@ COPY claude-codex/seed-npm-package.cjs /usr/local/libexec/seed-npm-package.cjs
 COPY --chmod=755 claude-codex/install-latest-ai.sh /usr/local/libexec/install-latest-ai
 COPY claude-codex/install-current-ai.py /usr/local/libexec/install-current-ai.py
 COPY --chmod=755 claude-codex/ai-on-demand.sh /usr/local/libexec/ai-on-demand
+COPY claude-codex/ai-session.sh /usr/local/lib/dockerfiles/ai-session.sh
 COPY claude-codex/exec_user.sh /usr/local/bin/exec_user.sh
 COPY claude-codex/setup_cached_claude.py /usr/local/bin/setup_cached_claude.py
 COPY claude-codex/setup_skills.sh /usr/local/bin/setup_skills.sh
