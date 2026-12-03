@@ -1146,7 +1146,10 @@ class Launcher:
             self.runtime.remove_images(repository)
             marker_prefix = self.runtime.engine + '.' + self.o.image_target + '.' + self.o.creater.replace('/', '_')
             for marker in (self.o.repo / '.mtx').glob(glob.escape(marker_prefix) + '.*'):
-                marker.unlink()
+                # A neighboring repository can have this same prefix followed by a dot.
+                version = marker.name[len(marker_prefix) + 1:]
+                if version == 'latest' or re.fullmatch(r'[0-9]{6}', version):
+                    marker.unlink()
         elif action in ('allrm', 'allrmi', 'allrmo', 'allclean'):
             if action in ('allrm', 'allclean'):
                 self.runtime.prune_containers()

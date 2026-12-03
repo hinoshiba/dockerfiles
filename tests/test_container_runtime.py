@@ -623,8 +623,9 @@ class RuntimeTests(unittest.TestCase):
                     apple_rootfs.Delivery(None, layer, 8192, 4096, {}).remember(ref, cache)
                 stamp_dir = Path(directory) / '.mtx'
                 stamp_dir.mkdir()
-                stamp = stamp_dir / ('apple.workbench.' + owner.replace('/', '_') + '.week')
-                neighbor = stamp_dir / 'apple.workbench.another.week'
+                stamp_prefix = 'apple.workbench.' + owner.replace('/', '_')
+                stamp = stamp_dir / (stamp_prefix + '.202648')
+                neighbor = stamp_dir / (stamp_prefix + '.extra.202648')
                 stamp.touch()
                 neighbor.touch()
                 arguments = []
