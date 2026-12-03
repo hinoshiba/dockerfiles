@@ -173,3 +173,15 @@ python3 tests/benchmark-cold-first-command.py --direct-product --samples 1 \
   --case prepared workbench "$IMAGE" --public prepared --prepared prepared \
   --public-index "$IMAGE" "$INDEX" --checkout "$CHECKOUT" --output "$RESULT"
 ```
+
+## PR をマージする前の確認
+
+最新の信頼できる既定ブランチのチェックアウトから `python3 scripts/checked_pr_head.py PR番号` を実行します。GitHub CLI の読み取り権限で、PR の変更ファイルから予定されたイメージ検証を求め、macOS・Ubuntu、バージョン定義、イメージ計画と各ビルド、該当時は修復試験を確認します。ホスト側や文書だけの変更で計画が空なら、GitHub の未展開のビルド行が `SKIPPED` になるのが正常です。macOS の runner が割り当てられずキャンセルされた場合は、該当する runtime checks の実行 ID を見て `gh run rerun RUN_ID` で再実行し、成功を待ちます。[GitHub のジョブ再実行](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
+
+チェックが成功すると PR の head SHA だけが標準出力に出ます。すでにレビューした SHA を照合するには `--reviewed-head SHA` を追加してください。次の例はチェックに成功したときだけ、その SHA を条件にマージします。確認中や確認後に新しいコミットが届いた場合は、新しい差分をレビューして再度実行します。[GitHub CLI のマージ条件](https://cli.github.com/manual/gh_pr_merge)
+
+```sh
+pr=123
+merge_sha=$(python3 scripts/checked_pr_head.py "$pr") &&
+  gh pr merge "$pr" --repo hinoshiba/dockerfiles --merge --match-head-commit "$merge_sha"
+```
