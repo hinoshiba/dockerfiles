@@ -28,6 +28,9 @@ from image_build import build_args as image_build_args, build_layout
 AI_PACKAGE_MOUNT = Path('/run/dockerfiles-ai-packages')
 AI_PLUGIN_MOUNT = Path('/run/dockerfiles-ai-plugins')
 SSH_SOURCE_LABEL = 'io.github.hinoshiba.ssh-agent-path-sha256'
+DOCKER_SOCKET_LABEL = 'io.github.hinoshiba.docker-socket-path-sha256'
+DOCKER_SOCKET_PATH = '/var/run/docker.sock'
+DESKTOP_PROXY_PATH = '/run/host-services/docker.proxy.sock'
 
 
 def guest_gpg_policy_mount():
@@ -265,7 +268,7 @@ class Launcher:
         if self.o.docker_socket == 'n':
             self.env(args, 'DOCKER_SOCKET_DISABLED', '1')
             return
-        source = self.o.docker_socket or '/var/run/docker.sock'
+        source = self.o.docker_socket or DOCKER_SOCKET_PATH
         if self.runtime.engine == 'apple':
             # Nested Docker/Compose/devcontainers still require the Docker API.
             docker = shutil.which('docker')
@@ -323,7 +326,10 @@ class Launcher:
                 raise RuntimeError('Docker socket not found: ' + source)
             # Desktop can create the /var/run symlink during its first launch.
             source = str(Path(source).resolve())
-        self.mount(args, source, '/var/run/docker.sock')
+        else:
+            selected = hashlib.sha256(os.fsencode(source)).hexdigest()
+            args.extend(['--label', DOCKER_SOCKET_LABEL + '=' + selected])
+        self.mount(args, source, DOCKER_SOCKET_PATH)
 
     def user_environment(self, args):
         docker_gid = ''
@@ -572,10 +578,33 @@ class Launcher:
                 return host_path.resolve() == path.resolve()
         return False
 
+    def matches_docker_socket(self, record):
+        requested = self.o.docker_socket
+        mounts = [entry for entry in record.get('Mounts') or [] if entry.get('Destination') == DOCKER_SOCKET_PATH]
+        if len(mounts) != 1 or mounts[0].get('Type') != 'bind' or not mounts[0].get('Source'):
+            return False
+        effective = Path(mounts[0]['Source'])
+        selected = ((record.get('Config') or {}).get('Labels') or {}).get(DOCKER_SOCKET_LABEL)
+        if selected is not None and selected != hashlib.sha256(os.fsencode(requested)).hexdigest():
+            return False
+        if effective != Path(DESKTOP_PROXY_PATH):
+            return effective == Path(requested)
+        if requested == DESKTOP_PROXY_PATH:
+            # An old Desktop record can look identical for a request to the default socket.
+            return selected is not None
+        if requested != DOCKER_SOCKET_PATH or selected is None:
+            return False
+        # Desktop can rewrite both its creation request and effective bind to this one proxy.
+        specs = [entry for entry in (record.get('HostConfig') or {}).get('Mounts') or []
+                 if entry.get('Target') == DOCKER_SOCKET_PATH]
+        return (len(specs) == 1 and specs[0].get('Type') == 'bind'
+                and specs[0].get('Source') in (DOCKER_SOCKET_PATH, DESKTOP_PROXY_PATH)
+                and self.runtime.is_docker_desktop())
+
     def check_docker_binds(self, record, agent):
         # Docker resolves bind sources on its daemon, which may live on another host.
         # A local realpath could identify an entirely different socket or directory.
-        mounts = {Path(entry['Destination']): entry for entry in record['Mounts']}
+        mounts = {Path(entry['Destination']): entry for entry in record.get('Mounts') or [] if entry.get('Destination')}
 
         def bind_source(destination):
             entry = mounts.get(destination)
@@ -599,7 +628,7 @@ class Launcher:
         if self.o.mount and not shares_project(Path(self.o.mount)):
             raise RuntimeError('Existing container does not include the requested mount; use a new cname')
         if self.o.docker_socket and self.o.docker_socket != 'n':
-            if bind_source(Path('/var/run/docker.sock')) != Path(self.o.docker_socket):
+            if not self.matches_docker_socket(record):
                 raise RuntimeError('Existing container does not match docker_socket; use a new cname')
         if agent:
             env = dict(item.split('=', 1) for item in record['Config']['Env'] or [] if '=' in item)

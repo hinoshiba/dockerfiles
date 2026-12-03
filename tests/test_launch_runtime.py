@@ -1,5 +1,6 @@
 """Focused launcher checks for engine/socket selection and build stamp recovery."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,7 +12,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from launch import Launcher
+from launch import DESKTOP_PROXY_PATH, DOCKER_SOCKET_LABEL, DOCKER_SOCKET_PATH, Launcher
 
 
 class SocketTests(unittest.TestCase):
@@ -36,7 +37,55 @@ class SocketTests(unittest.TestCase):
         with patch.dict(os.environ, {'DOCKER_HOST': 'unix:///some/host-facing.sock'}):
             args = []
             self.launcher.docker_socket(args)
-        self.assertEqual(args, ['--mount', 'type=bind,src=/var/run/docker.sock,dst=/var/run/docker.sock'])
+        self.assertEqual(args, ['--label', DOCKER_SOCKET_LABEL + '=' + hashlib.sha256(b'/var/run/docker.sock').hexdigest(),
+                                '--mount', 'type=bind,src=/var/run/docker.sock,dst=/var/run/docker.sock'])
+
+    def test_retained_docker_socket_requires_selected_source_and_engine_evidence(self):
+        custom = '/fixture/other.sock'
+        for requested, created, effective, declared, desktop, allowed in [
+                (DOCKER_SOCKET_PATH, DOCKER_SOCKET_PATH, DESKTOP_PROXY_PATH, DESKTOP_PROXY_PATH, True, True),
+                (DOCKER_SOCKET_PATH, DOCKER_SOCKET_PATH, DESKTOP_PROXY_PATH, DOCKER_SOCKET_PATH, True, True),
+                (DOCKER_SOCKET_PATH, DOCKER_SOCKET_PATH, DESKTOP_PROXY_PATH, DESKTOP_PROXY_PATH, False, False),
+                (DOCKER_SOCKET_PATH, DOCKER_SOCKET_PATH, DESKTOP_PROXY_PATH, custom, True, False),
+                (DOCKER_SOCKET_PATH, DOCKER_SOCKET_PATH, DESKTOP_PROXY_PATH, None, True, False),
+                (DOCKER_SOCKET_PATH, DOCKER_SOCKET_PATH, custom, DESKTOP_PROXY_PATH, True, False),
+                (DOCKER_SOCKET_PATH, DOCKER_SOCKET_PATH, None, DESKTOP_PROXY_PATH, True, False),
+                (DOCKER_SOCKET_PATH, None, DESKTOP_PROXY_PATH, DESKTOP_PROXY_PATH, True, False),
+                (DOCKER_SOCKET_PATH, None, DOCKER_SOCKET_PATH, None, True, True),
+                (DESKTOP_PROXY_PATH, DOCKER_SOCKET_PATH, DESKTOP_PROXY_PATH, DESKTOP_PROXY_PATH, True, False),
+                (DESKTOP_PROXY_PATH, None, DESKTOP_PROXY_PATH, DESKTOP_PROXY_PATH, True, False),
+                (DESKTOP_PROXY_PATH, None, DESKTOP_PROXY_PATH, DESKTOP_PROXY_PATH, False, False),
+                (DESKTOP_PROXY_PATH, DESKTOP_PROXY_PATH, DESKTOP_PROXY_PATH, DESKTOP_PROXY_PATH, True, True),
+                (custom, custom, DESKTOP_PROXY_PATH, DESKTOP_PROXY_PATH, True, False),
+                (custom, custom, custom, custom, False, True),
+                (custom, None, custom, None, False, True)]:
+            with self.subTest(requested=requested, created=created, effective=effective, declared=declared, desktop=desktop):
+                self.options.docker_socket = requested
+                self.options.mount = ''
+                self.runtime.is_docker_desktop = Mock(return_value=desktop)
+                labels = {DOCKER_SOCKET_LABEL: hashlib.sha256(os.fsencode(created)).hexdigest()} if created else {}
+                mounts = [dict(Type='bind', Destination=DOCKER_SOCKET_PATH, Source=effective)] if effective else []
+                specs = [dict(Type='bind', Target=DOCKER_SOCKET_PATH, Source=declared)] if declared else []
+                record = dict(Config=dict(Labels=labels), Mounts=mounts, HostConfig=dict(Mounts=specs))
+                if allowed:
+                    self.launcher.check_docker_binds(record, '')
+                else:
+                    with self.assertRaisesRegex(RuntimeError, 'does not match docker_socket'):
+                        self.launcher.check_docker_binds(record, '')
+
+    def test_desktop_proxy_rejects_ambiguous_or_nonbind_metadata(self):
+        self.options.docker_socket = DOCKER_SOCKET_PATH
+        self.runtime.is_docker_desktop = Mock(return_value=True)
+        label = hashlib.sha256(os.fsencode(DOCKER_SOCKET_PATH)).hexdigest()
+        active = dict(Type='bind', Source=DESKTOP_PROXY_PATH, Destination=DOCKER_SOCKET_PATH)
+        spec = dict(Type='bind', Source=DESKTOP_PROXY_PATH, Target=DOCKER_SOCKET_PATH)
+        for mounts, specs in [
+                ([active, active], [spec]), ([dict(active, Type='volume')], [spec]),
+                ([dict(active, Source='')], [spec]), ([active], [spec, spec]),
+                ([active], [dict(spec, Type='volume')])]:
+            with self.subTest(mounts=mounts, specs=specs):
+                record = dict(Config=dict(Labels={DOCKER_SOCKET_LABEL: label}), Mounts=mounts, HostConfig=dict(Mounts=specs))
+                self.assertFalse(self.launcher.matches_docker_socket(record))
 
     def test_explicit_socket_overrides_unrelated_context(self):
         self.options.docker_socket = '/test/custom.sock'
