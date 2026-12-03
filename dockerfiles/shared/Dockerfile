@@ -113,7 +113,8 @@ RUN --mount=type=bind,from=apt-mirrors,source=/build-apt,target=/run/build-apt \
         gcc g++ libc6-dev libncurses-dev libbz2-1.0 libffi8 libgdbm6t64 liblzma5 libreadline8t64 libsqlite3-0 libssl3t64 zlib1g && \
     install -d -m 0755 /etc/apt/keyrings && \
     curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc && \
-    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" > /etc/apt/sources.list.d/docker.list && \
+    docker_signer=9DC858229FC7DD38854AE2D88D81803C0EBFCD88 && \
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc,$docker_signer] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" > /etc/apt/sources.list.d/docker.list && \
     apt-get -o APT::Update::Error-Mode=any update && apt-get install -y --no-install-recommends docker-ce-cli docker-compose-plugin && \
     rm -rf /var/lib/apt/lists/* && \
     ln -sf /usr/share/zoneinfo/Asia/Tokyo /etc/localtime && locale-gen ja_JP.UTF-8 && userdel -r ubuntu
