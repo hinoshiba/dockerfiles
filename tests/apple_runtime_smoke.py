@@ -498,14 +498,15 @@ def named_ai_roundtrip(engine, image, env, workspace, docker_socket, daemon_agen
                 other_socket = env['SSH_AUTH_SOCK'] if engine == 'apple' else daemon_agent
                 for option, value, diagnostic in (('docker_socket', other_socket, 'docker_socket'),
                                                   ('docker_ssh_agent', '/var/run/docker.sock', 'docker_ssh_agent'),
-                                                  ('mount', str(extra.parent), 'requested mount')):
+                                                  ('mount', str(extra.parent), 'requested mount'),
+                                                  ('work_dir', str(extra), 'work_dir')):
                     attempt = subprocess.run([*make, 'attach', option + '=' + value,
                                               'cmd=' + shlex.join(['touch', str(denied)])],
                                              env=env, capture_output=True, text=True, timeout=60)
                     if attempt.returncode == 0 or diagnostic not in attempt.stderr or denied.exists():
                         raise RuntimeError(f'{engine} {tool} did not reject changed {option} before execution')
                 subprocess.run([*make, 'attach', 'cmd=' + check], env=env, check=True, timeout=60)
-                root_check = shlex.join(['sh', '-ec', 'test "$(id -u)" = 0'])
+                root_check = shlex.join(['sh', '-ec', 'test "$(id -u)" = 0 && test "$PWD" = "$1"', 'check', str(workspace)])
                 subprocess.run([*make, 'attach', 'root=y', 'cmd=' + root_check],
                                env=env, check=True, timeout=60)
             finally:
@@ -524,7 +525,7 @@ def named_ai_roundtrip(engine, image, env, workspace, docker_socket, daemon_agen
                     subprocess.run([*make, 'stop'], env=env, check=True, timeout=60)
             if process.returncode != 0:
                 raise RuntimeError(f'{engine} {tool} exited with {process.returncode}')
-        print(f'{engine} {tool}: verified named startup, attach, explicit root and all three mismatches', flush=True)
+        print(f'{engine} {tool}: verified named startup, attach, explicit root and all four mismatches', flush=True)
 
 
 def smoke(image, child_image, docker_socket, docker_image, ai_image=None, docker_ai_image=None):

@@ -98,7 +98,8 @@ elif argv[:1] == ["ps"]:
 elif argv[:2] == ["container", "inspect"]:
     env = json.loads(os.environ.get("DF_TEST_CONTAINER_ENV", "[]"))
     mounts = json.loads(os.environ.get("DF_TEST_CONTAINER_MOUNTS", "[]"))
-    print(json.dumps([{"Id": "0123456789abcdef" * 4, "Config": {"Env": env}, "Mounts": mounts}]))
+    config = {"Env": env, "WorkingDir": os.environ.get("DF_TEST_CONTAINER_CWD", "")}
+    print(json.dumps([{"Id": "0123456789abcdef" * 4, "Config": config, "Mounts": mounts}]))
 elif argv[:2] == ["image", "inspect"]:
     if "--format" not in argv and os.environ.get("DF_TEST_IMAGE_EXISTS", "1") == "0":
         sys.exit(1)
@@ -958,7 +959,7 @@ elif argv[:1] == ["run"]:
                 for engine in ('docker', 'apple'):
                     with self.subTest(target=target, engine=engine, option=option, inherited=inherited):
                         env = dict(self.env, DF_ENGINE=engine, DF_TARGET=target, DF_CNAME='named-ai',
-                                   DF_REPO=str(REPO), DF_WORK_DIR=str(self.work), DF_GPG_FILES=option)
+                                   DF_REPO=str(REPO), DF_GPG_FILES=option)
                         env[marker] = inherited
                         with mock.patch.dict(os.environ, env, clear=True), \
                                 mock.patch('container_runtime.apple_supported', return_value=True):
@@ -1353,6 +1354,62 @@ elif argv[:1] == ["run"]:
         self.env["DF_TEST_STATE"] = json.dumps([{"Names": "workbench-backup", "State": "running"}])
         self.invoke(daemon="n")
         self.run_call()
+
+    def test_named_ai_make_workdir_alias_is_checked_before_exec(self):
+        project = str(self.work)
+        self.env.update(DF_TEST_STATE=json.dumps([dict(Names='retained', State='running')]),
+                        DF_TEST_CONTAINER_CWD=project, DF_TEST_CONTAINER_ENV=json.dumps(['WORK_DIR=' + project]),
+                        DF_TEST_CONTAINER_MOUNTS=json.dumps([dict(Type='bind', Source=project, Destination=project)]))
+        for target in ('claude', 'codex'):
+            options = dict(target=target, cname='retained', work_dir='')
+            for root in ('', 'y'):
+                self.calls_path.unlink(missing_ok=True)
+                result = self.invoke('attach', **options, workdir='/other/project', root=root, ok=False)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('work_dir', result.stderr)
+                self.assertFalse(any(call[0] == 'exec' for call in self.calls()))
+                self.invoke('attach', **options, workdir=project, root=root)
+                self.assertTrue(any(call[0] == 'exec' and '0123456789abcdef' * 4 in call for call in self.calls()))
+            self.calls_path.unlink()
+            self.invoke('attach', **options)
+            self.assertFalse(any(call[:2] == ['container', 'inspect'] for call in self.calls()))
+
+    def test_named_ai_work_dir_requires_cwd_environment_and_effective_share(self):
+        project = str(self.work)
+        parent = str(self.work.parent)
+        for engine in ('apple', 'docker'):
+            conf = dict(self.env, DF_ENGINE=engine, DF_TARGET='codex', DF_CNAME='retained', DF_WORK_DIR=project)
+            with mock.patch.dict(os.environ, conf, clear=True):
+                runtime = mock.Mock(engine=engine)
+                runtime.is_docker_desktop.return_value = False
+                launcher = Launcher(Options(), runtime)
+            for cwd, dirs, sources, accepted in [
+                    (project, [project], [(parent, parent)], True),
+                    ('/other', [project], [(project, project)], False),
+                    (project, ['/other'], [(project, project)], False),
+                    (project, [], [(project, project)], False),
+                    (project, [project, '/other'], [(project, project)], False),
+                    (project, [project], [], False),
+                    (project, [project], [(parent, parent), ('/other', project)], False),
+                    (project, [project], [(project, project), ('/other', project)], False)]:
+                with self.subTest(engine=engine, cwd=cwd, dirs=dirs, sources=sources):
+                    env = ['WORK_DIR=' + d for d in dirs]
+                    if engine == 'apple':
+                        process = dict(workingDirectory=cwd, environment=env)
+                        mounts = [dict(type={'virtiofs': {}}, source=source, destination=dest) for source, dest in sources]
+                        record = dict(id='retained', configuration=dict(initProcess=process, mounts=mounts))
+                    else:
+                        mounts = [dict(Type='bind', Source=source, Destination=dest) for source, dest in sources]
+                        record = dict(Id='inspected-id', Config=dict(WorkingDir=cwd, Env=env), Mounts=mounts)
+                    runtime.lookup_container.return_value = ('running', record)
+                    runtime.exec.reset_mock()
+                    if accepted:
+                        launcher.attach()
+                        runtime.exec.assert_called_once()
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, 'work_dir'):
+                            launcher.attach()
+                        runtime.exec.assert_not_called()
 
     def test_ai_attach_executes_the_original_argv_in_the_existing_user_session(self):
         # The mock records the requested identity and runs only the local probe.
