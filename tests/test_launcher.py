@@ -251,9 +251,11 @@ elif argv[:1] == ["run"]:
                 volume.assert_not_called()
 
     def test_cold_plugins_and_warm_package_reuse_follow_volume_selection(self):
-        for cached, bad_shim, retain in [(False, False, 'y'), (True, False, 'y'), (True, False, 'n'), (False, True, 'y')]:
+        for cached, bad_shim, retain, range_capability in [(False, False, 'y', True), (False, False, 'y', False),
+                                                           (True, False, 'y', True), (True, False, 'n', True),
+                                                           (False, True, 'y', True)]:
             phases = []
-            image = mock.Mock(allocated_size=4096)
+            image = mock.Mock(allocated_size=4096, supports_direct_ai_seeds=True, supports_range_ai_seeds=range_capability)
             image.layer = {'digest': 'sha256:' + '1' * 64}
             image.network_domain.side_effect = lambda _: phases.append('checked config') or 'example'
             def shim(*args):
@@ -273,6 +275,7 @@ elif argv[:1] == ["run"]:
             def seed(**kwargs):
                 phases.append('warm packages' if kwargs['warm'] else 'start seeds')
                 self.assertEqual(kwargs['plugins'], not kwargs['warm'])
+                self.assertEqual(kwargs['resume'], range_capability and not kwargs['warm'])
                 try:
                     yield mock.Mock(ready=lambda: (None, None))
                 finally:

@@ -2,6 +2,8 @@
 
 Apple silicon Mac で、未起動の Apple container サービスに新しいデータディレクトリを割り当て、最初の実コマンドが出力するまでを `time.monotonic()` で測定します。workbench は一般ユーザーで Cargo と rustfmt を起動して Vim 設定の書き込み権限を確認します。AI は一般ユーザーで実際の `codex --version` または `claude --version` を実行し、フル設定ではプラグイン本体、ユーザー所有の bootstrap 記録と設定、同梱スキルを確認します。
 
+対応する Apple AI イメージの初回起動では、公式 npm アーカイブを取得中にゲストが起動すると、ホストが受信済みの部分を APFS の読み取り専用スナップショットで引き渡せます。ゲストは npm の最新版と配布元を照合し、残りのバイトを取得してアーカイブ全体の SHA-512 を検証します。途中のデータは一時ファイルとして扱います。独自の npm・プロキシ・認証設定がある場合や、配布元の版・範囲・ハッシュの照合に失敗した場合は、通常のインストール経路を使います。
+
 ## 公開 Workbench の初回起動時の既定動作
 
 2026 年 12 月 2 日、Apple M1 Pro（16 GiB、macOS 26.5.2、Apple container 1.0.0）で、公式 Workbench を空の HOME と Apple ストアから起動しました。両条件で `apple_rootfs` を省略し、Docker Hub の同じ index `fd95d00aa6aa…` を指定しました。サービス起動、カーネル、vminit、ルートディスクの取得を含め、一般ユーザーで Cargo 1.100.0、rustfmt 1.11.0、Vim 設定への書き込み権限を確認するまでの中央値は **73.44 秒から 29.49 秒へ、59.85% 短縮**しました。[全6回の生データ](benchmarks/apple-first-command/public-workbench-default.json)

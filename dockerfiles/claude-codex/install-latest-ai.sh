@@ -10,8 +10,8 @@ esac
 # Import only opaque bytes. npm independently resolves @latest and accepts a
 # cached body only when its digest matches the selected registry manifest.
 seed="/run/dockerfiles-ai-packages/$1.tgz"
-if [[ ${DOCKERFILES_AI_PACKAGE_SEEDS:-} == 1 && -f $seed ]]; then
-	if [[ ${DOCKERFILES_AI_DIRECT_SEEDS:-} == 1 && -f /run/dockerfiles-ai-packages/$1-wrapper.tgz ]]; then
+if [[ ${DOCKERFILES_AI_PACKAGE_SEEDS:-} == 1 ]]; then
+	if [[ ${DOCKERFILES_AI_DIRECT_SEEDS:-} == 1 && ( ( -f $seed && -f /run/dockerfiles-ai-packages/$1-wrapper.tgz ) || -d /run/dockerfiles-ai-packages/$1-resume ) ]]; then
 		resolver_options=single-request-reopen
 		if [[ ${DOCKERFILES_AI_DEFAULT_RESOLVER:-} == 1 ]]; then
 			# Retry a lost first query promptly on the prepared guest's local DNS gateway.
@@ -21,6 +21,8 @@ if [[ ${DOCKERFILES_AI_PACKAGE_SEEDS:-} == 1 && -f $seed ]]; then
 			exit 0
 		fi
 	fi
+fi
+if [[ ${DOCKERFILES_AI_PACKAGE_SEEDS:-} == 1 && -f $seed ]]; then
 	if cache=$(npm config get cache) && node /usr/local/libexec/seed-npm-package.cjs "$(command -v npm)" "$cache" "$seed" "$1"; then
 		echo "[ai] Imported the $1 package seed into the guest npm cache."
 	else

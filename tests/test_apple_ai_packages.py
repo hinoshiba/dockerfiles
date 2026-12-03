@@ -35,6 +35,56 @@ class PackageSeedTests(unittest.TestCase):
         with packages.package_store(Path(root), 'sha256:' + disk) as cache:
             yield cache
 
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires APFS clonefile')
+    def test_handoff_snapshot_stays_fixed_while_the_private_download_continues(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = Path(tmp)
+            shared = staging / 'packages'
+            shared.mkdir()
+            live = staging / 'claude.partial'
+            identity = {'total': 100, 'version': '1.2.3'}
+            (staging / 'claude.source.json').write_text(json.dumps(identity))
+            with live.open('wb') as writer:
+                writer.write(b'first')
+                writer.flush()
+                packages.freeze_prefix(shared, 'claude')
+                writer.write(b'-later')
+            live.rename(shared / 'claude.tgz')
+            bundle = shared / 'claude-resume'
+            self.assertEqual((bundle / 'prefix').read_bytes(), b'first')
+            self.assertNotEqual((bundle / 'prefix').stat().st_ino, (shared / 'claude.tgz').stat().st_ino)
+            self.assertEqual((bundle / 'prefix').stat().st_mode & 0o222, 0)
+            self.assertEqual(json.loads((bundle / 'source.json').read_bytes()), dict(identity, prefix=5))
+            packages.freeze_prefix(shared, 'claude')
+            self.assertEqual((bundle / 'prefix').read_bytes(), b'first')
+
+    def test_range_worker_is_limited_to_cold_direct_images_without_custom_credentials(self):
+        for capable, direct, warm, credential, expected in [
+                (True, True, False, '', True), (False, True, False, '', False),
+                (True, False, False, '', False), (True, True, True, '', False),
+                (True, True, False, '.netrc', False), (True, True, False, '.git-credentials', False)]:
+            with self.subTest(capable=capable, direct=direct, warm=warm, credential=credential), tempfile.TemporaryDirectory() as tmp:
+                if credential:
+                    (Path(tmp) / credential).touch()
+                with patch.dict(os.environ, {'HOME': tmp}, clear=True), patch.object(packages, 'system_proxy', return_value=False), \
+                        patch.object(packages, 'staging_space', return_value=True), patch.object(packages.subprocess, 'Popen') as start, \
+                        packages.prefetch(direct=direct, warm=warm, resume=capable) as pending:
+                    self.assertEqual(pending.resume, expected)
+                    if start.called:
+                        self.assertEqual('resume' in start.call_args.args[0], expected)
+
+    def test_handoff_without_clone_support_keeps_private_partial_outside_the_mount(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = Path(tmp)
+            shared = staging / 'packages'
+            shared.mkdir()
+            (staging / 'codex.partial').write_bytes(b'private')
+            (staging / 'codex.source.json').write_text('{"total":100}')
+            with patch('apple_rootfs.clone_disk', side_effect=OSError('clone unavailable')):
+                packages.freeze_prefix(shared, 'codex')
+            self.assertEqual(list(shared.iterdir()), [])
+            self.assertEqual((staging / 'codex.partial').read_bytes(), b'private')
+
     def test_cache_never_traverses_linked_template_or_packages_directories(self):
         disk = 'a' * 64
         for component in ('images', disk, 'packages'):
@@ -449,7 +499,7 @@ class PackageSeedTests(unittest.TestCase):
 
     def test_handoff_stops_unused_network_work_without_removing_guest_mount(self):
         code = (f'import sys;sys.path.insert(0,{str(ROOT / "scripts")!r});import apple_ai_packages as p;'
-                'p.fetch_one=lambda tool,directory,stop,direct,cache: stop.wait(3) and (directory.parent / tool).touch();'
+                'p.fetch_one=lambda tool,directory,stop,direct,cache,**kwargs: stop.wait(3) and (directory.parent / tool).touch();'
                 'p.serve(True, False)')
         process = subprocess.Popen([sys.executable, '-I', '-c', code], stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, text=True)
@@ -472,7 +522,7 @@ class PackageSeedTests(unittest.TestCase):
     def test_closing_parent_pipe_reclaims_private_directory_including_failed_downloads(self):
         # No network or timing-dependent registry behavior in the worker.
         code = (f'import sys;sys.path.insert(0,{str(ROOT / "scripts")!r});import apple_ai_packages as p;'
-                'p.fetch_one=lambda *args: None;p.serve(True, False)')
+                'p.fetch_one=lambda *args,**kwargs: None;p.serve(True, False)')
         process = subprocess.Popen([sys.executable, '-I', '-c', code], stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, text=True)
         try:

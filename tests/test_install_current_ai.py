@@ -11,7 +11,7 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location('install_current_ai', ROOT / 'dockerfiles/claude-codex/install-current-ai.py')
@@ -54,6 +54,105 @@ class Registry:
 
 
 class CurrentPackageTests(unittest.TestCase):
+    def test_range_handoff_requires_exact_response_and_both_complete_integrities(self):
+        wrapper, native = records('codex')
+        prefix = b'fix'
+        suffix = b'ture'
+        identity = {'total': 7, 'prefix': 3, 'version': wrapper['version'],
+                    'url': native['dist']['tarball'], 'integrity': native['dist']['integrity'],
+                    'wrapperIntegrity': wrapper['dist']['integrity']}
+        faults = ('none', '200', '416', 'range', 'total', 'content-length', 'encoding', 'redirect', 'short',
+                  'long', 'body-change', 'prefix-change', 'wrapper-change', 'earlier-version', 'mutable', 'symlink')
+        for fault in faults:
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                bundle = root / 'codex-resume'
+                bundle.mkdir()
+                block = bundle / 'prefix'
+                block.write_bytes(b'bad' if fault == 'prefix-change' else prefix)
+                block.chmod(0o644 if fault == 'mutable' else 0o444)
+                if fault == 'symlink':
+                    block.rename(root / 'outside')
+                    block.symlink_to(root / 'outside')
+                manifest = bundle / 'source.json'
+                manifest.write_text(json.dumps(dict(identity, version='0.9' if fault == 'earlier-version' else '1.2.3')))
+                manifest.chmod(0o444)
+                def archive(url, timeout):
+                    if isinstance(url, str):
+                        response = io.BytesIO(b'changed' if fault == 'wrapper-change' else b'fixture')
+                        response.status = 200
+                        response.geturl = lambda: wrapper['dist']['tarball']
+                        return response
+                    self.assertEqual(url.get_header('Range'), 'bytes=3-')
+                    content = {'short': b'tur', 'long': b'tures', 'body-change': b'xxxx'}.get(fault, suffix)
+                    response = io.BytesIO(content)
+                    response.status = int(fault) if fault in ('200', '416') else 206
+                    response.geturl = lambda: '' if fault == 'redirect' else native['dist']['tarball']
+                    response.headers = {'Content-Length': '5' if fault == 'content-length' else '4',
+                                        'Content-Range': {'range': 'bytes 2-5/7', 'total': 'bytes 3-6/8'}.get(fault, 'bytes 3-6/7'),
+                                        'Content-Encoding': 'gzip' if fault == 'encoding' else 'identity'}
+                    return response
+                registry = Mock()
+                registry.open.side_effect = archive
+                archives = root / 'archives'
+                def validate():
+                    direct.resume_archives('codex', bundle, archives, wrapper, native, registry)
+                    direct.locked_entry(native, archives / 'codex.tgz', 384 * 1024**2)
+                    direct.locked_entry(wrapper, archives / 'codex-wrapper.tgz', 2 * 1024**2)
+                if fault == 'none':
+                    validate()
+                    self.assertEqual((archives / 'codex.tgz').read_bytes(), b'fixture')
+                    self.assertEqual(block.read_bytes(), prefix)
+                else:
+                    with self.assertRaises((OSError, ValueError)):
+                        validate()
+                    if fault in ('earlier-version', 'mutable', 'symlink'):
+                        registry.open.assert_not_called()
+
+    def test_complete_verified_seed_is_preferred_when_a_snapshot_also_exists(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            seeds = root / 'seeds'
+            (seeds / 'codex-resume').mkdir(parents=True)
+            (seeds / 'codex.tgz').write_bytes(b'fixture')
+            (seeds / 'codex-wrapper.tgz').write_bytes(b'fixture')
+            with patch.dict(os.environ, {'HOME': tmp}, clear=True), patch.object(direct.os, 'getuid', return_value=501), \
+                    patch.object(direct, 'default_configuration', return_value=True), patch.object(direct, 'new_destination', return_value=True), \
+                    patch.object(direct, 'closure', return_value=records('codex')), patch.object(direct, 'publish'), \
+                    patch.object(direct, 'resume_archives') as fetch, patch.object(direct, 'install_stage') as install:
+                self.assertTrue(direct.install('codex', root / 'prefix', seeds))
+                fetch.assert_not_called()
+                self.assertEqual(install.call_args.args[2], seeds)
+
+    def test_range_rechecks_latest_before_install_and_removes_private_transaction_on_drift(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            seeds = root / 'seeds'
+            (seeds / 'codex-resume').mkdir(parents=True)
+            prefix = root / 'prefix'
+            current = records('codex')
+            changed = records('codex')
+            changed[0]['dist']['integrity'] = digest(b'new')
+            with patch.dict(os.environ, {'HOME': tmp}, clear=True), patch.object(direct.os, 'getuid', return_value=501), \
+                    patch.object(direct, 'default_configuration', return_value=True), \
+                    patch.object(direct, 'new_destination', return_value=True), \
+                    patch.object(direct, 'closure', side_effect=[current, changed]), \
+                    patch.object(direct, 'resume_archives') as fetch, patch.object(direct, 'install_stage') as npm:
+                with self.assertRaisesRegex(ValueError, 'changed during range'):
+                    direct.install('codex', prefix, seeds)
+                fetch.assert_called_once()
+                npm.assert_not_called()
+                self.assertEqual(list(prefix.iterdir()), [])
+            for name in ('.netrc', '.git-credentials'):
+                with self.subTest(name=name), patch.dict(os.environ, {'HOME': tmp}, clear=True), \
+                        patch.object(direct.os, 'getuid', return_value=501), patch.object(direct, 'new_destination', return_value=True), \
+                        patch.object(direct, 'closure') as metadata:
+                    credential = root / name
+                    credential.touch()
+                    self.assertFalse(direct.install('codex', prefix, seeds))
+                    metadata.assert_not_called()
+                    credential.unlink()
+
     def test_current_dist_tag_platform_alias_and_declared_dependency_closure(self):
         for tool in ('claude', 'codex'):
             wrapper, native = records(tool)

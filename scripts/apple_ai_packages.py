@@ -195,7 +195,7 @@ def remember_package(cache, source):
         link.unlink(missing_ok=True)
 
 
-def download(tool, directory, open_url, cancelled=None, *, cache=None):
+def download(tool, directory, open_url, cancelled=None, *, cache=None, resume=False):
     started = time.monotonic()
     deadline = started + 30
     state = 'metadata'
@@ -218,6 +218,10 @@ def download(tool, directory, open_url, cancelled=None, *, cache=None):
         write_state(directory, tool, state, started)
         with open_url(url, timeout=10) as source, partial.open('xb') as target:
             length = content_length(source, MAX_TARBALL) or 0
+            if resume and length and source.headers.get('Content-Encoding', 'identity') == 'identity':
+                identity = {'url': url, 'integrity': 'sha512-' + base64.b64encode(digest).decode('ascii'),
+                            'total': length, 'version': wrapper['version'], 'wrapperIntegrity': wrapper['dist']['integrity']}
+                (directory.parent / (tool + '.source.json')).write_text(json.dumps(identity))
             write_state(directory, tool, state, started, length)
             sampled_at, sampled_bytes = time.monotonic(), 0
             for chunk in chunks(source, MAX_TARBALL, deadline, cancelled):
@@ -277,10 +281,10 @@ def download_wrapper(tool, directory, record, open_url, cancelled, *, cache=None
     remember_package(cache, target_file)
 
 
-def fetch_one(tool, directory, cancelled, direct=False, cache=None):
+def fetch_one(tool, directory, cancelled, direct=False, cache=None, *, resume=False):
     try:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
-        wrapper = download(tool, directory, opener.open, cancelled, cache=cache)
+        wrapper = download(tool, directory, opener.open, cancelled, cache=cache, resume=resume)
         if direct:
             download_wrapper(tool, directory, wrapper, opener.open, cancelled, cache=cache)
     except (OSError, HTTPException, ValueError, KeyError, TypeError):
@@ -292,7 +296,7 @@ def fetch_one(tool, directory, cancelled, direct=False, cache=None):
                 (directory.parent / (tool + '.done')).touch()
 
 
-def serve(packages, plugins, direct=False, cache=None, warm=False):
+def serve(packages, plugins, direct=False, cache=None, warm=False, *, resume=False):
     # Closing the launcher's pipe also releases this staging tree after SIGKILL.
     with tempfile.TemporaryDirectory(prefix='dockerfiles-ai-seeds-') as tmp:
         os.environ['HOME'] = tmp
@@ -311,7 +315,7 @@ def serve(packages, plugins, direct=False, cache=None, warm=False):
             if packages:
                 for tool in TOOLS:
                     threading.Thread(target=fetch_one, args=(tool, staging / 'packages', stop_packages, direct, cache),
-                                     daemon=True).start()
+                                     kwargs={'resume': resume}, daemon=True).start()
             if plugins:
                 from apple_ai_plugins import prepare
                 plugin_thread = threading.Thread(target=prepare, args=(staging / 'plugins', cancelled), daemon=True)
@@ -434,8 +438,39 @@ def ready_packages(directory, *, warm=False):
     return bool(verified or (not warm and any(item.state == 'transfer' and item.received for item in tools.values())))
 
 
+def freeze_prefix(directory, tool):
+    # The downloader can append or finish while the guest boots. Only a separate,
+    # immutable APFS snapshot may cross the read-only mount; never link the live file.
+    from apple_rootfs import clone_disk
+    staging = directory.parent
+    try:
+        if (directory / (tool + '.tgz')).is_file():
+            return
+        identity = json.loads((staging / (tool + '.source.json')).read_text())
+        with tempfile.TemporaryDirectory(dir=staging) as scratch:
+            bundle = Path(scratch) / 'resume'
+            bundle.mkdir()
+            bundle.chmod(0o755)
+            prefix = bundle / 'prefix'
+            clone_disk(staging / (tool + '.partial'), prefix)
+            length = prefix.stat().st_size
+            if not 0 < length < identity['total'] <= MAX_TARBALL:
+                return
+            prefix.chmod(0o444)
+            identity['prefix'] = length
+            manifest = bundle / 'source.json'
+            manifest.write_text(json.dumps(identity))
+            manifest.chmod(0o444)
+            bundle.rename(directory / (tool + '-resume'))
+    except (AttributeError, KeyError, OSError, TypeError, ValueError):
+        # A completed transfer, an unsupported filesystem or an incomplete
+        # descriptor leaves the existing verified-seed/npm paths available.
+        return
+
+
 class Pending:
-    def __init__(self, process, *, warm=False):
+    def __init__(self, process, *, warm=False, resume=False):
+        self.resume = resume
         self.process = process
         self.warm = warm
         self.seeds = None
@@ -474,6 +509,9 @@ class Pending:
             if directory.is_dir():
                 if ready_packages(directory, warm=self.warm):
                     packages = directory
+                    if self.resume:
+                        for tool in TOOLS:
+                            freeze_prefix(directory, tool)
                 with contextlib.suppress(BrokenPipeError):
                     self.process.stdin.write('H')
                     self.process.stdin.flush()
@@ -509,11 +547,14 @@ def staging_space(packages, plugins, cache, rootfs_bytes, *, direct=False):
 
 @contextlib.contextmanager
 def prefetch(packages=True, plugins=False, *, cache=None, rootfs_bytes=0, direct=False,
-             disk_digest=None, warm=False):
+             disk_digest=None, warm=False, resume=False):
     if plugins:
         from apple_ai_plugins import custom_network as custom_git_network
         plugins = not custom_git_network()
     packages = packages and not custom_network()
+    resume = (resume and packages and direct and not warm
+              and not any(os.path.lexists(Path.home() / name) for name in ('.netrc', '.git-credentials'))
+              and not any(os.environ.get(key) for key in ('NODE_OPTIONS', 'NODE_PATH', 'NPM_AUTH_TOKEN')))
     process = None
     if (packages or plugins) and not system_proxy() and staging_space(packages, plugins, cache, rootfs_bytes, direct=direct):
         command = [sys.executable, '-I', str(Path(__file__).resolve())]
@@ -523,6 +564,8 @@ def prefetch(packages=True, plugins=False, *, cache=None, rootfs_bytes=0, direct
             command.append('packages')
             if direct:
                 command.append('direct')
+            if resume:
+                command.append('resume')
         if plugins:
             command.append('plugins')
         with package_store(cache, disk_digest if packages and direct else None) as fd:
@@ -534,7 +577,7 @@ def prefetch(packages=True, plugins=False, *, cache=None, rootfs_bytes=0, direct
                     process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                                stderr=subprocess.DEVNULL, text=True, start_new_session=True,
                                                env=worker_env, pass_fds=() if fd is None else (fd,))
-    pending = Pending(process, warm=warm)
+    pending = Pending(process, warm=warm, resume=resume)
     try:
         yield pending
     finally:
@@ -546,4 +589,4 @@ if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     cache_fd = os.environ.get('DF_PACKAGE_CACHE_FD')
     serve('packages' in sys.argv[1:], 'plugins' in sys.argv[1:], 'direct' in sys.argv[1:],
-          int(cache_fd) if cache_fd else None, 'warm' in sys.argv[1:])
+          int(cache_fd) if cache_fd else None, 'warm' in sys.argv[1:], resume='resume' in sys.argv[1:])

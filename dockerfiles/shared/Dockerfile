@@ -134,7 +134,7 @@ COPY --link --from=node_builder /layer/ /
 RUN python3 -c "import bz2, ctypes, curses, dbm.gnu, lzma, readline, sqlite3, ssl, zlib"
 
 FROM common AS claude-codex
-LABEL io.hinoshiba.apple-ai-package-prefetch="1" io.hinoshiba.apple-ai-plugin-prefetch="1" io.hinoshiba.apple-ai-direct-seeds="1"
+LABEL io.hinoshiba.apple-ai-package-prefetch="1" io.hinoshiba.apple-ai-plugin-prefetch="1" io.hinoshiba.apple-ai-direct-seeds="1" io.hinoshiba.apple-ai-range-seeds="1"
 RUN npm install -g @openai/codex --before="$(date -u -d "${COOLDOWN_DAYS} days ago" +%F)" && \
     rm -rf /root/.npm
 COPY shared/guest-init.sh /usr/local/lib/dockerfiles/guest-init.sh

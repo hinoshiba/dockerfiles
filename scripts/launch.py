@@ -756,6 +756,7 @@ class Launcher:
                     from apple_ai_packages import prefetch
                     staging = attempt.enter_context(prefetch(
                         packages=packages, plugins=plugins and not warm, direct=direct,
+                        resume=direct and not warm and delivery.supports_range_ai_seeds,
                         cache=cache, rootfs_bytes=0 if warm else delivery.allocated_size,
                         disk_digest=delivery.layer['digest'] if keep_packages else None, warm=warm))
 

@@ -1,5 +1,6 @@
 """Install the current official Linux package closure into a new user prefix."""
 import base64
+import contextlib
 import hashlib
 import json
 import os
@@ -10,6 +11,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 from urllib import request
 
 
@@ -178,17 +180,101 @@ def publish(package, prefix, wrapper, tool):
         raise
 
 
+@contextlib.contextmanager
+def frozen_file(directory, name, limit):
+    # Refuse links, devices and mutable files. Read through the validated fd.
+    flags = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW
+    with os.fdopen(os.open(name, flags, dir_fd=directory), 'rb') as source:
+        info = os.fstat(source.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o222 or not 0 < info.st_size <= limit:
+            raise ValueError('Invalid immutable npm prefix')
+        yield source, info.st_size
+
+
+def copy_exact(source, target, length, deadline):
+    while length:
+        if time.monotonic() >= deadline:
+            raise TimeoutError('npm range handoff expired')
+        block = source.read(min(length, 1024**2))
+        if not block:
+            raise ValueError('Incomplete npm range')
+        target.write(block)
+        length -= len(block)
+    if source.read(1):
+        raise ValueError('Oversized npm range')
+
+
+def resume_archives(tool, bundle, destination, wrapper, native, opener):
+    with contextlib.ExitStack() as files:
+        directory = os.open(bundle, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        files.callback(os.close, directory)
+        with frozen_file(directory, 'source.json', 4096) as (manifest, _):
+            identity = json.load(manifest)
+        if not isinstance(identity, dict):
+            raise ValueError('Invalid npm prefix identity')
+        total = identity.get('total')
+        if type(total) is not int or not 0 < total <= 384 * 1024**2:
+            raise ValueError('Invalid npm archive length')
+        source, length = files.enter_context(frozen_file(directory, 'prefix', total))
+        expected = {'total': total, 'prefix': length, 'version': wrapper['version'],
+                    'url': native['dist']['tarball'], 'integrity': native['dist']['integrity'],
+                    'wrapperIntegrity': wrapper['dist']['integrity']}
+        if length >= total or type(identity.get('prefix')) is not int or identity != expected:
+            raise ValueError('npm prefix does not match the current release')
+        destination.mkdir()
+        deadline = time.monotonic() + 30
+        request_range = request.Request(native['dist']['tarball'], headers={
+            'Range': f'bytes={length}-', 'Accept-Encoding': 'identity'})
+        with opener.open(request_range, timeout=5) as response:
+            if (response.status != 206 or response.geturl() != native['dist']['tarball']
+                    or response.headers.get('Content-Range') != f'bytes {length}-{total-1}/{total}'
+                    or response.headers.get('Content-Length') != str(total - length)
+                    or response.headers.get('Content-Encoding', 'identity') != 'identity'):
+                raise ValueError('Registry did not return the requested npm byte range')
+            with (destination / (tool + '.tgz')).open('xb') as target:
+                copy_exact(source, target, length, deadline)
+                copy_exact(response, target, total - length, deadline)
+    # The original host worker fetches the wrapper after verifying the native
+    # archive. A partial native handoff therefore also needs the small wrapper.
+    with opener.open(wrapper['dist']['tarball'], timeout=5) as response:
+        if response.status != 200 or response.geturl() != wrapper['dist']['tarball']:
+            raise ValueError('Unexpected npm wrapper response')
+        data = response.read(2 * 1024**2 + 1)
+        if not 0 < len(data) <= 2 * 1024**2:
+            raise ValueError('Unexpected npm wrapper size')
+        (destination / (tool + '-wrapper.tgz')).write_bytes(data)
+    return length, total
+
+
 def install(tool, prefix, seeds=SEEDS):
     if os.getuid() == 0 or not default_configuration(prefix) or not new_destination(prefix, PACKAGES[tool], tool):
         return False
+    complete = (seeds / (tool + '.tgz')).is_file() and (seeds / (tool + '-wrapper.tgz')).is_file()
+    if not complete and (not (seeds / (tool + '-resume')).is_dir()
+                         or any(os.path.lexists(Path.home() / name) for name in ('.netrc', '.git-credentials'))
+                         or any(k.lower() == 'npm_auth_token' and v for k, v in os.environ.items())):
+        return False
     opener = request.build_opener(request.ProxyHandler({}), NoRedirect())
     wrapper, native = closure(tool, opener)
+    resumed = None
     prefix.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.dockerfiles-current-', dir=prefix) as tmp:
+        if not complete:
+            archives = Path(tmp) / 'archives'
+            resumed = resume_archives(tool, seeds / (tool + '-resume'), archives, wrapper, native, opener)
+            # A tag can move while the remainder downloads. Recheck before npm
+            # validates the full SRI of both local archives and installs them.
+            current_wrapper, current_native = closure(tool, opener)
+            for before, after in ((wrapper, current_wrapper), (native, current_native)):
+                if (before['version'], before['dist']['integrity']) != (after['version'], after['dist']['integrity']):
+                    raise ValueError('npm release changed during range transfer')
+            seeds = archives
         package = install_stage(tool, Path(tmp), seeds, wrapper, native)
         if not new_destination(prefix, wrapper['name'], tool):
             return False
         publish(package, prefix, wrapper, tool)
+    if resumed:
+        print(f'[ai] Reused {resumed[0]}/{resumed[1]} bytes from the verified {tool} transfer.', flush=True)
     return True
 
 
