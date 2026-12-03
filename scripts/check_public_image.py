@@ -43,7 +43,7 @@ def scan(binary, cache, reference):
     command = [binary, 'image', '--image-src', 'remote', '--platform', 'linux/arm64', '--scanners', 'vuln,secret',
                '--image-config-scanners', 'secret', '--severity', ','.join(SEVERITIES), '--list-all-pkgs',
                '--format', 'json', '--quiet', '--disable-telemetry', '--ignorefile=', '--secret-config=', '--config=',
-               '--cache-dir', str(cache), '--timeout', '20m', reference]
+               '--cache-backend', 'memory', '--cache-dir', str(cache), '--timeout', '20m', reference]
     # Trivy reports can include matched credentials in JSON or diagnostics.
     # Keep the raw data in memory and keep local registry credentials out of this public check.
     with tempfile.TemporaryDirectory() as private:
@@ -142,8 +142,10 @@ def summary(reference, config, findings, secrets, known, *, db_updated=None, bas
     newly_fixable = {key for key, (_, versions) in findings.items()
                      if key in known and not known[key][1] and any(fixed for _, fixed in versions)}
     removed = known.keys() - findings.keys()
+    counts = Counter(severity for severity, _ in findings.values())
     lines = [f'## {reference}', '', f'Linux arm64 config `{config}`', '',
-             f'{len(findings)} HIGH/CRITICAL findings, {len(added)} new or escalated, {len(removed)} no longer HIGH/CRITICAL.',
+             f'{len(findings)} HIGH/CRITICAL findings ({counts["CRITICAL"]} CRITICAL, {counts["HIGH"]} HIGH), '
+             f'{len(added)} new or escalated, {len(removed)} no longer HIGH/CRITICAL.',
              f'{len(newly_fixable)} newly available fixes. {sum(secrets.values())} secret findings.', '']
     if db_updated and baseline_manifest:
         lines.extend([f'Trivy {TRIVY_VERSION}, database updated {db_updated}.',

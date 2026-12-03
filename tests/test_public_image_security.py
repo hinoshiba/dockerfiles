@@ -80,10 +80,12 @@ class PublicImageSecurityTests(unittest.TestCase):
                 with self.assertRaises((ValueError, KeyError)):
                     check.read_findings(data, REF, CONFIG)
         for output, status in ((b'sensitive fixture is not JSON', 0), (b'sensitive fixture', 1)):
-            with patch.object(check.subprocess, 'run', return_value=subprocess.CompletedProcess([], status, output)):
+            with patch.object(check.subprocess, 'run', return_value=subprocess.CompletedProcess([], status, output)) as scan:
                 with self.assertRaises(check.CheckError) as error:
                     check.scan('/trivy', Path('/tmp'), REF)
                 self.assertNotIn('sensitive', str(error.exception))
+                args = scan.call_args.args[0]
+                self.assertEqual(args[args.index('--cache-backend') + 1], 'memory')
 
     def test_oci_resolution_uses_the_only_linux_arm64_child_and_verifies_its_config(self):
         registry = Mock()

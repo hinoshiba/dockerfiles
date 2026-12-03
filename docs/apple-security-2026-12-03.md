@@ -75,6 +75,6 @@ python3 scripts/check_public_image.py workbench
 python3 scripts/check_public_image.py claude-codex
 ```
 
-HIGH・CRITICAL の新規指摘または昇格、および全重大度の秘密検出で検査を失敗させる。ファイルシステムとイメージ設定を検査し、秘密検出の出力はルール ID と件数に限定する。Actions のジョブサマリーには全 HIGH・CRITICAL のパッケージ、場所、アドバイザリ、インストール版と修正版、前回の基準から消えた指摘と新しく修正版が提示された指摘を記載する。場所は Trivy の対象とパッケージのパスを使う。個別パスがなければ OS パッケージデータベース、言語グループ、実行ファイルなど Trivy の対象単位で照合する。
+HIGH・CRITICAL の新規指摘または昇格、および全重大度の秘密検出で検査を失敗させる。ファイルシステムとイメージ設定を検査し、秘密検出の出力はルール ID と件数に限定する。Trivy の解析結果キャッシュはメモリに置く。Actions のジョブサマリーには全 HIGH・CRITICAL のパッケージ、場所、アドバイザリ、インストール版と修正版、前回の基準から消えた指摘と新しく修正版が提示された指摘を記載する。場所は Trivy の対象とパッケージのパスを使う。個別パスがなければ OS パッケージデータベース、言語グループ、実行ファイルなど Trivy の対象単位で照合する。
 
 初期の基準は上記の両イメージを 2026-12-03 01:13 UTC 更新の DB で測定した結果で、各 Critical 26件・High 348件・秘密0件だった。各画像の計測済み manifest digest は基準ファイルに含まれる。基準を更新するときは新しい場所・ID・重大度と修正可能性を個別に確認し、その画像の実測結果だけを登録する。開発用ヘッダー、npm、Compose の適用条件は上の実機評価と追跡 Issue を参照。[基準ファイル](public-image-findings.json)・[npm の追跡](https://github.com/hinoshiba/dockerfiles/issues/512)・[Compose の追跡](https://github.com/hinoshiba/dockerfiles/issues/516)
