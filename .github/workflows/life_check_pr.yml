@@ -27,12 +27,10 @@ jobs:
           PRODUCT: ${{ matrix.product }}
         run: |
           python3 scripts/version_lifecycle.py --product "$PRODUCT" --update --report-dir .tmp
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+      - uses: ./.github/actions/setup-image-builder
         if: steps.lifecycle.outputs.changed == 'true'
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-        if: steps.lifecycle.outputs.changed == 'true'
+        with:
+          emulation: 'true'
       - name: Build the proposed image on both architectures
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:

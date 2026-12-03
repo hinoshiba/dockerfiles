@@ -53,6 +53,7 @@ class ImageChangePlanTests(unittest.TestCase):
     def test_build_and_publisher_inputs_select_all_their_dependents(self):
         composites = ['workbench', 'claude-codex']
         cases = {
+            '.github/actions/setup-image-builder/action.yml': list(IMAGES),
             'dockerfiles/workbench/dotfiles/screenrc': ['workbench'],
             'dockerfiles/node/Dockerfile': ['node'],
             'version/node/strict': ['node', *composites],

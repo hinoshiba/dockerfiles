@@ -22,6 +22,7 @@ IMAGES = ('workbench', 'golang', 'rust', 'python', 'node', 'research', 'cvemaker
 
 COMPOSITES = ('workbench', 'claude-codex')
 APPLE_PUBLISH_ACTION = '.github/actions/publish-apple-rootfs/'
+BUILDER_ACTION = '.github/actions/setup-image-builder/action.yml'
 
 
 def build_layout(repo, image):
@@ -55,7 +56,7 @@ def build_args(repo, image):
 
 def affected(repo, image, paths):
     versions = {f'version/{language}/{kind}' for language, kind in version_inputs(repo, image).values()}
-    shared = {'scripts/image_build.py', '.github/workflows/build_test.yml',
+    shared = {BUILDER_ACTION, 'scripts/image_build.py', '.github/workflows/build_test.yml',
               '.github/workflows/build_pr.yml', '.github/workflows/build_cron.yml',
               '.github/workflows/image_plan.yml', '.github/workflows/publish_group.yml',
               'scripts/release_images.py'}

@@ -5,11 +5,12 @@ import json
 from pathlib import Path
 import subprocess
 
-from image_build import APPLE_PUBLISH_ACTION, COMPOSITES, IMAGES, affected, changed_paths, publish_groups
+from image_build import APPLE_PUBLISH_ACTION, BUILDER_ACTION, COMPOSITES, IMAGES, affected, changed_paths, publish_groups
 
 
 # These files can change the contents, platforms, or tags that reach a registry.
 PUBLISH_INPUTS = {
+    BUILDER_ACTION,
     'scripts/image_build.py',
     'scripts/release_images.py',
     'scripts/build_apple_rootfs.py',
