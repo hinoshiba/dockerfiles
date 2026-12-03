@@ -435,10 +435,13 @@ class Runtime:
         env = dict(item.split('=', 1) for item in environment if '=' in item)
         if gpg_files:
             if self.engine == 'apple':
-                bindings = [(mount['destination'], mount.get('source', '')) for mount in config['mounts']]
+                bindings = [(mount['destination'], mount.get('source', ''),
+                             any(kind in mount.get('type', {}) for kind in ('block', 'volume', 'tmpfs')))
+                            for mount in config['mounts']]
                 labels = config.get('labels')
             else:
-                bindings = [(mount['Destination'], mount.get('Source', '')) for mount in record['Mounts']]
+                bindings = [(mount['Destination'], mount.get('Source', ''), mount.get('Type') in ('volume', 'tmpfs', 'image'))
+                            for mount in record['Mounts']]
                 labels = record['Config'].get('Labels')
             self.check_gpg_files_disabled(env, bindings, (labels or {}).get(GPG_MOUNT_LABEL))
         if ssh_files:
@@ -473,7 +476,7 @@ class Runtime:
         if env.get('LOCAL_WHOAMI'):
             homes.append(PurePosixPath('/home') / env['LOCAL_WHOAMI'])
         reserved = [location / name for location in homes for name in ('.gnupg', '.docker.credential.gpg')]
-        for destination, source in bindings:
+        for destination, source, managed_filesystem in bindings:
             target = PurePosixPath(os.path.normpath(destination))
             origin = PurePosixPath(os.path.normpath(source or ''))
             if self.engine == 'docker' and origin.is_relative_to('/host_mnt'):
@@ -481,8 +484,11 @@ class Runtime:
             if explicit_mount and hashlib.sha256(os.fsencode(destination)).hexdigest() == explicit_mount:
                 if origin == target or (self.engine == 'apple' and Path(origin).resolve() == Path(target).resolve()):
                     continue
-            for path in (origin, target):
-                if not path.is_absolute() or path == PurePosixPath('/'):
+            # The image's managed root covers every guest path. A host bind at
+            # or from / instead exposes the host's filesystem and must be checked.
+            paths = (origin,) if managed_filesystem and target == PurePosixPath('/') else (origin, target)
+            for path in paths:
+                if not path.is_absolute():
                     continue
                 if any(path.is_relative_to(item) or item.is_relative_to(path) for item in reserved):
                     raise RuntimeError('Existing container shares host GPG files; use a new cname or recreate it')

@@ -113,6 +113,34 @@ class RuntimeTests(unittest.TestCase):
                         with self.assertRaisesRegex(RuntimeError, 'gpg_files=n|shares host GPG files'):
                             runtime.require_disabled_integrations('sample', **opts)
 
+    def test_gpg_file_policy_distinguishes_the_managed_guest_root_from_host_root_binds(self):
+        environment = ['LOCAL_HOME=/Users/fixture', 'DOCKERFILES_GPG_FILES_DISABLED=1']
+        cases = [
+            ('/engine/volumes/root.img', '/', 'block', 'volume', True),
+            ('/engine/volumes/root.img', '/', 'volume', 'volume', True),
+            ('/', '/mnt/host', 'virtiofs', 'bind', False),
+            ('/', '/', 'virtiofs', 'bind', False),
+            ('/fixture/project', '/', 'virtiofs', 'bind', False),
+            ('/Users/fixture/.gnupg/test', '/', 'block', 'volume', False),
+        ]
+        for engine in ('apple', 'docker'):
+            runtime = self.apple() if engine == 'apple' else Runtime(engine)
+            for source, target, apple_type, docker_type, allowed in cases:
+                with self.subTest(engine=engine, source=source, target=target, allowed=allowed):
+                    if engine == 'apple':
+                        mount = dict(source=source, destination=target, type={apple_type: {}})
+                        config = dict(ssh=False, initProcess=dict(environment=environment), mounts=[mount])
+                        record = dict(configuration=config)
+                    else:
+                        record = dict(Config=dict(Env=environment), Mounts=[
+                            dict(Source=source, Destination=target, Type=docker_type)])
+                    opts = dict(ssh_agent=False, docker_socket=False, ssh_files=False, gpg_files=True, record=record)
+                    if allowed:
+                        runtime.require_disabled_integrations('fixture', **opts)
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, 'shares host GPG files'):
+                            runtime.require_disabled_integrations('fixture', **opts)
+
     def test_supported_os_arch_matrix(self):
         for system, arch, version, expected in [
             ("Darwin", "arm64", "26.5.2", True),
