@@ -5,6 +5,8 @@ on:
       base:
         type: string
     outputs:
+      workflow_tree:
+        value: ${{ jobs.plan.outputs.workflow_tree }}
       publish_groups:
         value: ${{ jobs.plan.outputs.publish_groups }}
       validation_groups:
@@ -15,6 +17,7 @@ jobs:
   plan:
     runs-on: ubuntu-24.04
     outputs:
+      workflow_tree: ${{ steps.select.outputs.workflow_tree }}
       images: ${{ steps.select.outputs.images }}
       validation_groups: ${{ steps.select.outputs.validation_groups }}
       publish_groups: ${{ steps.select.outputs.publish_groups }}
@@ -33,4 +36,6 @@ jobs:
             python3 scripts/plan_image_changes.py --pr-merge "$GITHUB_SHA" "$PR_HEAD"
           else
             python3 scripts/plan_image_changes.py --base "$BASE"
+            workflow_tree=$(git rev-parse "$GITHUB_SHA:.github")
+            printf 'workflow_tree=%s\n' "$workflow_tree"
           fi >> "$GITHUB_OUTPUT"

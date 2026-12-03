@@ -7,8 +7,8 @@ import unittest
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'scripts'))
-from image_build import IMAGES, changed_paths, publish_groups
-from plan_image_changes import plan, pull_request_base
+from image_build import COMPOSITES, IMAGES, changed_paths, publish_groups
+from plan_image_changes import NATIVE_PUBLISH_WORKFLOWS, plan, pull_request_base
 
 
 class ImageChangePlanTests(unittest.TestCase):
@@ -20,10 +20,6 @@ class ImageChangePlanTests(unittest.TestCase):
     def test_validation_changes_do_not_publish(self):
         cases = {
             '.github/workflows/build_test.yml': IMAGES,
-            '.github/workflows/image_plan.yml': IMAGES,
-            '.github/workflows/build_pr.yml': IMAGES,
-            '.github/workflows/build_cron.yml': IMAGES,
-            '.github/workflows/publish_selected_group.yml': IMAGES,
             'scripts/plan_image_changes.py': IMAGES,
             'tests/screen-vim-grid.sh': ['workbench'],
             'tests/screen-vim-grid.vim': ['workbench'],
@@ -46,6 +42,12 @@ class ImageChangePlanTests(unittest.TestCase):
                           '.github/workflows/publish_selected_group.yml', '.github/workflows/publish_native_composites.yml',
                           'scripts/plan_image_changes.py', 'scripts/native_composite_release.py'],
                          IMAGES, ['workbench', 'claude-codex'])
+
+    def test_every_native_workflow_contract_change_enqueues_both_composites(self):
+        for path in NATIVE_PUBLISH_WORKFLOWS:
+            with self.subTest(path=path):
+                validation = COMPOSITES if path.endswith('/publish_native_composites.yml') else IMAGES
+                self.assert_plan([path], validation, COMPOSITES)
 
     def test_composite_smoke_edits_only_validate_the_two_composites(self):
         self.assert_plan(['.github/actions/verify-composite-image/action.yml'], ['workbench', 'claude-codex'], [])

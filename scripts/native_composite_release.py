@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -10,6 +11,7 @@ import tempfile
 from urllib.error import HTTPError
 
 from oci_registry import INDEX, JSON_LIMIT, MANIFEST, Registry, digest
+from plan_image_changes import NATIVE_PUBLISH_WORKFLOWS
 from publish_apple_rootfs import descriptor, encode, oras, push_manifest
 from release_images import release_plan
 
@@ -80,7 +82,26 @@ def current_tag(repository, tag):
         return None
 
 
+def verify_publisher_contract(repo, event, source):
+    if not re.fullmatch(r'[0-9a-f]{40}', event):
+        raise ValueError('Cannot identify the workflow revision for publication')
+    if event == source:
+        return
+    if subprocess.run(['git', 'cat-file', '-e', event + '^{commit}'], cwd=repo, stderr=subprocess.DEVNULL).returncode:
+        # Older workflow checkouts contain only the selected default branch tip.
+        subprocess.run(['git', 'fetch', '--no-tags', '--no-write-fetch-head', '--depth=1', 'origin', event],
+                       cwd=repo, check=True)
+    result = subprocess.run(['git', 'diff', '--quiet', '--no-ext-diff', event, source, '--',
+                             *sorted(NATIVE_PUBLISH_WORKFLOWS)], cwd=repo)
+    if result.returncode == 1:
+        raise RuntimeError('The native publication workflow changed while this run waited. '
+                           'Run the build_cron workflow on the current default branch to publish with its configuration.')
+    result.check_returncode()
+
+
 def snapshot(group):
+    if os.environ.get('GITHUB_ACTIONS') == 'true':
+        verify_publisher_contract(ROOT, os.environ.get('GITHUB_SHA', ''), group['source'])
     return dict(group, tags={name: {tag: current_tag(REGISTRY + name, tag) for tag in ('latest', group['week'])}
                              for name in group['images']})
 

@@ -18,8 +18,13 @@ PUBLISH_INPUTS = {
     '.github/workflows/publish_group.yml',
 }
 SCREEN_FIXTURES = {'tests/screen-vim-grid.sh', 'tests/screen-vim-grid.vim'}
-COMPOSITE_RELEASE_INPUTS = {'scripts/apple_rootfs_xz.py', 'scripts/native_composite_release.py',
-                            '.github/workflows/publish_native_composites.yml'}
+# GitHub reads these workflows at the event revision even when the publisher
+# checks out a newer default-branch commit after waiting for the release lock.
+NATIVE_PUBLISH_WORKFLOWS = frozenset({
+    '.github/workflows/build_pr.yml', '.github/workflows/build_cron.yml', '.github/workflows/image_plan.yml',
+    '.github/workflows/publish_selected_group.yml', '.github/workflows/publish_native_composites.yml',
+})
+COMPOSITE_RELEASE_INPUTS = NATIVE_PUBLISH_WORKFLOWS | {'scripts/apple_rootfs_xz.py', 'scripts/native_composite_release.py'}
 
 
 def pull_request_base(repo, merge, head):

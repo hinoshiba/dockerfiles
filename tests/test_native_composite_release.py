@@ -2,7 +2,9 @@ import copy
 from email.message import Message
 from io import BytesIO
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -35,6 +37,44 @@ class NativeReleaseTests(unittest.TestCase):
                                     (SHA,'202648',['other/workbench']), (SHA,'202648',['workbench','workbench'])]:
             with self.assertRaises(ValueError):
                 native.selection(source, week, names)
+
+    def test_snapshot_checks_the_event_workflows_from_a_shallow_checkout_before_registry_access(self):
+        with tempfile.TemporaryDirectory() as directory:
+            upstream = Path(directory) / 'upstream'
+            checkout = Path(directory) / 'checkout'
+            upstream.mkdir()
+
+            def git(*args, repo=upstream):
+                return subprocess.check_output(['git', '-c', 'user.name=CI', '-c', 'user.email=ci@example.invalid',
+                                                '-c', 'commit.gpgsign=false', *args], cwd=repo, text=True).strip()
+
+            def commit(path, content):
+                file = upstream / path
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(content)
+                git('add', path)
+                git('commit', '-qm', path)
+                return git('rev-parse', 'HEAD')
+
+            git('init', '-q', '-b', 'master')
+            publisher = '.github/workflows/publish_native_composites.yml'
+            old_contract = commit(publisher, 'version one')
+            current_contract = commit(publisher, 'version two')
+            source = commit('.github/workflows/unrelated.yml', 'independent workflow change')
+            git('clone', '--quiet', '--depth=1', upstream.as_uri(), str(checkout))
+            self.assertEqual(git('rev-parse', '--is-shallow-repository', repo=checkout), 'true')
+            with patch.object(native, 'ROOT', checkout), patch.object(native, 'current_tag', return_value=DIGEST) as tags:
+                for event in ('', old_contract):
+                    with self.subTest(event=event), patch.dict(os.environ, GITHUB_ACTIONS='true', GITHUB_SHA=event):
+                        with self.assertRaisesRegex((ValueError, RuntimeError), 'workflow revision|current default branch'):
+                            native.snapshot(dict(GROUP, source=source))
+                        tags.assert_not_called()
+                for event in (current_contract, source):
+                    with self.subTest(event=event), patch.dict(os.environ, GITHUB_ACTIONS='true', GITHUB_SHA=event):
+                        receipt = native.snapshot(dict(GROUP, source=source))
+                        self.assertEqual(receipt['source'], source)
+                        self.assertEqual(tags.call_count, 4)
+                        tags.reset_mock()
 
     def test_receipts_require_identical_source_run_week_targets_and_architecture(self):
         group = dict(GROUP, images=['claude-codex'])

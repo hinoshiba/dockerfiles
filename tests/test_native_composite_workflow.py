@@ -20,6 +20,21 @@ class NativeWorkflowTests(unittest.TestCase):
         self.assertIn('group: publish-composites', (WORKFLOWS / 'repair_apple_rootfs.yml').read_text())
         self.assertIn('group: publish-${{ inputs.lock }}', (WORKFLOWS / 'publish_group.yml').read_text())
 
+    def test_only_first_attempt_pushes_share_a_pending_slot_for_the_same_images_and_workflow_tree(self):
+        push = (WORKFLOWS / 'build_pr.yml').read_text()
+        plan = (WORKFLOWS / 'image_plan.yml').read_text()
+        self.assertIn('workflow_tree=$(git rev-parse "$GITHUB_SHA:.github")', plan)
+        self.assertIn('value: ${{ jobs.plan.outputs.workflow_tree }}', plan)
+        self.assertIn('workflow_tree: ${{ steps.select.outputs.workflow_tree }}', plan)
+        concurrency = push.split('    concurrency:\n')[1].split('    uses:')[0]
+        self.assertIn("matrix.lock == 'composites' && github.run_attempt == '1' && needs.plan.outputs.workflow_tree", concurrency)
+        self.assertIn("format('pending-composite-push-{0}-{1}', needs.plan.outputs.workflow_tree, join(matrix.images, '-'))", concurrency)
+        self.assertIn("format('publish-invocation-{0}-{1}-{2}', github.run_id, github.run_attempt, matrix.lock)", concurrency)
+        self.assertIn('cancel-in-progress: false', concurrency)
+        self.assertNotIn('queue: max', concurrency)
+        for filename in ('build_cron.yml', 'repair_apple_rootfs.yml', 'publish_selected_group.yml'):
+            self.assertNotIn('pending-composite-push-', (WORKFLOWS / filename).read_text())
+
     def test_failed_jobs_can_reuse_exact_outputs_from_an_earlier_attempt(self):
         native = (WORKFLOWS / 'publish_native_composites.yml').read_text()
         select, rest = native.split('\n  build:\n')
