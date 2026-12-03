@@ -83,7 +83,7 @@ Apple container 1.0.0 は、ディレクトリとその直下の単一ファイ�
 `ssh_agent=<socket>` の明示指定、`ssh -G github.com` が返す使用可能な
 `IdentityAgent`、`SSH_AUTH_SOCK` の順に選びます。これにより、macOS の標準 Agent と
 1Password を併用している場合も GitHub 向けの設定を利用できます。別のホスト向けの
-Agent を使う場合は `ssh_agent` を指定してください。
+Agent を使う場合は `ssh_agent` を指定してください。設定先のソケットが存在せずログイン Agent にフォールバックした場合は、通常の `SSH_AUTH_SOCK` で利用できます。新規コンテナでは、欠落したプロバイダーのパスにログイン Agent を割り当てません。以前の起動で作られた名前付きコンテナには作成時のマウントが残るため、該当する場合は別の `cname` で起動してください。Apple で 1Password の起動を必須にする場合は、`ssh_agent` に実際の 1Password ソケットを明示すると、使用できないときに起動を中断します。
 ([1Password の Agent 設定](https://www.1password.dev/ssh/agent/compatibility))
 
 Apple container では `--ssh` を使用し、コンテナ内の `SSH_AUTH_SOCK` は実行環境が設定します。

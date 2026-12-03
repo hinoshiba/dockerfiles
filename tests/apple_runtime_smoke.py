@@ -202,6 +202,19 @@ def ambient_agent_roundtrip(launch, env, first, second):
             subprocess.run(['container', 'delete', '--force', name], env=env, check=True, timeout=90)
 
 
+def missing_agent_alias_roundtrip(make, env, home, public_key):
+    config = home / '.ssh/config'
+    original = config.read_bytes()
+    missing = home / '.1password/unavailable.sock'
+    try:
+        config.write_text(f'Host github.com\n    IdentityAgent "{missing}"\n')
+        command = ('set -eu; test -S "$SSH_AUTH_SOCK"; test -z "${SSH_AGENT_ALIAS:-}"; '
+                   + 'test ! -S ' + shlex.quote(str(missing)) + '; ssh-add -T ' + shlex.quote(str(public_key)))
+        subprocess.run([*make, 'docker_socket=n', 'cmd=' + command], env=env, check=True, timeout=120)
+    finally:
+        config.write_bytes(original)
+
+
 def linked_known_hosts_roundtrip(make, env, ssh):
     known_hosts = ssh / 'known_hosts'
     previous = known_hosts.read_bytes()
@@ -534,6 +547,7 @@ def smoke(image, child_image, docker_socket, docker_image, ai_image=None):
         subprocess.run([*make, 'docker_socket=' + docker_socket, 'cmd=' + no_agent], env=env, check=True)
         with test_agent(private, socket) as public_key:
             shutil.copy2(public_key, workspace / 'fixture.pub')
+            missing_agent_alias_roundtrip(make, {**env, 'SSH_AUTH_SOCK': str(socket)}, home, workspace / 'fixture.pub')
             retained_socket_roundtrip(launch, env, docker_socket)
             command = shlex.join(['bash', str(workspace / 'check.sh'), *child, str(os.getuid())])
             subprocess.run([*make, 'docker_socket=' + docker_socket, 'cmd=' + command], env=env, check=True)
@@ -615,6 +629,11 @@ for agent in "$SSH_AUTH_SOCK" "$HOME/.1password/agent.sock"; do
 done
 """)
                 with docker_test_agent(docker, docker_env, docker_image, workspace / 'nested.pub') as daemon_agent:
+                    docker_make = [*make, 'engine=docker', 'creater=' + docker_creator, 'tag=' + docker_tag,
+                                   'docker_ssh_agent=' + daemon_agent]
+                    missing_agent_alias_roundtrip(docker_make, {**env, 'SSH_AUTH_SOCK': str(socket),
+                                                               'DOCKER_HOST': 'unix://' + docker_socket},
+                                                  home, workspace / 'nested.pub')
                     raw_nested_binds(make, env, workspace, docker_image, docker_socket, daemon_agent)
                     command = shlex.join(['bash', str(nested), docker_creator, docker_tag])
                     subprocess.run([*make, 'docker_socket=' + docker_socket, 'docker_ssh_agent=' + daemon_agent,

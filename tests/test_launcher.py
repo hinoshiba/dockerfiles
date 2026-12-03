@@ -823,6 +823,21 @@ elif argv[:1] == ["run"]:
         self.assertEqual(self.apple_runtime.environment["SSH_AUTH_SOCK"], str(override))
         self.assertEqual(self.mounts(call)[str(configured)], (str(override), False))
 
+    def test_unavailable_configured_agent_does_not_alias_or_pin_the_login_agent(self):
+        configured = self.configured_agent()
+        configured.unlink()
+        ambient = str(self.agent_socket('login.sock'))
+        for entry in ('absent', 'regular'):
+            with self.subTest(entry=entry):
+                if entry == 'regular':
+                    configured.touch()
+                run = self.apple_launch(DF_AUTORM='n', DF_TEST_IDENTITY_AGENT=str(configured), SSH_AUTH_SOCK=ambient)
+                self.assertEqual(self.apple_runtime.environment['SSH_AUTH_SOCK'], ambient)
+                self.assertIn('--ssh', run)
+                self.assertNotIn(str(configured), self.mounts(run))
+                self.assertNotIn('SSH_AGENT_ALIAS', self.envs(run))
+                self.assertFalse(any(arg.startswith(SSH_SOURCE_LABEL + '=') for arg in run))
+
     def test_workbench_gpg_files_can_be_omitted_independently_on_both_engines(self):
         keyring = self.home / '.gnupg'
         keyring.mkdir()

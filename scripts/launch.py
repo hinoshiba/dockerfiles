@@ -149,7 +149,12 @@ class Launcher:
                     if value not in ('none', 'SSH_AUTH_SOCK', '$SSH_AUTH_SOCK'):
                         configured = os.path.expandvars(os.path.expanduser(value))
                     break
-        source = self.o.ssh_agent or (configured if is_socket(configured) else '') or os.environ.get('SSH_AUTH_SOCK', '')
+        source = self.o.ssh_agent or (configured if configured and is_socket(configured) else '')
+        if not source:
+            source = os.environ.get('SSH_AUTH_SOCK', '')
+            if source:
+                # A login agent is usable on its own socket, not as the missing identity provider.
+                configured = ''
         if source and self.runtime.engine == 'apple':
             source = os.path.abspath(source)
         return source, configured
