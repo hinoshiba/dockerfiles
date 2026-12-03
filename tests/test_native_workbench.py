@@ -168,11 +168,14 @@ class NativeOutputTests(unittest.IsolatedAsyncioTestCase):
                     mock.patch.object(writer, 'drain', observe_drain):
                 handler = asyncio.create_task(session.handle(reader, writer))
                 try:
-                    argv = ['run', '--rm', '--read-only', '--network', 'none', 'tool:1', 'true']
+                    argv = ['run', '--rm', '--read-only', '--network', 'none', '--env', 'PROBE=a=b c',
+                            'tool:1', 'true']
                     request = json.dumps(argv).encode()
                     await asyncio.get_running_loop().sock_sendall(peer, HEADER.pack(b'Q', len(request)) + request)
                     # Let both ready child pipes reach the writer before the peer starts reading.
                     await asyncio.wait_for(blocked.wait(), 3)
+                    self.assertEqual(spawn.call_args.kwargs['env'], {})
+                    self.assertIn('PROBE=a=b c', spawn.call_args.args)
                     if stop:
                         if stop == 'disconnect':
                             peer.close()
