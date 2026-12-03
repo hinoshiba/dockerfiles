@@ -137,11 +137,15 @@ python3 tests/apple_prepared_root_smoke.py \
 
 ## Mac 側の既知アドバイザリを確認する
 
-`make check-mac-security` は任意のローカル検査です。Apple container の正式版 CLI と稼働中の API サーバーを別々に表示し、Docker Desktop は標準の `/Applications/Docker.app` の製品バージョンを確認します。launchd に標準の API サーバーの PID があるときだけ稼働版を問い合わせます。通常の起動にこの検査は入りません。
+`make check-mac-security` は任意のローカル検査です。Apple container の正式版 CLI、稼働中の API サーバー、macOS の公式インストーラー記録を別々に表示します。ビルド機能と TCP 転送には、配布パッケージの記録を使います。個別に入れ替えたプラグインや稼働中の転送プロセスの版は未確認です。Docker Desktop は標準の `/Applications/Docker.app` の製品バージョンを確認します。launchd に標準の API サーバーの PID があるときだけ稼働版を問い合わせます。通常の起動にこの検査は入りません。
 
 | 検査項目 | ベンダーが確認した影響範囲 | 修正版 |
 | --- | --- | --- |
 | Apple container CLI のイメージ起動時の環境変数継承 | 1.2.0 未満 | 1.2.0。[Apple のアドバイザリ](https://github.com/apple/container/security/advisories/GHSA-xwgf-4rc5-p4m4) |
+| Apple のビルドコンテキスト外からのファイル読み出し | 1.1.0 以下 | 1.2.0。[Apple のアドバイザリ](https://github.com/apple/container/security/advisories/GHSA-2v2q-4q35-h585) |
+| Apple のビルドコンテキスト外のホストパス開示 | 1.2.0 未満 | 1.2.0。[Apple のアドバイザリ](https://github.com/apple/container/security/advisories/GHSA-g57j-434g-5xj2) |
+| Apple のビルド中にリンク先が変わった場合のファイル読み出し | 1.2.0 以上、1.6.0 未満 | 1.6.0。[Apple のアドバイザリ](https://github.com/apple/container/security/advisories/GHSA-fqxg-rrf3-358v) |
+| Apple の公開 TCP ポートでのホストメモリ消費 | 0.3.0 以上、1.1.0 以下 | 1.2.0。[Apple のアドバイザリ](https://github.com/apple/container/security/advisories/GHSA-wg28-286f-56v6) |
 | Docker Desktop でのサードパーティ認証情報のログ記録 | 4.39.0 以上、4.97.0 未満 | 4.97.0。[Docker CNA の CVE-2026-114409](https://www.cve.org/CVERecord?id=CVE-2026-114409)・[修正版の案内](https://docs.docker.com/desktop/release-notes/#4970) |
 | Docker Desktop での Docker Hub トークンのログ記録 | 4.43.0 以上、4.94.0 未満 | 4.94.0。[Docker CNA の CVE-2026-123082](https://www.cve.org/CVERecord?id=CVE-2026-123082)・[修正版の案内](https://docs.docker.com/desktop/release-notes/#4940) |
 
