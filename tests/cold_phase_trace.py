@@ -28,7 +28,10 @@ def install():
         elif event == 'subprocess.Popen':
             argv = args[1]
             if isinstance(argv, (tuple, list)) and argv and os.path.basename(argv[0]) == 'container':
-                record('nativeRunCalled' if argv[1:2] == ['run'] else commands.get(tuple(argv[1:3])))
+                if tuple(argv[1:]) == ('image', 'pull', '--help'):
+                    record('nativeImagePullHelpCalled')
+                else:
+                    record('nativeRunCalled' if tuple(argv[1:2]) == ('run',) else commands.get(tuple(argv[1:3])))
         elif event == 'os.mkdir':
             path = args[0]
             if isinstance(path, str) and path.startswith(cache) and os.path.basename(path).startswith('partial-'):

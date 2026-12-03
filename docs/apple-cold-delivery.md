@@ -53,6 +53,47 @@ Apple のデータを別の場所に置いている場合は、`--source-blobs` 
 - 各条件の 2 本を処理した後、転送先の index、manifest、config、全 layer のサイズと SHA-256 を元の descriptor と照合します。既存の Apple サービスを停止したり、キャッシュを削除したりする手順はありません。[OCI Image Layout](https://github.com/opencontainers/image-spec/blob/v1.1.1/image-layout.md)
 - 結果はローカル配布元からの取得と展開を表します。レジストリ認証、WAN、共有サービスの XPC、VM の初回起動、料金は計測対象外です。3 試行の比較では、試行ごとに変更前と通常の Make の実行順を入れ替えました。ホストのメモリ・ディスクキャッシュは通常動作のままです。
 
+## 公開 Workbench の OCI 取得を 3 並列と 6 並列で比較する
+
+Apple M1 Pro と署名済み Apple container 1.7.1 で、毎回空の HOME とストアから、同じ Linux arm64 Workbench を取得しました。対象は `hinoshiba/workbench:202648@sha256:2978a19b2965a9909390d6b65951bddb6dd61cd4df3ba89d1439ac34d3a1381c` で、gzip 30 層・859,098,300 B です。ネイティブ pull の直後、通常の `make test target=workbench engine=apple apple_rootfs=n` で非 root の Cargo と rustfmt を起動しました。完走した全回でカーネルの SHA-256、ユーザー UID、Cargo 1.100.0、rustfmt 1.11.0、後片付けを確認しました。[対象マニフェスト・レイヤー内訳](https://github.com/hinoshiba/dockerfiles/issues/572#issuecomment-7376062652)
+
+| 試行順 | 同時取得数 | 展開開始通知まで（秒） | 通知後の pull（秒） | pull 全体（秒） | ストア準備開始からコマンド終了まで（秒） |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 3 | 27.018 | 21.483 | 48.501 | 63.676 |
+| 2 | 6 | 17.799 | 24.795 | 42.594 | 51.548 |
+| 3 | 6 | 18.237 | 14.191 | 32.428 | 41.336 |
+| 4 | 3 | 22.123 | 19.045 | 41.168 | 53.359 |
+| 5 | 3 | 22.009 | 22.711 | 44.720 | 55.039 |
+| 6 | 6 | — | — | — | Docker Hub の匿名 pull 枠で層の取得前に HTTP 429 |
+| 6 再試行 | 6 | 17.973 | 18.087 | 36.060 | 48.702 |
+
+完走した各 3 回の中央値は、pull が 44.720 秒から 36.060 秒（19.4% 短縮）、ストア準備開始からコマンド終了までが 55.039 秒から 48.702 秒（11.5% 短縮）でした。取得数を増やしても、Apple は全 blob の取得後にマニフェスト順で展開します。展開開始の時刻は CLI の進捗通知による推定です。RSS、費用、ランチャーによるローカルの `--help` 照会時間はこの比較では測っていません。[初回5試行と HTTP 429](https://github.com/hinoshiba/dockerfiles/issues/572#issuecomment-7376114733)・[再試行と中央値](https://github.com/hinoshiba/dockerfiles/issues/572#issuecomment-7376397880)・[Apple の取得・展開順](https://github.com/apple/container/blob/1.7.1/Sources/ContainerCommands/Image/ImagePull.swift)
+
+通常の Make 自体を比較する場合は、準備済みディスクを持たない同じ公式 index を両条件に固定します。次のコマンドでは `reference` に `hinoshiba/workbench:<週タグ>@sha256:<index digest>`、`stock` と `candidate` に比較する checkout の絶対パスを設定します。計測には Apple サービスを専有できる Mac が必要です。各条件の Make は空の HOME とストアで既定の配布方法を選びます。`--foreground` の Workbench は `daemon=n` で起動し、Cargo・rustfmt を確認してからゲストを終了・削除します。結果 JSON の `delivery`、`confirmedIndex`、カーネルの情報、`makeTarget` を確認できます。
+
+```sh
+python3 tests/benchmark-cold-first-command.py \
+  --case base workbench "$reference" --case candidate workbench "$reference" \
+  --case-checkout base "$stock" --case-checkout candidate "$candidate" \
+  --direct-product --public base --public candidate \
+  --default-delivery base --default-delivery candidate \
+  --foreground base --foreground candidate --trace-stages --samples 3 \
+  --output /tmp/workbench-foreground.json
+```
+
+同じ M1 Pro で、通常の Make 起動についても 6 組、計 12 回測定しました。上記の公式 Workbench index を固定し、各回空の HOME とストアから公開レジストリ経由で取得しました。6 並列対応前後の各 checkout を同じ計測器から呼び、準備済みディスクがない場合の既定の OCI 取得、検証済み Kata カーネル、非 root の Cargo・rustfmt、終了後のストアとサービスの解放を確認しました。[各回のタイムスタンプ・生の経過時間・対象コミット](benchmarks/workbench-oci-pull-concurrency.json)
+
+| 試行順 | 組内の実行順 | 初回コマンド（3 並列、秒） | 初回コマンド（6 並列、秒） | pull 呼び出しから run 呼び出し（3 並列、秒） | 同（6 並列、秒） |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 前半 1 | 3 → 6 | 45.808 | 49.758 | 35.753 | 40.290 |
+| 前半 2 | 6 → 3 | 50.531 | 41.593 | 37.380 | 31.608 |
+| 前半 3 | 3 → 6 | 56.486 | 55.680 | 45.116 | 42.605 |
+| 後半 1 | 6 → 3 | 53.541 | 55.129 | 44.201 | 40.695 |
+| 後半 2 | 3 → 6 | 57.179 | 40.260 | 47.199 | 31.339 |
+| 後半 3 | 6 → 3 | 60.184 | 48.979 | 46.364 | 39.900 |
+
+Make 実行から初回コマンド確認までの中央値は前半 50.531 → 49.758 秒、順番を反転した後半 57.179 → 48.979 秒でした。6 組全体では 55.013 → 49.368 秒で 10.26% 短縮し、6 組中 4 組で速くなりました。pull 呼び出しから VM の run 呼び出しまでの中央値は、前半で 37.380 → 40.290 秒、後半で 46.364 → 39.900 秒、全体で 44.659 → 40.095 秒でした。ネットワークやホストのファイルキャッシュによる変動を含む、1 台での観測です。使用メモリと料金は測定していません。
+
 ## Workbench のどの転送が最後まで残るか
 
 公開 `202648@sha256:be7383e7dae41353bdcf60013a0fa0fab77e4dc348a82675ca72c9fa3e841919` の通常の arm64 OCI は gzip 29 層、合計 857,060,931 B です。最大は Rust の 301,106,019 B（35.1%）、次いで共通パッケージと Docker CLI の 157,915,776 B（18.4%）です。Apple container 1.0.0 の通常の pull は既定で 3 件を同時取得し、取得済みの各層をマニフェスト順で EXT4 に適用します。[Apple の取得処理](https://github.com/apple/containerization/blob/0.33.3/Sources/Containerization/Image/ImageStore/ImageStore%2BImport.swift)・[EXT4 の展開処理](https://github.com/apple/containerization/blob/0.33.3/Sources/Containerization/Image/Unpacker/EXT4Unpacker.swift)

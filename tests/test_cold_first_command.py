@@ -467,6 +467,18 @@ class DirectProductTests(unittest.TestCase):
         self.assertNotIn('test', benchmark.command(*args, foreground=True))
         self.assertIn('test', benchmark.command(*args))
 
+    def test_foreground_workbench_uses_ordinary_make_and_an_auto_removing_guest(self):
+        project = Path('/work/fixture project')
+        args = ('workbench', 'hinoshiba', 'latest', project)
+        ordinary = benchmark.command(*args, foreground=True)
+        self.assertEqual(ordinary[:2], ['make', 'engine=apple'])
+        self.assertIn('daemon=n', ordinary)
+        self.assertFalse(any(arg.startswith(('autorm=', 'apple_rootfs=')) for arg in ordinary))
+        self.assertIn('mount=' + str(project), ordinary)
+        self.assertIn("cmd=bash '/work/fixture project/first-command.sh'", ordinary)
+        self.assertNotIn('daemon=n', benchmark.command(*args))
+        self.assertNotIn('daemon=n', benchmark.command('claude', *args[1:], foreground=True))
+
     def test_pinned_native_lookup_requires_the_requested_repository_and_index(self):
         sha = 'sha256:' + 'b' * 64
         ref = 'hinoshiba/claude-codex:unused@' + sha
@@ -541,13 +553,14 @@ class PhaseTraceTests(unittest.TestCase):
             scripts.mkdir()
             script = scripts / 'launch.py'
             script.write_text("import sys\n"
+                              "sys.audit('subprocess.Popen', 'container', ['container', 'image', 'pull', '--help'], None, None)\n"
                               "sys.audit('urllib.Request', 'https://example.invalid/v2/a/blobs/sha256:01?secret',"
                               " None, {'Authorization': 'secret'}, 'GET')\n")
             env = dict(os.environ, HOME=str(root))
             events = benchmark.phase_trace(root, env, {'compactArchive': {'digest': 'sha256:01'}})
             subprocess.run([sys.executable, str(script)], env=env, check=True)
             receipt = benchmark.stage_receipt(events, {}, 0, 'xz')
-            self.assertEqual(set(receipt), {'launcherInterpreterStarted', 'xzArchiveRequested'})
+            self.assertEqual(set(receipt), {'launcherInterpreterStarted', 'nativeImagePullHelpCalled', 'xzArchiveRequested'})
             self.assertNotIn('secret', events.read_text())
             with self.assertRaisesRegex(RuntimeError, 'HTTP archive requests'):
                 benchmark.stage_receipt(events, {}, 0, 'gzip')

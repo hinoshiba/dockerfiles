@@ -7,6 +7,7 @@ and supported maintenance commands stay specific to the selected engine.
 
 from contextlib import ExitStack
 import errno
+from functools import cached_property
 import hashlib
 import json
 import os
@@ -359,14 +360,31 @@ class Runtime:
             return self.call(["exec", *args])
         return self._guest_call(["exec", *args, *command], args)
 
+    @cached_property
+    def _apple_pull_has_download_limit(self) -> bool:
+        # Probe local CLI syntax separately so the real pull keeps its terminal and runs once.
+        try:
+            help_text = self.call(["image", "pull", "--help"], capture=True, check=False, timeout=3)
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return help_text.returncode == 0 and "--max-concurrent-downloads" in help_text.stdout.split()
+
     def pull(self, image: str, *, for_run: bool = False):
         if self.engine == "docker":
             return self.call(["pull", image])
-        if for_run and apple_run_platform() == "linux/arm64":
-            pin = re.fullmatch(r"(?:docker\.io/)?hinoshiba/workbench(?::[\w][\w.-]{0,127})?@(sha256:[0-9a-f]{64})", image, re.ASCII)
-            if pin and self._has_installed_workbench_pin(image, pin[1]):
-                return
-        selection = ["--platform", apple_run_platform()] if for_run else []
+        if not for_run:
+            return self.call(["image", "pull", image])
+        platform = apple_run_platform()
+        selection = ["--platform", platform]
+        if platform == "linux/arm64":
+            workbench = re.fullmatch(
+                r"(?:docker\.io/)?hinoshiba/workbench(?::[\w][\w.-]{0,127})?(?:@(sha256:[0-9a-f]{64}))?",
+                image, re.ASCII)
+            if workbench:
+                if workbench[1] and self._has_installed_workbench_pin(image, workbench[1]):
+                    return
+                if self.apple_registry_matches_reference(image) and self._apple_pull_has_download_limit:
+                    selection.extend(["--max-concurrent-downloads", "6"])
         return self.call(["image", "pull", *selection, image])
 
     def _has_installed_workbench_pin(self, image: str, digest: str) -> bool:

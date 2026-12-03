@@ -287,6 +287,9 @@ def command(target, namespace, mode, project, tag='verified', apple_rootfs=None,
     if apple_rootfs is not None:
         base.append('apple_rootfs=' + apple_rootfs)
     if target == 'workbench':
+        # A foreground Workbench exits and removes its guest after running the fixture.
+        if foreground:
+            base.append('daemon=n')
         # Workbench's interactive shell starts in its login home. Mount the
         # external fixture explicitly so its HOME can stay completely empty.
         return [*base, 'mount=' + str(project), 'cmd=bash ' + shlex.quote(str(project / 'first-command.sh'))]
@@ -917,7 +920,7 @@ def main():
     p.add_argument('--default-delivery', action='append', default=[], metavar='LABEL',
                    help='omit apple_rootfs for a direct public case, still verifying the expected delivery')
     p.add_argument('--foreground', action='append', default=[], metavar='LABEL',
-                   help='omit the test target for a direct public AI case, exercising the normal foreground make default')
+                   help='run ordinary make for a direct public case; Workbench uses daemon=n to exit after its command')
     p.add_argument('--case-mode', action='append', nargs=2, default=[], metavar=('LABEL', 'MODE'),
                    help='override the AI mode for one condition, recorded per sample')
     p.add_argument('--verify-both', '--verify-claude', action='store_true',
@@ -971,9 +974,8 @@ def measure(opts, p, progress):
         opts.trace_stages = True
     if opts.default_delivery and (not opts.direct_product or set(opts.default_delivery) - labels):
         p.error('--default-delivery needs a direct public case')
-    ai_cases = {name for name, target, _ in opts.case if target in ('claude', 'codex')}
-    if opts.foreground and (not opts.direct_product or set(opts.foreground) - ai_cases):
-        p.error('--foreground needs a direct public AI case')
+    if opts.foreground and (not opts.direct_product or set(opts.foreground) - labels):
+        p.error('--foreground needs a direct public case')
     if (len(opts.case_modes) != len(opts.case_mode) or set(opts.case_modes) - labels
             or any(mode not in modes for mode in opts.case_modes.values())):
         p.error('each --case-mode needs a distinct known case label and a supported mode')
