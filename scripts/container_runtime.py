@@ -7,6 +7,7 @@ and supported maintenance commands stay specific to the selected engine.
 
 from contextlib import ExitStack
 import errno
+from functools import cached_property
 import hashlib
 import json
 import os
@@ -85,13 +86,22 @@ def apple_requested_platform_key(requested):
     return os_name, arch, variant
 
 
+def untagged_reference(reference: str) -> str:
+    reference = reference.split("@", 1)[0]
+    if reference.rfind(":") > reference.rfind("/"):
+        return reference.rsplit(":", 1)[0]
+    return reference
+
+
+def apple_reference_domain(reference: str) -> str:
+    first, slash, _ = reference.partition("/")
+    # Apple's Reference.parseDomain also accepts single-label localhost-prefixed names.
+    return first if slash and (first.startswith("localhost") or "." in first or ":" in first) else ""
+
+
 def image_repository(reference: str) -> str:
     """Normalize registry defaults, without conflating similarly named images."""
-    reference = reference.split("@", 1)[0]
-    last_slash = reference.rfind("/")
-    last_colon = reference.rfind(":")
-    if last_colon > last_slash:
-        reference = reference[:last_colon]
+    reference = untagged_reference(reference)
     parts = reference.split("/")
     if len(parts) == 1:
         return "docker.io/library/" + reference
@@ -183,25 +193,43 @@ class Runtime:
         self.engine = engine
         self.binary = "container" if engine == "apple" else "docker"
         self.auto_install = auto_install
-        self._short_names_use_docker_hub = None
+        self._apple_registry_domain = None
 
-    def apple_registry_matches_reference(self, image, *, settings=None):
-        registry, slash, _ = image.partition('/')
-        if slash and ('.' in registry or ':' in registry or registry == 'localhost'):
-            return True
-        if self._short_names_use_docker_hub is None:
-            # The native client prefixes short references with the running
-            # service's registry. Our OCI reader prefixes them with Docker Hub.
+    def apple_default_registry(self, *, settings=None):
+        if self._apple_registry_domain is None:
             try:
                 if settings is None:
                     result = self.call(['system', 'property', 'list', '--format', 'json'],
                                        capture=True, check=False, timeout=2)
                     settings = json.loads(result.stdout) if result.returncode == 0 else {}
                 domain = settings['registry']['domain']
-                self._short_names_use_docker_hub = domain in ('docker.io', 'registry-1.docker.io')
+                label = r'[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?'
+                host = rf'(?:{label}(?:\.{label})*|\[[0-9A-Fa-f:]+\])(?::[0-9]+)?'
+                self._apple_registry_domain = domain if isinstance(domain, str) and re.fullmatch(host, domain) else ''
             except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
-                self._short_names_use_docker_hub = False
-        return self._short_names_use_docker_hub
+                self._apple_registry_domain = ''
+        return self._apple_registry_domain
+
+    def apple_registry_matches_reference(self, image, *, settings=None):
+        domain = apple_reference_domain(image)
+        if domain:
+            # Docker treats a name such as localhost-registry/team as a Hub namespace.
+            return domain == 'localhost' or '.' in domain or ':' in domain
+        return self.apple_default_registry(settings=settings) in ('docker.io', 'registry-1.docker.io')
+
+    def cleanup_repository(self, reference):
+        if self.engine != 'apple':
+            return image_repository(reference)
+        name = untagged_reference(reference)
+        domain = apple_reference_domain(name)
+        path = name.split('/', 1)[1] if domain else name
+        if not domain:
+            domain = self.apple_default_registry()
+            if not domain or not apple_reference_domain(domain + '/image'):
+                raise ValueError('Cannot identify the Apple registry for clean; specify a fully qualified creater')
+        if domain in ('docker.io', 'registry-1.docker.io') and '/' not in path:
+            path = 'library/' + path
+        return domain + '/' + path
 
     def call(self, args: Sequence[str], capture: bool = False, check: bool = True,
              timeout: Optional[float] = None):
@@ -332,14 +360,31 @@ class Runtime:
             return self.call(["exec", *args])
         return self._guest_call(["exec", *args, *command], args)
 
+    @cached_property
+    def _apple_pull_has_download_limit(self) -> bool:
+        # Probe local CLI syntax separately so the real pull keeps its terminal and runs once.
+        try:
+            help_text = self.call(["image", "pull", "--help"], capture=True, check=False, timeout=3)
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return help_text.returncode == 0 and "--max-concurrent-downloads" in help_text.stdout.split()
+
     def pull(self, image: str, *, for_run: bool = False):
         if self.engine == "docker":
             return self.call(["pull", image])
-        if for_run and apple_run_platform() == "linux/arm64":
-            pin = re.fullmatch(r"(?:docker\.io/)?hinoshiba/workbench(?::[\w][\w.-]{0,127})?@(sha256:[0-9a-f]{64})", image, re.ASCII)
-            if pin and self._has_installed_workbench_pin(image, pin[1]):
-                return
-        selection = ["--platform", apple_run_platform()] if for_run else []
+        if not for_run:
+            return self.call(["image", "pull", image])
+        platform = apple_run_platform()
+        selection = ["--platform", platform]
+        if platform == "linux/arm64":
+            workbench = re.fullmatch(
+                r"(?:docker\.io/)?hinoshiba/workbench(?::[\w][\w.-]{0,127})?(?:@(sha256:[0-9a-f]{64}))?",
+                image, re.ASCII)
+            if workbench:
+                if workbench[1] and self._has_installed_workbench_pin(image, workbench[1]):
+                    return
+                if self.apple_registry_matches_reference(image) and self._apple_pull_has_download_limit:
+                    selection.extend(["--max-concurrent-downloads", "6"])
         return self.call(["image", "pull", *selection, image])
 
     def _has_installed_workbench_pin(self, image: str, digest: str) -> bool:
@@ -565,15 +610,18 @@ class Runtime:
         return self.call(["delete" if self.engine == "apple" else "rm", "--force", name])
 
     def remove_images(self, reference: str):
-        repository = image_repository(reference)
+        repository = self.cleanup_repository(reference)
         if self.engine == "apple":
             rows = json.loads(self.call(["image", "list", "--format", "json"], capture=True).stdout)
             names = [row.get("configuration", {}).get("name", "") for row in rows]
+            # Only fully qualified native records bind the repository to a registry.
+            names = [name for name in names if isinstance(name, str) and untagged_reference(name) == repository]
         else:
             result = self.call(["image", "ls", "--format", "{{json .}}"], capture=True)
             rows = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
             names = [row["Repository"] + ":" + row["Tag"] for row in rows if row.get("Repository") != "<none>" and row.get("Tag") != "<none>"]
-        names = sorted(set(name for name in names if name and image_repository(name) == repository))
+            names = [name for name in names if image_repository(name) == repository]
+        names = sorted(set(names))
         if names:
             return self.call(["image", "delete" if self.engine == "apple" else "rm", "--force", *names])
         return None

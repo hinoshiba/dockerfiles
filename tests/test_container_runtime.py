@@ -434,23 +434,29 @@ class RuntimeTests(unittest.TestCase):
         ]
         for candidate in valid + invalid:
             expected = ["inspect"] if candidate in valid else ["inspect", "pull"]
-            with self.subTest(candidate=candidate), patch.object(runtime, "call",
-                    return_value=completed(json.dumps([candidate]))) as call:
+            # These cases isolate how the native inspect record proves a cache hit.
+            with self.subTest(candidate=candidate), patch.object(runtime, 'apple_registry_matches_reference', return_value=True), \
+                    patch.dict(runtime.__dict__, _apple_pull_has_download_limit=True), \
+                    patch.object(runtime, "call", return_value=completed(json.dumps([candidate]))) as call:
                 runtime.pull(image, for_run=True)
                 self.assertEqual([event.args[0][1] for event in call.call_args_list], expected)
         for result in (completed("not found", 1), completed("[]"), completed("invalid JSON"),
                        subprocess.TimeoutExpired("inspect", 10)):
-            with self.subTest(result=result), patch.object(runtime, "call", side_effect=[result, completed()]) as call:
+            with self.subTest(result=result), patch.object(runtime, 'apple_registry_matches_reference', return_value=True), \
+                    patch.dict(runtime.__dict__, _apple_pull_has_download_limit=True), \
+                    patch.object(runtime, "call", side_effect=[result, completed()]) as call:
                 runtime.pull(image, for_run=True)
-                self.assertEqual(call.call_args.args[0], ["image", "pull", "--platform", "linux/arm64", image])
+                self.assertEqual(call.call_args.args[0], ["image", "pull", "--platform", "linux/arm64",
+                                                        "--max-concurrent-downloads", "6", image])
 
-    def test_mutable_foreign_other_platform_and_explicit_pulls_keep_registry_refresh(self):
+    def test_foreign_malformed_other_platform_and_explicit_pulls_keep_native_arguments(self):
         digest = "sha256:" + "a" * 64
         image = "hinoshiba/workbench:latest@" + digest
         cases = [(self.apple(), image, "linux/amd64", True), (self.apple(), image, "linux/arm64/v8", True),
                  (self.apple(), image, "", False), (Runtime("docker"), image, "", True)]
-        for reference in ("hinoshiba/workbench:latest", "hinoshiba/workbench:latest@sha256:abc",
-                          "localhost/hinoshiba/workbench@" + digest, "hinoshiba/claude-codex@" + digest):
+        for reference in ("hinoshiba/workbench:latest@sha256:abc", "docker.io/hinoshiba/workbench-test:latest",
+                          "ghcr.io/apple/containerization/vminit:latest", "localhost/hinoshiba/workbench@" + digest,
+                          "hinoshiba/claude-codex@" + digest):
             cases.append((self.apple(), reference, "", True))
         for runtime, reference, platform, for_run in cases:
             with self.subTest(reference=reference, platform=platform, for_run=for_run), patch.dict(
@@ -462,6 +468,58 @@ class RuntimeTests(unittest.TestCase):
                     selection = ["--platform", platform or "linux/arm64"] if for_run else []
                     command = ["image", "pull", *selection, reference]
                 call.assert_called_once_with(command)
+
+    def test_official_native_workbench_downloads_probe_local_cli_once(self):
+        image = 'hinoshiba/workbench:latest'
+        qualified = 'docker.io/hinoshiba/workbench:202648'
+        probe = ['image', 'pull', '--help']
+        old_args = ['image', 'pull', '--platform', 'linux/arm64']
+        option = '--max-concurrent-downloads'
+        for help_result, supported in [
+                (completed('  --max-concurrent-downloads <count>   Maximum concurrent layer downloads.'), True),
+                (completed('  --platform <platform>'), False), (completed(option, 1), False),
+                (subprocess.TimeoutExpired('container', 3), False)]:
+            runtime = self.apple()
+            with self.subTest(probe=help_result), patch.dict(os.environ, CONTAINER_DEFAULT_PLATFORM=''), \
+                    patch.object(runtime, 'apple_registry_matches_reference', return_value=True), \
+                    patch.object(runtime, 'call', side_effect=[help_result, completed(), completed()]) as call:
+                runtime.pull(image, for_run=True)
+                runtime.pull(qualified, for_run=True)
+                args = [*old_args, option, '6'] if supported else old_args
+                self.assertEqual([item.args[0] for item in call.call_args_list],
+                                 [probe, [*args, image], [*args, qualified]])
+                self.assertEqual(call.call_args_list[0].kwargs, dict(capture=True, check=False, timeout=3))
+                self.assertEqual(call.call_args_list[1].kwargs, {})
+
+    def test_short_workbench_on_an_unconfirmed_registry_keeps_the_native_limit(self):
+        runtime = self.apple()
+        image = 'hinoshiba/workbench:latest'
+        with patch.dict(os.environ, CONTAINER_DEFAULT_PLATFORM=''), \
+                patch.object(runtime, 'apple_registry_matches_reference', return_value=False) as registry, \
+                patch.object(runtime, 'call') as call:
+            runtime.pull(image, for_run=True)
+            registry.assert_called_once_with(image)
+            call.assert_called_once_with(['image', 'pull', '--platform', 'linux/arm64', image])
+
+    def test_verified_local_pin_skips_help_and_rate_limit_is_not_retried(self):
+        runtime = self.apple()
+        image = 'docker.io/hinoshiba/workbench@sha256:' + 'a' * 64
+        with patch.dict(os.environ, CONTAINER_DEFAULT_PLATFORM=''), \
+                patch.object(runtime, '_has_installed_workbench_pin', return_value=True), \
+                patch.object(runtime, 'apple_registry_matches_reference') as registry, patch.object(runtime, 'call') as call:
+            runtime.pull(image, for_run=True)
+            registry.assert_not_called()
+            call.assert_not_called()
+        failure = subprocess.CalledProcessError(1, 'image pull', stderr='429 Too Many Requests')
+        with patch.dict(os.environ, CONTAINER_DEFAULT_PLATFORM=''), \
+                patch.object(runtime, '_has_installed_workbench_pin', return_value=False), \
+                patch.object(runtime, 'call', side_effect=[completed('--max-concurrent-downloads <count>'), failure]) as call:
+            with self.assertRaises(subprocess.CalledProcessError) as error:
+                runtime.pull(image, for_run=True)
+            self.assertIs(error.exception, failure)
+            self.assertEqual(call.call_count, 2)
+            self.assertEqual(call.call_args.args[0],
+                             ['image', 'pull', '--platform', 'linux/arm64', '--max-concurrent-downloads', '6', image])
 
     def test_cached_entrypoint_follows_the_selected_apple_variant(self):
         runtime = self.apple()
@@ -593,8 +651,75 @@ class RuntimeTests(unittest.TestCase):
             {"configuration": {"name": "ghcr.io/hinoshiba/workbench:latest"}},
         ]
         with patch.object(runtime, "call", side_effect=[completed(json.dumps(images)), completed()]) as call:
-            runtime.remove_images("hinoshiba/workbench")
+            runtime.remove_images("docker.io/hinoshiba/workbench")
         self.assertEqual(call.call_args.args[0], ["image", "delete", "--force", "docker.io/hinoshiba/workbench:202647", "docker.io/hinoshiba/workbench:latest"])
+
+    def test_apple_clean_uses_one_native_repository_for_images_and_cache(self):
+        import apple_rootfs
+        from launch import Launcher, Options
+        hub = 'docker.io/hinoshiba/workbench'
+        private = 'private.test:5000/hinoshiba/workbench'
+        local = 'localhost-registry/hinoshiba/workbench'
+        registry_hub = 'registry-1.docker.io/hinoshiba/workbench'
+        ipv6 = '[::1]:5000/hinoshiba/workbench'
+        targets = [hub, registry_hub, private, local, ipv6, 'hinoshiba/workbench', private + '-other']
+        cases = [('hinoshiba', 'private.test:5000', private), ('hinoshiba', 'docker.io', hub),
+                 ('hinoshiba', 'registry-1.docker.io', registry_hub), ('hinoshiba', '', None),
+                 ('hinoshiba', 'https://private.test/path', None),
+                 ('private.test:5000/hinoshiba', '', private), ('localhost-registry/hinoshiba', '', local),
+                 ('[::1]:5000/hinoshiba', '', ipv6)]
+        for owner, domain, expected in cases:
+            with self.subTest(owner=owner, domain=domain), tempfile.TemporaryDirectory() as directory, patch.dict(
+                    os.environ, HOME=directory, DF_REPO=directory, DF_TARGET='workbench', DF_CREATER=owner):
+                runtime = self.apple()
+                launcher = Launcher(Options(), runtime)
+                cache = apple_rootfs.cache_path(Path(directory))
+                cache.mkdir(mode=0o700, parents=True)
+                refs = ['hinoshiba/workbench:latest', private + ':latest']
+                for ref in refs:
+                    layer = apple_rootfs.descriptor(ref.encode(), apple_rootfs.LAYER)
+                    apple_rootfs.Delivery(None, layer, 8192, 4096, {}).remember(ref, cache)
+                stamp_dir = Path(directory) / '.mtx'
+                stamp_dir.mkdir()
+                stamp_prefix = 'apple.workbench.' + owner.replace('/', '_')
+                stamp = stamp_dir / (stamp_prefix + '.202648')
+                neighbor = stamp_dir / (stamp_prefix + '.extra.202648')
+                stamp.touch()
+                neighbor.touch()
+                arguments = []
+
+                def cli(argv, **kwargs):
+                    arguments.append(argv)
+                    if argv[:2] == ['system', 'property']:
+                        return completed(json.dumps({'registry': {'domain': domain}}))
+                    if argv[:2] == ['image', 'list']:
+                        return completed(json.dumps([{'configuration': {'name': name + ':latest'}} for name in targets]))
+                    if argv[:2] == ['image', 'delete']:
+                        return completed()
+                    self.fail('Unexpected CLI request')
+                with patch.object(launcher, 'check_target'), patch.object(launcher, 'ensure_runtime'), \
+                        patch.object(runtime, 'call', side_effect=cli), patch.object(apple_rootfs, 'reap') as reap:
+                    if expected is None:
+                        with self.assertRaisesRegex(ValueError, 'fully qualified creater'):
+                            launcher.dispatch('clean')
+                        reap.assert_not_called()
+                    else:
+                        launcher.dispatch('clean')
+                deletes = [argv for argv in arguments if argv[:2] == ['image', 'delete']]
+                self.assertEqual(deletes, [['image', 'delete', '--force', expected + ':latest']] if expected else [])
+                self.assertEqual(sum(argv[:2] == ['system', 'property'] for argv in arguments), int(owner == 'hinoshiba'))
+                self.assertEqual(stamp.exists(), expected is None)
+                self.assertTrue(neighbor.exists())
+                for ref, origin in zip(refs, (hub, private)):
+                    cache_origin = hub if expected == registry_hub else expected
+                    self.assertEqual(apple_rootfs.reference_path(cache, ref).exists(), origin != cache_origin)
+
+    def test_native_single_label_localhost_registry_never_uses_the_docker_hub_reader(self):
+        runtime = self.apple()
+        with patch.object(runtime, 'call') as call:
+            self.assertFalse(runtime.apple_registry_matches_reference('localhost-registry/team/workbench:latest'))
+            self.assertTrue(runtime.apple_registry_matches_reference('localhost/team/workbench:latest'))
+            call.assert_not_called()
 
     def test_docker_remove_images_uses_exact_repository(self):
         runtime = Runtime("docker")
@@ -609,7 +734,7 @@ class RuntimeTests(unittest.TestCase):
     def test_empty_cleanup_never_runs_delete_without_names(self):
         for runtime in [self.apple(), Runtime("docker")]:
             with self.subTest(engine=runtime.engine), patch.object(runtime, "call", return_value=completed("[]" if runtime.engine == "apple" else "")) as call:
-                runtime.remove_images("missing/repository")
+                runtime.remove_images("docker.io/missing/repository")
                 self.assertEqual(call.call_count, 1)
 
     def test_apple_prune_only_deletes_stopped_containers(self):

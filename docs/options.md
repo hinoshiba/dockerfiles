@@ -20,7 +20,7 @@
 
 Apple と Docker の `make target=claude` は `claude` を起動します。セッションの権限モードは Claude Code がユーザー設定・管理者設定に従って選びます。今回だけモードを指定するには `make target=claude ARGS='--permission-mode plan'` を使います。既存の `CLAUDE_CMD` で起動コマンドを指定する場合も、その後ろに `ARGS` が続きます。権限確認を省略する `--dangerously-skip-permissions` は、利用者が明示して渡せます。[Claude Code の権限モード](https://code.claude.com/docs/en/permission-modes)・[CLI オプション](https://code.claude.com/docs/en/cli-reference)
 
-名前付きの Claude / Codex に `make attach target=codex cname=<name>` などで再接続すると、通常起動と同じ一般ユーザー、ホーム、作業ディレクトリと CLI のパスを使います。再接続時に CLI やプラグインの初期化を繰り返しません。管理作業で root シェルが必要な場合は attach に `root=y` を追加してください。
+名前付きの Claude / Codex に `make attach target=codex cname=<name>` などで再接続すると、通常起動と同じ一般ユーザー、ホーム、作業ディレクトリと CLI のパスを使います。再接続時に CLI やプラグインの初期化を繰り返しません。管理作業で root シェルが必要な場合は attach に `root=y` を追加してください。 `work_dir`（または `workdir`）を明示した場合は、作成時の作業ディレクトリ、AI シェルの `WORK_DIR`、その場所に実際にマウントされたプロジェクトを照合します。別のプロジェクトを開く場合は新しい `cname` を使ってください。作業場所を省略すれば、元のプロジェクトに再接続できます。
 
 全て指定すると、以下のようなイメージになります。  
 ```bash
@@ -99,7 +99,7 @@ Claude と Codex はそれぞれインストール完了後にプラグインを
 
 配布物の SHA-256 とサイズを検証してから、`~/Library/Caches/dockerfiles/apple-rootfs-v1` に読み取り専用のテンプレートを保存します。APFS 上で起動ごとに独立した書き込み可能コピーを作成します。キャッシュ済みタグはレジストリの通信障害時にも利用できます。2つのイメージを使う場合、各テンプレートを別々に取得・保存します。Workbench と AI イメージ間でレイヤーを共有する通常の OCI 配布とは、必要な帯域・ディスク量が異なります。
 
-名前付きコンテナは `make stop target=workbench cname=<名前>` で停止・削除できます。`make clean target=workbench engine=apple` は対応するテンプレートと通常イメージを削除します。起動中のコンテナは独立したコピーを使います。Apple のルートボリュームとテンプレートが同じ APFS ボリューム上にあり、クローンを作成できることが必要です。
+名前付きコンテナは `make stop target=workbench cname=<名前>` で停止・削除できます。`make clean target=workbench engine=apple` は対応するテンプレートと通常イメージを削除します。Apple の短縮名は実行中のサービスの既定レジストリに従います。設定を特定できない場合は、例えば `make clean target=workbench engine=apple creater=docker.io/hinoshiba` のようにレジストリ名まで指定してください。起動中のコンテナは独立したコピーを使います。Apple のルートボリュームとテンプレートが同じ APFS ボリューム上にあり、クローンを作成できることが必要です。
 
 別のタグのキャッシュ記録が壊れている場合も、使用するタグの検証と起動を続けます。所有するタグを特定できるまではテンプレートの自動削除を保留します。該当タグをもう一度オンラインで起動すると記録が更新されます。
 

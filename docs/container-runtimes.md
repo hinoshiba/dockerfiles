@@ -29,6 +29,8 @@ macOS の `pkgutil --check-signature` で署名の信頼性と、署名者が Ap
 
 公開 Workbench のタグに完全な index digest を付けると、通常の Linux arm64 起動はローカルの同一 index、arm64 マニフェスト、および設定を照合して再利用します。例は `make target=workbench engine=apple tag='<週タグ>@sha256:<64桁のindex digest>'` です。可変タグや未取得のプラットフォームはこれまで通り取得します。ストアの破損などで展開に失敗したときは、`CONTAINER_DEFAULT_PLATFORM=linux/arm64 make pull target=workbench engine=apple tag='<週タグ>@sha256:<64桁のindex digest>'` の成功を確認し、必要に応じて起動してください。
 
+公式 Workbench の Linux arm64 起動で OCI の取得が必要になると、ランチャーはインストール済み CLI の `container image pull --help` を確認し、対応していれば 6 個の blob を同時取得します。短縮名では Apple の既定レジストリが Docker Hub と確認できた場合に適用します。古い CLI や確認できない設定ではネイティブの既定値を使います。取得数を個別に設定したい場合は、例えば `container image pull --platform linux/arm64 --max-concurrent-downloads 3 hinoshiba/workbench:<週タグ>@sha256:<index digest>` のタグと digest を実値に置き換え、同じ digest を Make に指定して起動できます。[ネイティブ取得と通常の Make 起動の測定結果](apple-cold-delivery.md#公開-workbench-の-oci-取得を-3-並列と-6-並列で比較する)・[Apple 1.0.0 の pull](https://github.com/apple/container/blob/1.0.0/Sources/ContainerCommands/Image/ImagePull.swift)・[Apple 1.7.1 の pull](https://github.com/apple/container/blob/1.7.1/Sources/ContainerCommands/Image/ImagePull.swift)
+
 同じ公開 index を取得済みの M1 Pro で、新しい名前のゲストを毎回起動し、非 root の Cargo と rustfmt が終了するまでを交互に3組測定しました。通常の foreground Make の中央値は 3.169 秒から 1.440 秒へ短縮し、レジストリを照会する起動前の `container image pull` は各回1回から0回になりました。計測用 HOME では SSH と Docker の連携を無効にしました。[6回のコマンド・測定記録](benchmarks/apple-first-command/public-workbench-installed-pin.json)
 
 全プラットフォームを保存するには、`CONTAINER_DEFAULT_PLATFORM` を設定せずに `make pull target=workbench engine=apple` を実行してください。Docker は従来の `docker pull` を呼び出します。
