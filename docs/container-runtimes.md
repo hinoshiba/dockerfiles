@@ -112,6 +112,8 @@ daemon から参照できないため、既定では従来の Docker Desktop 用
 
 名前付きの Workbench、Claude、Codex に `make attach` する際に `docker_socket`、`docker_ssh_agent`、または `mount` を明示すると、作成時の割り当てと照合します。別の接続先やプロジェクトを使う場合は新しい `cname` で起動してください。 Docker Desktop が `/var/run/docker.sock` を VM 内の `/run/host-services/docker.proxy.sock` として報告する場合は、作成時に記録したパスの SHA-256、デーモン種別、指定した bind と実際の bind を照合します。以前のコンテナで元のパスが特定できない場合は、新しい `cname` で作成してください。
 
+Docker の汎用ターゲット（言語イメージなど）も、名前付きコンテナの起動・再接続時に明示した `mount` と SSH Agent の daemon 側ソースを照合します。プロジェクトと Agent の組み合わせが異なる場合は、別の `cname` を使用してください。
+
 Docker Desktop 経由の転送は Desktop 側の Agent 設定を使用します。Apple 側の
 `ssh_agent` を指定しても、Desktop 側の Agent が自動で同じものへ切り替わるわけではありません。
 1Password の鍵が必要な場合は、期待する公開鍵を読み取り専用で渡し、親と子のそれぞれで

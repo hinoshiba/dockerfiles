@@ -68,10 +68,10 @@ class SocketTests(unittest.TestCase):
                 specs = [dict(Type='bind', Target=DOCKER_SOCKET_PATH, Source=declared)] if declared else []
                 record = dict(Config=dict(Labels=labels), Mounts=mounts, HostConfig=dict(Mounts=specs))
                 if allowed:
-                    self.launcher.check_docker_binds(record, '')
+                    self.launcher.check_docker_binds(record, '', check_socket=True)
                 else:
                     with self.assertRaisesRegex(RuntimeError, 'does not match docker_socket'):
-                        self.launcher.check_docker_binds(record, '')
+                        self.launcher.check_docker_binds(record, '', check_socket=True)
 
     def test_desktop_proxy_rejects_ambiguous_or_nonbind_metadata(self):
         self.options.docker_socket = DOCKER_SOCKET_PATH
