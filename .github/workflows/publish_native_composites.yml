@@ -27,7 +27,7 @@ jobs:
       week: ${{ steps.selection.outputs.week }}
       previous: ${{ steps.selection.outputs.previous }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: refs/heads/${{ github.event.repository.default_branch }}
           persist-credentials: false
@@ -58,7 +58,7 @@ jobs:
       SOURCE: ${{ needs.select.outputs.source }}
       WEEK: ${{ needs.select.outputs.week }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ needs.select.outputs.source }}
           persist-credentials: false
@@ -71,14 +71,14 @@ jobs:
           df -h "$RUNNER_TEMP"
           python3 scripts/native_composite_release.py plan --images "$IMAGES" --source "$SOURCE" \
             --week "$WEEK" --arch "$ARCH" --out "$RUNNER_TEMP/native-bake.json"
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
       - name: Build all selected images together for this architecture
         id: bake
-        uses: docker/bake-action@v6
+        uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6.10.0
         with:
           source: .
           files: ${{ runner.temp }}/native-bake.json
@@ -109,7 +109,7 @@ jobs:
       workbench-digest: ${{ steps.indexes.outputs.workbench-digest }}
       ai-digest: ${{ steps.indexes.outputs.ai-digest }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ needs.select.outputs.source }}
           persist-credentials: false
@@ -122,7 +122,7 @@ jobs:
         with:
           url: https://github.com/oras-project/oras/releases/download/v1.4.0/oras_1.4.0_linux_amd64.tar.gz
           checksum: d8e1dce2fd8ce996f1d901845b688eb0cf505a6082897606f053825bb47935d1
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
@@ -148,13 +148,13 @@ jobs:
     env:
       WEEK: ${{ needs.select.outputs.week }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ needs.select.outputs.source }}
           persist-credentials: false
       - name: Select the same tags for Apple root volumes
         run: python3 scripts/release_images.py --images "$IMAGES" --week "$WEEK" > "$RUNNER_TEMP/image-release.json"
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
