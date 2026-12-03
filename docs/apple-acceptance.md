@@ -68,7 +68,7 @@ SSH ファイル、SSH Agent、Docker API の自動共有は個別に指定で�
 
 Docker バックエンドでは、作業ユーザーがグループ経由でソケットを利用する場合があります。Docker Desktop の SSH ブリッジで GID 0 が必要な場合、その補助グループはコンテナから読めるファイルにも適用されます。Docker CLI が接続する daemon と Agent ブリッジの組み合わせを確認してください。[Docker Desktop の SSH Agent 転送](https://docs.docker.com/desktop/features/networking/networking-how-tos/#ssh-agent-forwarding)
 
-プロジェクトの `.claude-build` と `.codex-build` は、既定でコンテナ内の root が起動時に実行します。初めて開く checkout では、例えば `make target=claude CLAUDE_CMD=claude ai_build=n ssh_files=n ssh_agent=n docker_socket=n` でプロジェクトの起動フックを省き、Claude の通常の権限確認を利用できます。作業フォルダと AI の永続設定はこの指定でも読み書きできます。
+プロジェクトの `.claude-build` と `.codex-build` は、既定でコンテナ内の root が起動時に実行します。初めて開く checkout では、例えば `make target=claude ai_build=n ssh_files=n ssh_agent=n docker_socket=n` でプロジェクトの起動フックを省き、Claude Code の設定に従う権限モードで起動できます。作業フォルダと AI の永続設定はこの指定でも読み書きできます。
 
 新規の共有キャッシュは 0700、`.claude.json` は 0600 で作ります。以前から使っている Mac では `stat -f '%Sp %N' ~/.shared_ai_cache ~/.shared_ai_cache/.claude.json` で現在のモードを確認できます。本人だけが使用する実ディレクトリ・ファイルであれば、`chmod 700 ~/.shared_ai_cache` と `chmod 600 ~/.shared_ai_cache/.claude.json` で同じ設定にできます。
 
