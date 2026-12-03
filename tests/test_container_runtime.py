@@ -85,6 +85,34 @@ class RuntimeTests(unittest.TestCase):
                                 runtime.require_disabled_integrations('sample', ssh_agent=False, docker_socket=False,
                                                                       ssh_files=True)
 
+    def test_gpg_opt_out_requires_creation_policy_and_no_unrequested_host_key_shares(self):
+        home = '/Users/fixture'
+        env = ['LOCAL_HOME=' + home, 'LOCAL_WHOAMI=fixture']
+        disabled = env + ['DOCKERFILES_GPG_FILES_DISABLED=1']
+        for engine in ('apple', 'docker'):
+            runtime = self.apple() if engine == 'apple' else Runtime(engine)
+            for environment, target, source, accepted in (
+                    (disabled, '/var/run/docker.sock', '/run/daemon.sock', True),
+                    (disabled, home + '/git', home + '/git', True),
+                    (env, '/src', '/src', False),
+                    (disabled, home + '/.gnupg/private-keys-v1.d', '/fixture', False),
+                    (disabled, home + '/.docker.credential.gpg', '/fixture', False),
+                    (disabled, '/src', home + '/.gnupg/pubring.kbx', False),
+                    (disabled, '/home/fixture/.gnupg', '/fixture', False)):
+                with self.subTest(engine=engine, source=source, target=target):
+                    if engine == 'apple':
+                        config = dict(ssh=False, initProcess=dict(environment=environment),
+                                      mounts=[dict(destination=target, source=source)])
+                        record = dict(configuration=config)
+                    else:
+                        record = dict(Config=dict(Env=environment), Mounts=[dict(Destination=target, Source=source)])
+                    opts = dict(ssh_agent=False, docker_socket=False, ssh_files=False, gpg_files=True, record=record)
+                    if accepted:
+                        runtime.require_disabled_integrations('sample', **opts)
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, 'gpg_files=n|shares host GPG files'):
+                            runtime.require_disabled_integrations('sample', **opts)
+
     def test_supported_os_arch_matrix(self):
         for system, arch, version, expected in [
             ("Darwin", "arm64", "26.5.2", True),

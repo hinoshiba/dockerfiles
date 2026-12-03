@@ -30,6 +30,7 @@ export DF_CODEX_CMD = $(value CODEX_CMD)
 export DF_CLAUDE_CMD = $(value CLAUDE_CMD)
 export DF_SSH_AGENT = $(value ssh_agent)
 export DF_SSH_FILES = $(value ssh_files)
+export DF_GPG_FILES = $(value gpg_files)
 export DF_DOCKER_BACKEND = $(value docker_backend)
 export DF_DOCKER_SOCKET = $(value docker_socket)
 export DF_NATIVE_IMAGES = $(value native_images)
@@ -87,6 +88,7 @@ help:
 	  '  ssh_agent=<socket|n> docker_socket=<socket|n> ARGS="AI arguments"' \
 	  '  docker_backend=auto|docker   Select routing for workbench Docker commands' \
 	  'make native-workbench native_images="alpine:3.22" [native_project=/path] (Apple)' \
+	  '  gpg_files=n             Omit automatic Workbench GnuPG and registry credential file shares' \
 	  '  ssh_files=n             Omit host SSH files while retaining agent forwarding' \
 	  '  docker_ssh_agent=<path>   SSH agent source visible to nested Docker daemon' \
 	  'make check-apple           Run live Apple and nested Docker checks using local images' \

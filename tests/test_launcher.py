@@ -17,7 +17,7 @@ from unittest import mock
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts"))
 from launch import Launcher, Options, SSH_SOURCE_LABEL
-from container_runtime import Runtime
+from container_runtime import GPG_MOUNT_LABEL, Runtime
 
 
 class FakeRuntime:
@@ -799,6 +799,75 @@ elif argv[:1] == ["run"]:
         call = self.apple_launch(DF_TEST_IDENTITY_AGENT=str(configured), DF_SSH_AGENT=str(override))
         self.assertEqual(self.apple_runtime.environment["SSH_AUTH_SOCK"], str(override))
         self.assertEqual(self.mounts(call)[str(configured)], (str(override), False))
+
+    def test_workbench_gpg_files_can_be_omitted_independently_on_both_engines(self):
+        keyring = self.home / '.gnupg'
+        keyring.mkdir()
+        files = [self.home / '.docker.credential.gpg']
+        for name in ('private-keys-v1.d', 'openpgp-revocs.d'):
+            (keyring / name).mkdir()
+            files.append(keyring / name)
+        for name in ('pubring.kbx', 'pubring.kbx~', 'trustdb.gpg'):
+            files.append(keyring / name)
+        for path in files:
+            if not path.exists():
+                path.touch()
+        agent = self.agent_socket('workbench-agent.sock')
+        self.env['SSH_AUTH_SOCK'] = str(agent)
+        for engine in ('docker', 'apple'):
+            for option, inherited, disabled in (('', '', False), ('n', '', True), ('', '1', True), ('y', '1', True)):
+                with self.subTest(engine=engine, option=option, inherited=inherited):
+                    self.env['DOCKERFILES_GPG_FILES_DISABLED'] = inherited
+                    if engine == 'docker':
+                        self.calls_path.unlink(missing_ok=True)
+                        self.invoke(daemon='n', gpg_files=option, mount=str(self.work))
+                        call = self.run_call()
+                        self.assertIn('SSH_AUTH_SOCK', self.envs(call))
+                    else:
+                        call = self.apple_launch(DF_GPG_FILES=option, DF_MOUNT=str(self.work))
+                        self.assertIn('--ssh', call)
+                    mounts = self.mounts(call)
+                    for path in files:
+                        if disabled:
+                            self.assertNotIn(str(path), mounts)
+                        else:
+                            self.assertEqual(mounts[str(path)], (str(path), True))
+                    self.assertIn('/var/run/docker.sock', mounts)
+                    self.assertIn(str(self.work), mounts)
+                    self.assertEqual(self.envs(call).get('DOCKERFILES_GPG_FILES_DISABLED'), '1' if disabled else None)
+
+    def test_gpg_file_opt_out_keeps_explicit_project_mount_on_creation_and_reuse(self):
+        home = str(self.home)
+        shared = str(self.home / '.gnupg')
+        Path(shared).mkdir()
+        call = self.apple_launch(DF_GPG_FILES='n', DF_MOUNT=shared, DF_WORK_DIR=shared)
+        self.assertEqual(self.mounts(call)[shared], (shared, False))
+        self.assertEqual(call[call.index('--workdir') + 1], shared)
+        label = next(arg for arg in call if arg.startswith(GPG_MOUNT_LABEL + '='))
+        env = ['DOCKERFILES_GPG_FILES_DISABLED=1', 'LOCAL_HOME=' + home, 'LOCAL_WHOAMI=fixture']
+        for engine in ('docker', 'apple'):
+            with self.subTest(engine=engine):
+                entry = {'destination': shared, 'source': shared}
+                if engine == 'apple':
+                    config = dict(initProcess=dict(environment=env), ssh=False, mounts=[entry],
+                                  labels=dict([label.split('=', 1)]))
+                    record = dict(configuration=config)
+                    with mock.patch('container_runtime.apple_supported', return_value=True):
+                        runtime = Runtime(engine)
+                else:
+                    record = dict(Config=dict(Env=env, Labels=dict([label.split('=', 1)])),
+                                  Mounts=[dict(Source=shared, Destination=shared, Type='bind')])
+                    runtime = Runtime(engine)
+                options = dict(ssh_agent=False, ssh_files=False, docker_socket=False, gpg_files=True, record=record)
+                runtime.require_disabled_integrations('fixture', **options)
+                if engine == 'docker':
+                    record['Mounts'][0]['Source'] = '/host_mnt' + shared
+                    runtime.require_disabled_integrations('fixture', **options)
+                    record['Mounts'][0]['Source'] = '/other/source'
+                else:
+                    entry['source'] = '/other/source'
+                with self.assertRaisesRegex(RuntimeError, 'shares host GPG files'):
+                    runtime.require_disabled_integrations('fixture', **options)
 
     def test_apple_agent_only_uses_host_identityagent_without_file_or_alias_mounts(self):
         agent = self.configured_agent()

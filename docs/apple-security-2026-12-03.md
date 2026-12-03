@@ -10,7 +10,7 @@ Apple M1 Pro、Apple container 1.0.0、Docker Desktop Engine 29.5.3 で確認し
 | SSH が不要な作業 | `ssh_agent=n ssh_files=n` で Agent 転送と SSH ファイルの自動共有の両方を省く。`mount` と `work_dir` には、作業に渡してよい場所を指定する。 |
 | Docker や Compose の子コンテナ | 共有した Docker ソケットで接続先 daemon を操作できる。子からの読み取り専用マウントと、親に渡した daemon の操作権限は独立している。`docker_socket=n` でソケットの自動共有を省ける。 |
 | 既存の名前付きゲスト | 別の Agent や daemon を使う場合は `cname` を変える。古い Apple ゲストで明示した Agent を照合できない場合も、新しい名前で起動できる。 |
-| 個人データを使わない試験 | 専用の空の HOME を使う。Workbench の既定共有には GPG の鍵、Docker 認証用ファイル、読み書き可能な AI の状態も含まれる。 |
+| 個人データを使わない試験 | 専用の空の HOME を使う。普段の HOME で GnuPG の鍵束・秘密鍵・失効証明書と暗号化した Docker 認証ファイルの自動共有を省くには `gpg_files=n` を指定する。AI の状態には引き続き専用の HOME を使える。 |
 
 ## 実機で確認した項目
 
@@ -18,6 +18,7 @@ Apple M1 Pro、Apple container 1.0.0、Docker Desktop Engine 29.5.3 で確認し
 | --- | --- |
 | Apple の Agent とファイル | `SSH_AUTH_SOCK` と 1Password と同形式の `IdentityAgent` の別名から、非 root で `ssh-add -T` が成功。許容した Agent と異なる明示指定での再接続を拒否し、元の Agent を指定した接続では再び署名できた。通常の `known_hosts` 更新は Mac に反映され、テスト用のシンボリックリンクとハードリンクは両エンジンで読み取り専用だった。[PR #506](https://github.com/hinoshiba/dockerfiles/pull/506) |
 | 再起動・子コンテナ | Apple Workbench の同じ起動への再接続と、停止・再起動を確認。Docker の run/create、Compose、Dev Containers、入れ子の Make を使用し、親子の鍵選択、空白を含むパス、ホストへの書き戻し、読み取り専用 bind、ソケットの所有者・モードを確認した。[PR #506](https://github.com/hinoshiba/dockerfiles/pull/506) |
+| Workbench の GnuPG ファイル | ローカルの候補イメージと使い捨て鍵で Apple・Docker の両方から署名と検証、テスト用レジストリ認証ファイルの復号が成功した。`gpg_files=n` を選んだゲストと再起動後のゲストでは GPG の自動共有がなく、SSH agent での署名と子 Docker による共有プロジェクトの読み取りが成功した。通常の Make と `sudo make` から起動する子 Workbench にも設定が引き継がれた。[Issue #520](https://github.com/hinoshiba/dockerfiles/issues/520) |
 | Docker の名前付きゲスト | 指定した bind、daemon socket、daemon 側の SSH Agent を再利用時に照合。一致時は署名と子コンテナ起動に成功し、不一致時は拒否した。停止中のゲストは不一致時に停止状態を維持した。[PR #511](https://github.com/hinoshiba/dockerfiles/pull/511) |
 | 生成プロジェクト | 4言語の生成プロジェクトをテスト。非 root ユーザーからアクセスできる Agent に補助 GID を追加せず、Desktop 相当のグループ書き込みが必要な場合だけ追加して署名できた。[PR #510](https://github.com/hinoshiba/dockerfiles/pull/510) |
 | Docker ソケットの継承 | 候補ポリシーを含む arm64 イメージで Workbench の一般ユーザーと root、Claude と Codex の一般ユーザーを確認。4通りすべてで無効設定の継承と明示的な socket 指定の両方が通った。有効時は実 daemon のバージョンを照会した。[PR #514](https://github.com/hinoshiba/dockerfiles/pull/514) |

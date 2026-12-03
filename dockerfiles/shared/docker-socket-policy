@@ -1,2 +1,2 @@
-# Retain the parent's socket opt-out across the entrypoint and sudo make.
-Defaults env_keep += "DOCKER_SOCKET_DISABLED"
+# Retain the parent's integration opt-outs across the entrypoint and sudo make.
+Defaults env_keep += "DOCKER_SOCKET_DISABLED DOCKERFILES_GPG_FILES_DISABLED"

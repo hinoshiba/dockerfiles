@@ -7,6 +7,7 @@ and supported maintenance commands stay specific to the selected engine.
 
 from contextlib import ExitStack
 import errno
+import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -21,6 +22,7 @@ from threading import current_thread, main_thread
 from typing import List, Optional, Sequence
 
 
+GPG_MOUNT_LABEL = "io.github.hinoshiba.gpg-files-explicit-mount-sha256"
 DOCKER_SERVER_VERSION = ("version", "--format", "{{.Server.Version}}")
 
 
@@ -417,7 +419,7 @@ class Runtime:
         return json.loads(self.call(command, capture=True).stdout)[0]
 
     def require_disabled_integrations(self, name: str, *, ssh_agent: bool, docker_socket: bool, ssh_files: bool,
-                                      record=None):
+                                      gpg_files=False, record=None):
         """Named containers retain their original mounts and environment on reuse."""
         if record is None:
             record = self.inspect_container(name)
@@ -431,6 +433,14 @@ class Runtime:
             destinations = {mount['Destination'] for mount in record['Mounts']}
             native_ssh = False
         env = dict(item.split('=', 1) for item in environment if '=' in item)
+        if gpg_files:
+            if self.engine == 'apple':
+                bindings = [(mount['destination'], mount.get('source', '')) for mount in config['mounts']]
+                labels = config.get('labels')
+            else:
+                bindings = [(mount['Destination'], mount.get('Source', '')) for mount in record['Mounts']]
+                labels = record['Config'].get('Labels')
+            self.check_gpg_files_disabled(env, bindings, (labels or {}).get(GPG_MOUNT_LABEL))
         if ssh_files:
             # Generic images have no launcher-created home aliases and can
             # still carry an explicitly requested project mount of their own.
@@ -454,6 +464,28 @@ class Runtime:
         if docker_socket:
             if env.get('DOCKER_SOCKET_DISABLED') != '1' or destinations & {'/run/docker.sock', '/var/run/docker.sock'}:
                 raise RuntimeError('Existing container does not match docker_socket=n; use a new cname or recreate it')
+
+    def check_gpg_files_disabled(self, env, bindings, explicit_mount):
+        home = PurePosixPath(env.get('LOCAL_HOME', ''))
+        if env.get('DOCKERFILES_GPG_FILES_DISABLED') != '1' or not home.is_absolute():
+            raise RuntimeError('Existing container does not match gpg_files=n; use a new cname or recreate it')
+        homes = [home]
+        if env.get('LOCAL_WHOAMI'):
+            homes.append(PurePosixPath('/home') / env['LOCAL_WHOAMI'])
+        reserved = [location / name for location in homes for name in ('.gnupg', '.docker.credential.gpg')]
+        for destination, source in bindings:
+            target = PurePosixPath(os.path.normpath(destination))
+            origin = PurePosixPath(os.path.normpath(source or ''))
+            if self.engine == 'docker' and origin.is_relative_to('/host_mnt'):
+                origin = PurePosixPath('/') / origin.relative_to('/host_mnt')
+            if explicit_mount and hashlib.sha256(os.fsencode(destination)).hexdigest() == explicit_mount:
+                if origin == target or (self.engine == 'apple' and Path(origin).resolve() == Path(target).resolve()):
+                    continue
+            for path in (origin, target):
+                if not path.is_absolute() or path == PurePosixPath('/'):
+                    continue
+                if any(path.is_relative_to(item) or item.is_relative_to(path) for item in reserved):
+                    raise RuntimeError('Existing container shares host GPG files; use a new cname or recreate it')
 
     def remove(self, name: str):
         return self.call(["delete" if self.engine == "apple" else "rm", "--force", name])

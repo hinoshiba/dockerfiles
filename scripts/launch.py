@@ -20,7 +20,7 @@ import sys
 import tempfile
 import time
 
-from container_runtime import DOCKER_SERVER_VERSION, Runtime, apple_run_platform, image_repository
+from container_runtime import DOCKER_SERVER_VERSION, GPG_MOUNT_LABEL, Runtime, apple_run_platform, image_repository
 from image_build import build_args as image_build_args, build_layout
 
 
@@ -45,6 +45,8 @@ class Options:
             raise ValueError('docker_backend must be auto or docker')
         self.ssh_files_disabled = (os.environ.get('DF_SSH_FILES') == 'n'
                                    or os.environ.get('DOCKERFILES_SSH_FILES_DISABLED') == '1')
+        self.gpg_files_disabled = (os.environ.get('DF_GPG_FILES') == 'n'
+                                   or os.environ.get('DOCKERFILES_GPG_FILES_DISABLED') == '1')
         self.auto_install = os.environ.get('DF_AUTO_INSTALL', 'y') != 'n'
         self.work_dir = str(Path(self.work_dir or os.getcwd()).absolute())
         if self.mount:
@@ -340,12 +342,18 @@ class Launcher:
                 if source.exists():
                     self.mount(args, source, self.o.home / name)
         self.ssh_files(args, self.o.home / '.host.ssh', writable_known_hosts=True)
-        for name in ('openpgp-revocs.d', 'private-keys-v1.d', 'pubring.kbx', 'pubring.kbx~', 'trustdb.gpg'):
-            source = self.o.home / '.gnupg' / name
-            if source.exists():
-                self.mount(args, source, readonly=True)
-        for source, dest in (('.gitconfig', '.gitconfig.add'), ('.docker.credential.gpg', '.docker.credential.gpg'),
-                             ('.screen_layout', '.screen_layout')):
+        if not self.o.gpg_files_disabled:
+            for name in ('.gnupg/openpgp-revocs.d', '.gnupg/private-keys-v1.d', '.gnupg/pubring.kbx',
+                         '.gnupg/pubring.kbx~', '.gnupg/trustdb.gpg', '.docker.credential.gpg'):
+                source = self.o.home / name
+                if source.exists():
+                    self.mount(args, source, readonly=True)
+        elif self.o.mount:
+            # The opt-out applies to automatic shares. A retained VM can still
+            # have a project path which the caller deliberately shared with mount=.
+            digest = hashlib.sha256(os.fsencode(self.o.mount)).hexdigest()
+            args.extend(['--label', GPG_MOUNT_LABEL + '=' + digest])
+        for source, dest in (('.gitconfig', '.gitconfig.add'), ('.screen_layout', '.screen_layout')):
             path = self.o.home / source
             if not path.exists():
                 continue
@@ -548,7 +556,8 @@ class Launcher:
     def check_reuse(self, record=None):
         ssh_disabled = self.ssh_disabled()
         docker_disabled = self.o.docker_socket == 'n' and (self.o.ai or self.o.target == 'workbench')
-        disabled = ssh_disabled or docker_disabled or self.o.ssh_files_disabled
+        gpg_files_disabled = self.o.gpg_files_disabled and self.o.target == 'workbench'
+        disabled = ssh_disabled or docker_disabled or self.o.ssh_files_disabled or gpg_files_disabled
         if self.runtime.engine == 'docker':
             agent = ''
             if not ssh_disabled and (self.o.docker_ssh_agent or self.o.ssh_agent):
@@ -564,7 +573,8 @@ class Launcher:
                 self.check_docker_workbench_binds(record, agent)
         if disabled:
             self.runtime.require_disabled_integrations(self.o.name, ssh_agent=ssh_disabled, docker_socket=docker_disabled,
-                                                       ssh_files=self.o.ssh_files_disabled, record=record)
+                                                       ssh_files=self.o.ssh_files_disabled, gpg_files=gpg_files_disabled,
+                                                       record=record)
         if self.runtime.engine == 'docker':
             return record['Id']
         if not record:
@@ -803,6 +813,8 @@ class Launcher:
         image = prepared.image if prepared else self.o.image
         args = ['--volume', prepared.volume + ':/'] if prepared else []
         self.mount_sources.clear()
+        if self.o.gpg_files_disabled:
+            self.env(args, 'DOCKERFILES_GPG_FILES_DISABLED', '1')
         if not testing and (not self.o.ai or self.o.cname):
             args += ['--name', self.o.name]
         args += self.terminal_options(not testing)
