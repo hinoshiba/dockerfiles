@@ -173,9 +173,9 @@ volumes:
 終了時に削除します。これにより Apple workbench 内から Docker を起動する場合も、
 Docker daemon が同じ絶対パスのマスクを参照できます。
 
-通常の workbench では `docker_socket=n` を指定すると Docker ソケットの共有を省けます。
-指定がない場合は必要な Docker daemon/socket が利用できなければ、原因を表示して
-起動を止めます。
+`docker_socket=n` で Workbench・Claude・Codex を起動すると、ゲスト内の `make` や `sudo make` も Docker ソケットを子に渡さない設定を引き継ぎます。別の Docker context や `DOCKER_HOST` に接続した後も同じです。
+子だけにソケットを渡すには `make target=workbench docker_socket=/var/run/docker.sock` のように、選択した daemon から見えるソケットを明示します。SSH Agent は独立して設定できます。
+通常の起動でソケット共有が有効な場合、必要な daemon/socket が利用できなければランチャーは原因を表示して停止します。
 
 ## 通常の workbench で Docker コマンドの実行先を選ぶ
 

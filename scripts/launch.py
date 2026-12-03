@@ -35,6 +35,8 @@ class Options:
                     'cname', 'daemon', 'cmd', 'autorebuild', 'nocache', 'work_dir',
                     'localimg', 'args', 'ai_build', 'ssh_agent', 'docker_socket', 'docker_ssh_agent'):
             setattr(self, key, os.environ.get('DF_' + key.upper(), ''))
+        if not self.docker_socket and os.environ.get('DOCKER_SOCKET_DISABLED') == '1':
+            self.docker_socket = 'n'
         self.repo = Path(os.environ.get('DF_REPO') or Path(__file__).resolve().parents[1])
         self.home = Path.home()
         self.engine = os.environ.get('DF_ENGINE') or 'auto'

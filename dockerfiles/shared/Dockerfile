@@ -151,6 +151,7 @@ RUN chmod +x /usr/local/bin/exec_user.sh /usr/local/bin/setup_skills.sh /usr/loc
 # ~/.agents/skills, ~/.claude/skills and ~/.codex/skills at container start.
 COPY claude-codex/skills /opt/coding-skills
 
+COPY --chmod=0440 shared/docker-socket-policy /etc/sudoers.d/dockerfiles-docker-socket
 ENTRYPOINT ["/usr/local/bin/exec_user.sh"]
 CMD ["/bin/bash"]
 
@@ -201,4 +202,5 @@ RUN chmod +x /usr/local/bin/exec_user.sh && \
     chmod +x /usr/local/bin/dockerfiles && \
     chmod +x /usr/local/bin/docker-with-make-config.sh
 
+COPY --chmod=0440 shared/docker-socket-policy /etc/sudoers.d/dockerfiles-docker-socket
 ENTRYPOINT ["/usr/local/bin/exec_user.sh"]
