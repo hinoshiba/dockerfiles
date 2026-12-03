@@ -337,7 +337,7 @@ class Runtime:
             if workbench:
                 if workbench[1] and self._has_installed_workbench_pin(image, workbench[1]):
                     return
-                if self._apple_pull_has_download_limit:
+                if self.apple_registry_matches_reference(image) and self._apple_pull_has_download_limit:
                     selection.extend(["--max-concurrent-downloads", "6"])
         return self.call(["image", "pull", *selection, image])
 

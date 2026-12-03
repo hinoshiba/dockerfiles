@@ -409,13 +409,15 @@ class RuntimeTests(unittest.TestCase):
         for candidate in valid + invalid:
             expected = ["inspect"] if candidate in valid else ["inspect", "pull"]
             # These cases isolate how the native inspect record proves a cache hit.
-            with self.subTest(candidate=candidate), patch.dict(runtime.__dict__, _apple_pull_has_download_limit=True), patch.object(runtime, "call",
-                    return_value=completed(json.dumps([candidate]))) as call:
+            with self.subTest(candidate=candidate), patch.object(runtime, 'apple_registry_matches_reference', return_value=True), \
+                    patch.dict(runtime.__dict__, _apple_pull_has_download_limit=True), \
+                    patch.object(runtime, "call", return_value=completed(json.dumps([candidate]))) as call:
                 runtime.pull(image, for_run=True)
                 self.assertEqual([event.args[0][1] for event in call.call_args_list], expected)
         for result in (completed("not found", 1), completed("[]"), completed("invalid JSON"),
                        subprocess.TimeoutExpired("inspect", 10)):
-            with self.subTest(result=result), patch.dict(runtime.__dict__, _apple_pull_has_download_limit=True), \
+            with self.subTest(result=result), patch.object(runtime, 'apple_registry_matches_reference', return_value=True), \
+                    patch.dict(runtime.__dict__, _apple_pull_has_download_limit=True), \
                     patch.object(runtime, "call", side_effect=[result, completed()]) as call:
                 runtime.pull(image, for_run=True)
                 self.assertEqual(call.call_args.args[0], ["image", "pull", "--platform", "linux/arm64",
@@ -453,6 +455,7 @@ class RuntimeTests(unittest.TestCase):
                 (subprocess.TimeoutExpired('container', 3), False)]:
             runtime = self.apple()
             with self.subTest(probe=help_result), patch.dict(os.environ, CONTAINER_DEFAULT_PLATFORM=''), \
+                    patch.object(runtime, 'apple_registry_matches_reference', return_value=True), \
                     patch.object(runtime, 'call', side_effect=[help_result, completed(), completed()]) as call:
                 runtime.pull(image, for_run=True)
                 runtime.pull(qualified, for_run=True)
@@ -462,12 +465,24 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(call.call_args_list[0].kwargs, dict(capture=True, check=False, timeout=3))
                 self.assertEqual(call.call_args_list[1].kwargs, {})
 
+    def test_short_workbench_on_an_unconfirmed_registry_keeps_the_native_limit(self):
+        runtime = self.apple()
+        image = 'hinoshiba/workbench:latest'
+        with patch.dict(os.environ, CONTAINER_DEFAULT_PLATFORM=''), \
+                patch.object(runtime, 'apple_registry_matches_reference', return_value=False) as registry, \
+                patch.object(runtime, 'call') as call:
+            runtime.pull(image, for_run=True)
+            registry.assert_called_once_with(image)
+            call.assert_called_once_with(['image', 'pull', '--platform', 'linux/arm64', image])
+
     def test_verified_local_pin_skips_help_and_rate_limit_is_not_retried(self):
         runtime = self.apple()
         image = 'docker.io/hinoshiba/workbench@sha256:' + 'a' * 64
         with patch.dict(os.environ, CONTAINER_DEFAULT_PLATFORM=''), \
-                patch.object(runtime, '_has_installed_workbench_pin', return_value=True), patch.object(runtime, 'call') as call:
+                patch.object(runtime, '_has_installed_workbench_pin', return_value=True), \
+                patch.object(runtime, 'apple_registry_matches_reference') as registry, patch.object(runtime, 'call') as call:
             runtime.pull(image, for_run=True)
+            registry.assert_not_called()
             call.assert_not_called()
         failure = subprocess.CalledProcessError(1, 'image pull', stderr='429 Too Many Requests')
         with patch.dict(os.environ, CONTAINER_DEFAULT_PLATFORM=''), \
