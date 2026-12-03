@@ -75,6 +75,7 @@ $ make target=python mount=/home/john/src/pythoncodes/
 `localimg=y` は選択した実行環境でビルドしてから起動し、pull は行いません。
 `nocache=n` はビルドキャッシュを有効化します（従来どおり、未指定時は `--no-cache`）。
 `autorebuild=n` は週番号の代わりに `latest` をビルドの世代識別に使用します。
+Apple のビルド記録は、レジストリを含むリポジトリ名ごとに保存します。既定レジストリを切り替えると、切り替え先でビルドした記録を使います。旧形式の記録は参照しないため、更新後の最初のビルドは各リポジトリで 1 回実行されます。短縮名の既定レジストリを確認できない環境では毎回ビルドします。`creater=<registry>/<namespace>` で明示すると記録を再利用できます。
 
 workbench の `cmd` は従来どおり Bash のコマンドとして評価します。
 `cmd='echo "$HOME"; id -u; echo "$$"'` のように外側を単引用符で囲むと、
