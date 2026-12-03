@@ -296,12 +296,14 @@ class Session:
 
     async def execute(self, reader, writer, interactive, command):
         name = 'df-native-' + uuid.uuid4().hex
+        # The offline child uses a pinned local image and explicit guest variables.
+        # An older Apple CLI must never resolve image environment entries from the Mac shell.
         process = await asyncio.create_subprocess_exec(
             self.binary, 'run', '--progress', 'none', '--rm', '--network', 'none',
             '--label', f'io.github.hinoshiba.native-session={self.session_id}',
             '--platform', 'linux/arm64', '--cpus', '1', '--memory', self.memory, '--name', name, *command,
             stdin=asyncio.subprocess.PIPE if interactive else subprocess.DEVNULL,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, env={})
         output_bytes = 0
         output_lock = asyncio.Lock()
 

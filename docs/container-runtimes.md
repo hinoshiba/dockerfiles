@@ -230,7 +230,7 @@ docker run --rm --network none --read-only -v '/absolute/project:/workspace:ro' 
 - 同じセッションに別の Mac 端末から `make attach target=workbench cname=offline` で参加できます。最初のシェルを終了するか、`make stop target=workbench cname=offline` を実行すると、VM、セッション用ソケット、固定 digest の一時参照を片付けます。既存の同名コンテナがある場合は別の名前を指定します。
 - Apple で扱うのは `run --rm --network none --read-only IMAGE [引数...]` です。`-i`（パイプ・ファイル入力）、`-e KEY=value`、`-w /dir`、指定済みプロジェクトの `-v "<dir>:/workspace:ro"` に対応します。書き込み用の一時ルートが必要なら、Mac の起動時に `native_writable=y` を指定すると `--read-only` を省略できます。書き込み分は VM の終了まで Mac のディスクを使用します。
 - 名前付き・バックグラウンドの子、TTY、任意のマウント、通常のネットワーク、Compose、ビルド、devcontainers、未登録イメージ、Docker コンテキストやグローバルオプションを使う処理は、その引数のまま Docker CLI に渡します。デーモンが必要な処理には Docker ソケットまたは明示した Docker の接続先が必要です。Apple が受理した処理は一度だけ実行し、終了コードと出力を呼び出し元に返します。
-- Mac の仲介処理はこの workbench の専用 Unix ソケットで受け付けます。子 VM は Linux arm64、CPU 1 個、メモリは既定 256 MiB、同時 1 個、1 回 120 秒まで。標準入力、および標準出力と標準エラーの合計はそれぞれ 16 MiB までです。上限に達した処理はエラーを返します。子への Agent、Docker ソケット、ホスト環境の自動転送はありません。プロジェクトの読み取り許可は開いたディレクトリの inode に固定し、Mac 側でそのパスが置き換わっても元のディレクトリを指します。対応する inode パスを提供しないボリュームは起動時にエラーになります。
+- Mac の仲介処理はこの workbench の専用 Unix ソケットで受け付けます。子 VM は Linux arm64、CPU 1 個、メモリは既定 256 MiB、同時 1 個、1 回 120 秒まで。標準入力、および標準出力と標準エラーの合計はそれぞれ 16 MiB までです。上限に達した処理はエラーを返します。子 VM を起動する Mac 側の `container run` には空のプロセス環境を渡します。子にはイメージ自身の環境設定と明示した `-e 名前=値` が入り、SSH Agent や Docker ソケットは自動共有されません。プロジェクトの読み取り許可は開いたディレクトリの inode に固定し、Mac 側でそのパスが置き換わっても元のディレクトリを指します。対応する inode パスを提供しないボリュームは起動時にエラーになります。
 
 Apple container 1.0.0 の tmpfs はマウントオプションを指定できません。通常の `docker run --tmpfs` は Docker に委譲します。[Apple container の tmpfs 解析](https://github.com/apple/container/blob/1.0.0/Sources/Services/ContainerAPIService/Client/Parser.swift#L332-L339)
 
