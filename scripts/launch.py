@@ -178,9 +178,9 @@ class Launcher:
         if self.runtime.engine == 'apple':
             self.use_apple_agent(source)
             args.append('--ssh')
-            if self.o.autorm and (self.o.ssh_agent or configured):
-                # Remember the chosen path without disclosing the host path in the guest.
-                args.extend(['--label', SSH_SOURCE_LABEL + '=' + hashlib.sha256(os.fsencode(source)).hexdigest()])
+            # Even an auto-removed VM can be reattached while it is running.
+            fingerprint = hashlib.sha256(os.fsencode(source)).hexdigest()
+            args.extend(['--label', SSH_SOURCE_LABEL + '=' + fingerprint])
         else:
             # The daemon source may belong to another VM and need not exist locally.
             if not daemon_source and platform.system() != 'Darwin' and not is_socket(source):
@@ -291,10 +291,19 @@ class Launcher:
         source = self.o.home / '.ssh'
         if not source.is_dir() or any(parent in masked for parent in (destination, *destination.parents)):
             return
+
+        def writable(entry, info):
+            # A writable link would grant write access to another host path.
+            return (writable_known_hosts and entry.name == 'known_hosts'
+                    and stat.S_ISREG(info.st_mode) and info.st_nlink == 1)
+
         if self.runtime.engine != 'apple':
             self.mount(args, source, destination, readonly=True)
-            if writable_known_hosts and (source / 'known_hosts').is_file():
-                self.mount(args, source / 'known_hosts', destination / 'known_hosts')
+            if writable_known_hosts:
+                known_hosts = source / 'known_hosts'
+                with contextlib.suppress(FileNotFoundError):
+                    if writable(known_hosts, known_hosts.lstat()):
+                        self.mount(args, known_hosts, destination / known_hosts.name)
             return
 
         # Apple uses a file's parent as a virtiofs holding share. Binding the
@@ -306,12 +315,11 @@ class Launcher:
         for entry in entries:
             if destination / entry.name in masked:
                 continue
-            mode = entry.lstat().st_mode
-            if stat.S_ISLNK(mode):
+            info = entry.lstat()
+            if stat.S_ISLNK(info.st_mode):
                 links[entry.name] = os.readlink(entry)
-            elif stat.S_ISREG(mode) or stat.S_ISDIR(mode):
-                writable = writable_known_hosts and entry.name == 'known_hosts' and stat.S_ISREG(mode)
-                self.mount(args, entry, destination / entry.name, readonly=not writable)
+            elif stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode):
+                self.mount(args, entry, destination / entry.name, readonly=not writable(entry, info))
         self.env(args, 'DOCKERFILES_APPLE_SSH_LINKS', json.dumps(links))
 
     def workbench_options(self, args):
@@ -575,11 +583,11 @@ class Launcher:
         if self.o.ssh_agent and not ssh_disabled:
             if not config['ssh']:
                 raise RuntimeError('Existing container was created without an SSH agent; use a new cname')
-            self.check_saved_agent(config, os.path.abspath(self.o.ssh_agent))
+            self.check_saved_agent(config, os.path.abspath(self.o.ssh_agent), explicit=True)
         return self.o.name
 
     @staticmethod
-    def check_saved_agent(config, source):
+    def check_saved_agent(config, source, *, explicit=False):
         expected = (config.get('labels') or {}).get(SSH_SOURCE_LABEL)
         if expected:
             matches = source and hashlib.sha256(os.fsencode(source)).hexdigest() == expected
@@ -587,8 +595,13 @@ class Launcher:
             # Older images recorded the source of the forwarded IdentityAgent alias.
             env = dict(item.split('=', 1) for item in config['initProcess']['environment'] if '=' in item)
             alias = env.get('SSH_AGENT_ALIAS')
-            matches = all(source and os.path.realpath(m['source']) == os.path.realpath(source)
-                          for m in config['mounts'] if m['destination'] == alias)
+            if not alias:
+                if explicit:
+                    raise RuntimeError('Existing container has no recorded SSH agent source; use a new cname to select ssh_agent')
+                # A legacy container without an alias selected the ambient agent on restart.
+                return
+            sources = [m['source'] for m in config['mounts'] if m['destination'] == alias]
+            matches = len(sources) == 1 and source and os.path.realpath(sources[0]) == os.path.realpath(source)
         if not matches:
             raise RuntimeError('Set ssh_agent to the socket selected for this retained container, or use a new cname')
 

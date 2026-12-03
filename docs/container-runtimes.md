@@ -61,7 +61,7 @@ python3 tests/benchmark-apple-start.py --checkout "$PWD" \
 | `~/.shared_cache` | bash 履歴、Vim、screen の永続化 | 読み書き |
 | `~/Downloads` | ダウンロードした資料の参照 | 読み取り専用 |
 | `~/.ssh` | SSH 設定 | 読み取り専用 |
-| `~/.ssh/known_hosts` | 接続先ホスト鍵の記録 | 読み書き |
+| `~/.ssh/known_hosts` | 接続先ホスト鍵の記録 | 単独の通常ファイルは読み書き、リンクは読み取り専用 |
 | `~/.gnupg` 内の指定したファイル・ディレクトリ | GPG 鍵・信頼情報 | 読み取り専用 |
 | `~/.gitconfig` | コンテナの Git 設定の初期値 | 読み取り専用 |
 | `~/.docker.credential.gpg`、`~/.screen_layout` | Docker 認証・screen 設定 | 読み取り専用 |
@@ -166,6 +166,7 @@ volumes:
 
 保持した Apple VM を再起動するときは `make start target=workbench cname=<名前>` を使います。
 ランチャーは起動のたびに Mac 側の Agent を選び、ゲストは新しいソケットのアクセス権を設定します。
+名前付き VM への再接続で `ssh_agent=<path>` を指定すると、初回と同じソケットパスであることを確認します。別の Agent を使う場合や、古い VM で元のパスを確認できない場合は別の `cname` で起動してください。
 初回に `ssh_agent=<path>` を明示し、通常の SSH 設定からそのパスを選べない場合は、再起動にも同じ引数を指定してください。[Apple の SSH 転送元選択](https://github.com/apple/container/blob/1.0.0/Sources/Services/RuntimeLinux/Server/RuntimeService.swift#L74-L87)
 
 `.ai-ignore` 用の一時マスクは、共有する `~/.shared_cache` 内に作成し、AI コンテナの
