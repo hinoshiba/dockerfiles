@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 
-from oci_registry import MANIFEST, Registry, digest
+from oci_registry import MANIFEST, InvalidImageEnvironment, Registry, digest, validated_execution_config
 
 
 IMAGES = ('workbench', 'claude-codex')
@@ -34,6 +34,7 @@ def resolve_image(repository):
     selected = matches[0]
     manifest = registry.json('manifests', selected)
     config = registry.json('blobs', manifest['config'])
+    validated_execution_config(config)
     if (config['os'], config['architecture']) != ('linux', 'arm64'):
         raise ValueError('The selected OCI config is not Linux arm64')
     return repository + '@' + digest(selected['digest']), digest(manifest['config']['digest'])
@@ -202,7 +203,7 @@ def main():
 if __name__ == '__main__':
     try:
         sys.exit(main())
-    except CheckError as error:
+    except (CheckError, InvalidImageEnvironment) as error:
         sys.exit(str(error))
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
         # The scanner/registry can supply arbitrary strings. Print the error category only.

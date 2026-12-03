@@ -23,6 +23,27 @@ def digest(value):
     return value
 
 
+class InvalidImageEnvironment(ValueError):
+    """Safe to report without including image-supplied environment data."""
+
+
+def validated_execution_config(image):
+    if not isinstance(image, dict):
+        raise InvalidImageEnvironment('Expected an OCI image config object')
+    execution = image.get('config')
+    if execution is None:
+        return {}
+    if not isinstance(execution, dict):
+        raise InvalidImageEnvironment('Expected an OCI execution config object')
+    environment = execution.get('Env')
+    if environment is None:
+        return execution
+    if not isinstance(environment, list) or any(not isinstance(entry, str) or entry.find('=') < 1 for entry in environment):
+        # Old Apple CLIs may fill a bare name from the host when launching.
+        raise InvalidImageEnvironment('OCI config.Env entries must be NAME=VALUE strings')
+    return execution
+
+
 class SecureRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         target = urlsplit(newurl)

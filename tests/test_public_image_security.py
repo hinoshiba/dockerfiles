@@ -101,6 +101,27 @@ class PublicImageSecurityTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     check.resolve_image('hinoshiba/workbench')
 
+    def test_oci_environment_allows_absent_values_and_never_prints_invalid_entries(self):
+        descriptor = dict(mediaType=check.MANIFEST, digest=REF.partition('@')[2],
+                          platform=dict(os='linux', architecture='arm64'))
+        registry = Mock()
+        registry.tagged_index.return_value = dict(manifests=[descriptor])
+        allowed = ({}, {'config': None}, {'config': {}}, {'config': {'Env': None}}, {'config': {'Env': []}},
+                   {'config': {'Env': ['EMPTY=', 'VALUE=a=b', 'key.with-dash=value', 'VALUE=two']}})
+        rejected = ({'config': []}, {'config': {'Env': 'PRIVATE_FIXTURE=value'}}, {'config': {'Env': [1]}},
+                    {'config': {'Env': ['PRIVATE_FIXTURE']}}, {'config': {'Env': ['=PRIVATE_FIXTURE']}})
+        for settings in (*allowed, *rejected):
+            registry.json.reset_mock()
+            registry.json.side_effect = [dict(config=dict(digest=CONFIG)), dict(os='linux', architecture='arm64', **settings)]
+            with self.subTest(settings=settings), patch.object(check, 'Registry', return_value=registry):
+                if settings in allowed:
+                    self.assertEqual(check.resolve_image('hinoshiba/workbench'), (REF, CONFIG))
+                else:
+                    with self.assertRaises(check.InvalidImageEnvironment) as error:
+                        check.resolve_image('hinoshiba/workbench')
+                    self.assertNotIn('PRIVATE_FIXTURE', str(error.exception))
+            self.assertEqual(registry.json.call_count, 2)
+
     def test_reviewed_identities_match_both_scanned_baselines(self):
         data = json.loads(check.BASELINE.read_bytes())
         for name in check.IMAGES:
