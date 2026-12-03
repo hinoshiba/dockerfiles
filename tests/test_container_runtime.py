@@ -603,11 +603,13 @@ class RuntimeTests(unittest.TestCase):
         private = 'private.test:5000/hinoshiba/workbench'
         local = 'localhost-registry/hinoshiba/workbench'
         registry_hub = 'registry-1.docker.io/hinoshiba/workbench'
-        targets = [hub, registry_hub, private, local, 'hinoshiba/workbench', private + '-other']
+        ipv6 = '[::1]:5000/hinoshiba/workbench'
+        targets = [hub, registry_hub, private, local, ipv6, 'hinoshiba/workbench', private + '-other']
         cases = [('hinoshiba', 'private.test:5000', private), ('hinoshiba', 'docker.io', hub),
                  ('hinoshiba', 'registry-1.docker.io', registry_hub), ('hinoshiba', '', None),
                  ('hinoshiba', 'https://private.test/path', None),
-                 ('private.test:5000/hinoshiba', '', private), ('localhost-registry/hinoshiba', '', local)]
+                 ('private.test:5000/hinoshiba', '', private), ('localhost-registry/hinoshiba', '', local),
+                 ('[::1]:5000/hinoshiba', '', ipv6)]
         for owner, domain, expected in cases:
             with self.subTest(owner=owner, domain=domain), tempfile.TemporaryDirectory() as directory, patch.dict(
                     os.environ, HOME=directory, DF_REPO=directory, DF_TARGET='workbench', DF_CREATER=owner):
@@ -619,7 +621,14 @@ class RuntimeTests(unittest.TestCase):
                 for ref in refs:
                     layer = apple_rootfs.descriptor(ref.encode(), apple_rootfs.LAYER)
                     apple_rootfs.Delivery(None, layer, 8192, 4096, {}).remember(ref, cache)
+                stamp_dir = Path(directory) / '.mtx'
+                stamp_dir.mkdir()
+                stamp = stamp_dir / ('apple.workbench.' + owner.replace('/', '_') + '.week')
+                neighbor = stamp_dir / 'apple.workbench.another.week'
+                stamp.touch()
+                neighbor.touch()
                 arguments = []
+
                 def cli(argv, **kwargs):
                     arguments.append(argv)
                     if argv[:2] == ['system', 'property']:
@@ -640,6 +649,8 @@ class RuntimeTests(unittest.TestCase):
                 deletes = [argv for argv in arguments if argv[:2] == ['image', 'delete']]
                 self.assertEqual(deletes, [['image', 'delete', '--force', expected + ':latest']] if expected else [])
                 self.assertEqual(sum(argv[:2] == ['system', 'property'] for argv in arguments), int(owner == 'hinoshiba'))
+                self.assertEqual(stamp.exists(), expected is None)
+                self.assertTrue(neighbor.exists())
                 for ref, origin in zip(refs, (hub, private)):
                     cache_origin = hub if expected == registry_hub else expected
                     self.assertEqual(apple_rootfs.reference_path(cache, ref).exists(), origin != cache_origin)
