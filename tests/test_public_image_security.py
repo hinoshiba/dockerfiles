@@ -24,7 +24,7 @@ def example():
     python = dict(Class='lang-pkgs', Type='python-pkg', Target='Python', Packages=[
         dict(Name='pip', Version='2', FilePath='usr/local/lib/python3.14/site-packages/pip-2.dist-info/METADATA')])
     compose = dict(Class='lang-pkgs', Type='gobinary', Target='usr/libexec/docker/cli-plugins/docker-compose',
-                   Packages=[dict(Name='example.invalid/module/v9', Version='v9.0.0', Relationship='root')])
+                   Packages=[dict(Name='github.com/docker/compose/v9', Version='v9.0.0', Relationship='root')])
     return dict(SchemaVersion=2, Trivy=dict(Version=check.TRIVY_VERSION), ArtifactType='container_image',
                 ArtifactName=REF, Metadata=dict(ImageID=CONFIG, ImageConfig=dict(os='linux', architecture='arm64')),
                 Results=[os_group, packages, python, compose])
@@ -90,8 +90,14 @@ class PublicImageSecurityTests(unittest.TestCase):
                     with self.assertRaisesRegex(check.CheckError, component):
                         check.read_findings(report, REF, CONFIG)
         report = example()
-        report['Results'][3]['Packages'] = [dict(Name='stdlib', Version='1', Relationship='direct')]
-        with self.assertRaisesRegex(check.CheckError, 'Docker Compose'):
+        for name, relationship in (('stdlib', 'direct'), ('example.invalid/another-module/v5', 'root'),
+                                   ('github.com/docker/compose/v2', 'direct')):
+            with self.subTest(name=name, relationship=relationship):
+                report['Results'][3]['Packages'] = [dict(Name=name, Version='1', Relationship=relationship)]
+                with self.assertRaisesRegex(check.CheckError, 'Docker Compose'):
+                    check.read_findings(report, REF, CONFIG)
+        for name in ('github.com/docker/compose', 'github.com/docker/compose/v16'):
+            report['Results'][3]['Packages'] = [dict(Name=name, Version='new', Relationship='root')]
             check.read_findings(report, REF, CONFIG)
 
     def test_secret_matches_at_every_severity_report_only_rule_and_count(self):

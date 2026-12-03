@@ -92,7 +92,8 @@ def inventory_component(group):
         return 'pip'
     if analyzer == 'gobinary' and re.fullmatch(r'/?usr/(?:local/)?lib(?:exec)?/docker/cli-plugins/docker-compose',
                                               group.get('Target', '')):
-        if any(p.get('Relationship') == 'root' and p['Name'] != 'stdlib' for p in packages):
+        if any(p.get('Relationship') == 'root' and re.fullmatch(r'github\.com/docker/compose(?:/v[0-9]+)?', p['Name'])
+               for p in packages):
             return 'Docker Compose'
     return None
 
