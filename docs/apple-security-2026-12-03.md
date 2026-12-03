@@ -114,3 +114,31 @@ HIGH・CRITICAL の新規指摘または昇格、および全重大度の秘密�
 検出件数を比較する前に、OS パッケージ、イメージにインストールされた npm と pip、Docker Compose CLI プラグインの Go モジュールがスキャン結果に含まれることを確認する。欠けている場合はその対象名を表示してジョブを終了する。すべての対象を確認できた場合は、脆弱性がゼロの結果や、更新で解消した指摘を通常どおり報告する。
 
 初期の基準は上記の両イメージを 2026-12-03 01:13 UTC 更新の DB で測定した結果で、各 Critical 26件・High 348件・秘密0件だった。各画像の計測済み manifest digest は基準ファイルに含まれる。基準を更新するときは新しい場所・ID・重大度と修正可能性を個別に確認し、その画像の実測結果だけを登録する。開発用ヘッダー、npm、Compose の適用条件は上の実機評価と追跡 Issue を参照。[基準ファイル](public-image-findings.json)・[npm の追跡](https://github.com/hinoshiba/dockerfiles/issues/512)・[Compose の追跡](https://github.com/hinoshiba/dockerfiles/issues/516)
+
+## 名前付きセッションと配布版の最終確認
+
+ビルド元 `6944b64` の公式配布について、両アーキテクチャのビルド、昇格、Apple 準備済みボリュームの公開が成功した。Mac に取得した AI イメージの一般ユーザー用スクリプトと、起動・再接続で共用する `ai-session.sh` の SHA-256 は当該コミットのソースと一致した。後者は `ac423b167b335d0e04e65c8fce4636dad5969f7a75198b2cdbd9676eeae91ee7`。[公式の公開記録](https://github.com/hinoshiba/dockerfiles/actions/runs/47087599358)
+
+| イメージ | Apple 用ディスクを含む最終 index | 動作確認した linux/arm64 manifest |
+| --- | --- | --- |
+| Workbench | `sha256:e809714797cacea913a29e569c86028c918bf3a8277361a40df102860e9705c4` | `sha256:5652ba441baa16fb60e6c9dac9d01a667e3e76359d19735e881b89733f58d58d` |
+| Claude/Codex | `sha256:a4ca0b9a381318a25ee1e769453ae57898db8cccc95e8122f5d203aab641e00f` | `sha256:beef48e41b6bf8854d3a1249155c63977bfd231a3c2708c3ce72f97933d1e6e7` |
+
+Apple と Docker で Claude と Codex の名前付きセッションをそれぞれ起動した。4通りとも `make attach` が一般ユーザーの UID・HOME・作業ディレクトリ・CLI の PATH と空白を含む引数を引き継いだ。別々の使い捨て鍵で、選択した Agent でのみ署名できることを確認した。通常の作業場所とは別に渡したマウントを読めて、Docker サーバーも応答した。Docker ソケット、daemon 側の SSH ソケット、追加マウントを個別に変えた計12回は、ゲスト内でコマンドを実行する前に拒否された。その直後に元の指定で再接続でき、明示した `root=y` では UID 0 になった。[起動ユーザーの修正](https://github.com/hinoshiba/dockerfiles/pull/556)・[実機受け入れ手順](apple-acceptance.md)
+
+この試験で Docker Desktop が `/var/run/docker.sock` を作成時と実効マウントの両方で `/run/host-services/docker.proxy.sock` と報告するケースが見つかった。元の指定を検証できず正当な再接続も拒否していた。修正版では2通りの Docker セッションが実際にこの変換を受け、同一指定での再接続と別指定の拒否が両立した。以前に作ったコンテナで元のパスを区別できない場合は、新しい `cname` で起動する。[Docker Desktop への対応](https://github.com/hinoshiba/dockerfiles/pull/577)
+
+生成プロジェクト向け SSH 修正を含む Workbench（ビルド元 `bab9a09`、arm64 manifest `sha256:b2f32f136ba61f3a652ee218a603d34e1931cdaf61d3483e5e6418a2022428c2`）を両エンジンに取得し、上記の公開 AI と組み合わせて `tests/apple_runtime_smoke.py` 全体が成功した。Apple Workbench → Docker の読み書き・読み取り専用マウント、Compose、Dev Containers、生成プロジェクト、入れ子の Make を実行した。生成プロジェクトでは通常の Agent 転送を使いながら、Git 接続先ごとの `IdentityAgent none` や別の設定も維持できる。既存プロジェクトには生成済み Makefile の更新が必要。Claude ランチャーの既定は後続のホスト側修正で `claude` となり、利用者・管理者が設定した権限モードが有効になる。[Workbench の公開記録](https://github.com/hinoshiba/dockerfiles/actions/runs/47093089555)・[SSH の実機検証](https://github.com/hinoshiba/dockerfiles/pull/575#issuecomment-7376156743)・[Claude 既定コマンド](https://github.com/hinoshiba/dockerfiles/pull/579)
+
+公開イメージの検査では Ubuntu に加え、npm・pip・Compose のパッケージ一覧がそろっていることを確認する。修正済みの検査を配布後に実行し、両ジョブが成功した。PR のマージ前には `python3 scripts/checked_pr_head.py <PR番号> --reviewed-head <SHA>` で、実際の macOS・Ubuntu の実行結果とビルド計画を照合できる。PR #556 の初回では macOS ランナーのキャンセルを通常の CLI 判定で見落としてマージした。同一 SHA の再実行と統合後の実行は成功し、新しいチェックは最初の証跡を拒否した。[配布後のスキャン](https://github.com/hinoshiba/dockerfiles/actions/runs/47092482804)・[macOS の再実行](https://github.com/hinoshiba/dockerfiles/actions/runs/47082609233/attempts/2)・[チェックの導入](https://github.com/hinoshiba/dockerfiles/pull/570)
+
+### 両 CLI と4プラグインを空の環境から使うまで
+
+`6944b64` の AI 配布版でも、各回空の Apple ストアと HOME から通常のフォアグラウンド起動を行い、Codex 0.173.0 と Claude Code 2.1.335 の完了、4プラグインのオフライン操作を確認した。次の時間は Make 起動から各条件を満たすまでの3回の中央値。レジストリ検査用のメタデータのみテスト側で再利用し、製品側のキャッシュは毎回空にした。
+
+| 起動順 | 両 CLI のコマンドが終了 | 4プラグインの検査が終了 |
+| --- | ---: | ---: |
+| Codex → Claude | 40.175秒 | 40.680秒 |
+| Claude → Codex | 39.512秒 | 40.013秒 |
+
+同じ arm64 イメージを通常 OCI で起動する公開直後の状態と、準備済みディスクを選ぶ状態との別実験では、両方のコマンド完了が Codex 先行で 75.397 → 38.616秒、Claude 先行で 72.195 → 38.722秒だった。準備済みディスクをすでに使っている状態からさらに50%短縮する目標は継続している。[Codex 先行の実測](benchmarks/apple-security-2026-12-03/integrated-6944b64-codex.json)・[Claude 先行の実測](benchmarks/apple-security-2026-12-03/integrated-6944b64-claude.json)・[配布方式だけを比較した12試行](https://github.com/hinoshiba/dockerfiles/pull/564)・[残る起動時間](https://github.com/hinoshiba/dockerfiles/issues/487)
