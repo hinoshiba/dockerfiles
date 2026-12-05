@@ -514,6 +514,11 @@ class Launcher:
             # Preserve workbench's existing shell-command semantics, including
             # pipes/redirects, while retaining quotes rather than joining argv.
             command = ['/bin/bash', '-c', self.o.cmd] if self.o.cmd else []
+            if self.o.explicit_work_dir:
+                # Published user entrypoints change to HOME after the engine applies
+                # --workdir. Enter an explicitly selected directory as the guest user.
+                command = ['/bin/bash', '-c', 'cd -- "$1" && shift && exec "$@"',
+                           'workbench', self.o.work_dir, *(command or ['/bin/bash'])]
             return (['/usr/local/bin/exec_user.sh'] if attach else []) + command
         command = shlex.split(self.o.cmd) if self.o.cmd else []
         command = command or ['/bin/bash']
@@ -1160,8 +1165,11 @@ class Launcher:
         options = self.terminal_options()
         if self.o.ai and self.o.gpg_files_disabled:
             self.env(options, 'DOCKERFILES_GPG_FILES_DISABLED', '1')
-        if self.o.target == 'workbench' and self.o.docker_backend == 'docker':
-            options += ['--env', 'WORKBENCH_DOCKER_BACKEND=docker']
+        if self.o.target == 'workbench':
+            if self.o.root:
+                self.env(options, 'WORKBENCH_ROOT', '1')
+            if self.o.docker_backend == 'docker':
+                self.env(options, 'WORKBENCH_DOCKER_BACKEND', 'docker')
         self.runtime.exec(options, [checked_container, *self.command(attach=True)])
 
     def ensure_runtime(self, action):
