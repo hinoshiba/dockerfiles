@@ -74,6 +74,14 @@ check:
 	$(PYTHON) -m unittest discover -s tests -p 'test_*.py' -v
 	@set -e; for script in dockerfiles/shared/*.sh dockerfiles/workbench/exec_user.sh dockerfiles/workbench/scripts/*.sh dockerfiles/claude-codex/*.sh tests/*.sh; do bash -n "$$script"; done
 
+# Engine-specific parents execute exactly the same nested-Docker assertions.
+.PHONY: check-workbench-docker check-workbench-apple
+check-workbench-docker:
+	$(PYTHON) tests/workbench_engine_parity.py --engine docker --image "$${DOCKER_WORKBENCH_IMAGE:-hinoshiba/workbench:latest}"
+
+check-workbench-apple:
+	$(PYTHON) tests/workbench_engine_parity.py --engine apple --image "$$APPLE_WORKBENCH_IMAGE" --docker-image "$${DOCKER_WORKBENCH_IMAGE:-$$APPLE_WORKBENCH_IMAGE}"
+
 check-apple:
 	$(PYTHON) tests/workbench-screen-smoke.py --image "$$APPLE_WORKBENCH_IMAGE"
 	$(PYTHON) tests/native-workbench-smoke.py --image "$$APPLE_WORKBENCH_IMAGE" --child-image "$$APPLE_MASK_IMAGE"
@@ -97,5 +105,6 @@ help:
 	  '  ssh_files=n             Omit host SSH files while retaining agent forwarding' \
 	  '  docker_ssh_agent=<path>   SSH agent source visible to nested Docker daemon' \
 	  'make check-apple           Run live Apple and nested Docker checks using local images' \
+	  'make check-workbench-docker / check-workbench-apple   Check nested Docker, SSH and file sharing' \
 	  'make check-mac-security    Check local Mac component versions against selected advisories' \
 	  'make install / check / help; see docs/options.md and docs/container-runtimes.md'

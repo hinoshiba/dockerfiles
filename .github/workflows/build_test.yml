@@ -97,6 +97,9 @@ jobs:
         uses: ./.github/actions/verify-composite-image
         with:
           image: workbench
+      - name: Verify Make and nested Docker with the newly built Workbench
+        if: contains(matrix.images, 'workbench')
+        run: make check-workbench-docker DOCKER_WORKBENCH_IMAGE="$MYNAME/workbench:latest"
       - name: Verify Claude and Codex
         # The two smoke suites used to be separate jobs with fail-fast disabled.
         if: >-

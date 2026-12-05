@@ -1,0 +1,29 @@
+name: Workbench engine parity
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'Makefile'
+      - 'scripts/**'
+      - 'tests/apple_runtime_smoke.py'
+      - 'tests/workbench_engine_parity.py'
+      - 'tests/workbench-engine-parity.sh'
+      - '.github/workflows/workbench_parity.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      DOCKER_WORKBENCH_IMAGE: hinoshiba/workbench:202648@sha256:a840d221d88d8e6d5e33f0461b09cdc3a5347c9c3621a393244f13f96b5b2831
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Load the published amd64 Workbench
+        run: docker pull "$DOCKER_WORKBENCH_IMAGE"
+      - name: Exercise Make across parent and child containers
+        run: make check-workbench-docker
