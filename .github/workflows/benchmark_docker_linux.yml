@@ -1,0 +1,46 @@
+name: Docker Workbench cold start
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/benchmark_docker_linux.yml'
+      - 'tests/benchmark-docker-linux.py'
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [historical, current]
+        trial: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Check out last master before Apple support
+        if: matrix.source == 'historical'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: 77a137c6d1b92c859c4bf77940b371d641a48d28
+          path: historical
+          persist-credentials: false
+      - name: Measure first and repeat commands
+        env:
+          SOURCE: ${{ matrix.source }}
+        run: |
+          checkout="$GITHUB_WORKSPACE"
+          tag='202648@sha256:a840d221d88d8e6d5e33f0461b09cdc3a5347c9c3621a393244f13f96b5b2831'
+          if [ "$SOURCE" = historical ]; then
+            checkout="$GITHUB_WORKSPACE/historical"
+            tag='202643@sha256:de166e337d0de6626940ab683a935fa5a02a1f8553f15f882588c8a566fd8ac5'
+          fi
+          python3 tests/benchmark-docker-linux.py --checkout "$checkout" --tag "$tag" --output "$RUNNER_TEMP/timing.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: timing-${{ matrix.source }}-${{ matrix.trial }}
+          path: ${{ runner.temp }}/timing.json
