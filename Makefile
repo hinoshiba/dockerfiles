@@ -78,9 +78,11 @@ check:
 .PHONY: check-workbench-docker check-workbench-apple
 check-workbench-docker:
 	$(PYTHON) tests/workbench_engine_parity.py --engine docker --image "$${DOCKER_WORKBENCH_IMAGE:-hinoshiba/workbench:latest}"
+	$(PYTHON) tests/workbench-command-smoke.py --engine docker --image "$${DOCKER_WORKBENCH_IMAGE:-hinoshiba/workbench:latest}"
 
 check-workbench-apple:
 	$(PYTHON) tests/workbench_engine_parity.py --engine apple --image "$$APPLE_WORKBENCH_IMAGE" --docker-image "$${DOCKER_WORKBENCH_IMAGE:-$$APPLE_WORKBENCH_IMAGE}"
+	$(PYTHON) tests/workbench-command-smoke.py --engine apple --image "$$APPLE_WORKBENCH_IMAGE"
 
 check-apple:
 	$(PYTHON) tests/workbench-screen-smoke.py --image "$$APPLE_WORKBENCH_IMAGE"
