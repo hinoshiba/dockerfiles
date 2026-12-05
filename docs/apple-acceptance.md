@@ -270,3 +270,7 @@ make check-workbench-apple APPLE_WORKBENCH_IMAGE=hinoshiba/workbench:latest DOCK
 ```
 
 ランチャーを変更する PR は Linux/amd64 の公開 Workbench でこのテストを実行します。Workbench イメージをビルドする PR では、ビルド直後のイメージも対象です。
+
+2026年12月5日、Apple M1 Pro（macOS 26.5.2、Apple container 1.7.1、Docker Desktop 4.101.0）で上記の両ターゲットを実行した。Apple 親はホスト側の鍵、子 Docker はデーモン側の鍵で署名した。Docker 親と子は両方とも指定したデーモン側の鍵で署名した。いずれも署名をホストで検証し、Compose と内側の Make から同じ共有先に書き戻せた。名前付き Workbench では、記号を含む作業ディレクトリ、パイプからのコマンド、localhost に限定した HTTP ポート、接続時だけの `root=y`、root で作ったセッションの再接続時の作業ディレクトリを照合した。
+
+同じ Mac で標準と独自の Screen レイアウトを各2回起動し、両エンジンで計8回成功した。Apple 親から Docker ソケットを外した構成でも、Docker 互換コマンドで Alpine 3.22 の Apple 子コンテナを起動し、標準入出力、終了コード、読み取り専用の共有と終了時の片付けを確認した。これらの試験には一時 HOME を使用した。SSH の署名試験に使う鍵は実行ごとに生成する。[Docker の起動時間](benchmarks/docker-workbench-2026-12-05.md)・[Linux の rootless Docker の条件](container-runtimes.md#linux-の-rootless-docker)
