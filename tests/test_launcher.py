@@ -105,8 +105,11 @@ elif argv[:2] == ["container", "inspect"]:
         sys.exit(1)
     print(json.dumps([{"Id": "0123456789abcdef" * 4, "Name": "/" + argv[-1], "State": {"Status": states[argv[-1]]},
                        "Config": config, "Mounts": mounts}]))
+elif argv == ["version", "--format", "{{.Server.Os}}/{{.Server.Arch}} {{.Client.APIVersion}} {{.Server.APIVersion}}"]:
+    print("linux/arm64 1.57 1.49")
 elif argv[:3] == ["image", "inspect", "--platform"]:
     print(os.environ.get("DF_TEST_PIN_PLATFORM", ""))
+    print("")
     print(os.environ.get("DF_TEST_PIN_DIGESTS", "[]"))
 elif argv[:2] == ["image", "inspect"]:
     if "--format" not in argv and os.environ.get("DF_TEST_IMAGE_EXISTS", "1") == "0":

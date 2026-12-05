@@ -415,24 +415,32 @@ class RuntimeTests(unittest.TestCase):
         pin = 'sha256:' + 'a' * 64
         image = 'docker.io/hinoshiba/workbench:release@' + pin
         ref = 'hinoshiba/workbench@' + pin
-        for env, reported, refs, match in (
-                ({}, 'linux/arm64', [ref], 'linux/arm64'),
-                ({'DOCKER_DEFAULT_PLATFORM': 'linux/amd64'}, 'linux/amd64', [ref], 'linux/amd64'),
-                ({}, 'linux/amd64', [ref], None),
-                ({}, 'linux/arm64', ['other/workbench@' + pin], None),
-                ({}, 'linux/arm64', [ref[:-1] + 'b'], None),
-                ({}, 'linux/arm64', None, None)):
-            with self.subTest(env=env, reported=reported, refs=refs), patch.dict(os.environ, env, clear=True):
-                replies = [] if env else [completed('linux/arm64')]
-                replies.append(completed(reported + '\n' + json.dumps(refs)))
+        cases = [
+            ({}, '1.49', 'linux/arm64', '', [ref], 'linux/arm64'),
+            ({}, '1.48', 'linux/arm64', 'v8', [ref], 'linux/arm64'),
+            ({'DOCKER_DEFAULT_PLATFORM': 'linux/amd64'}, '1.49', 'linux/amd64', '', [ref], 'linux/amd64'),
+            ({}, '1.48', 'linux/amd64', '', [ref], None),
+            ({}, '1.48', 'linux/arm64', 'v9', [ref], None),
+            ({}, '1.49', 'linux/amd64', '', [ref], None),
+            ({}, '1.49', 'linux/arm64', '', ['other/workbench@' + pin], None),
+            ({}, '1.49', 'linux/arm64', '', [ref[:-1] + 'b'], None),
+            ({}, '1.49', 'linux/arm64', '', None, None),
+        ]
+        for env, api, os_arch, variant, refs, match in cases:
+            with self.subTest(env=env, api=api, os_arch=os_arch, variant=variant, refs=refs), patch.dict(
+                    os.environ, env, clear=True):
+                replies = [completed('linux/arm64 1.57 ' + api), completed('\n'.join([os_arch, variant, json.dumps(refs)]))]
                 with patch.object(runtime, 'call', side_effect=replies) as cli:
                     self.assertEqual(runtime.cached_docker_workbench_platform(image), match)
                     self.assertEqual(cli.call_args.args[0][-1], image)
-        with patch.dict(os.environ, DOCKER_DEFAULT_PLATFORM='linux/amd64'), patch.object(
-                runtime, 'call', return_value=completed(returncode=1)):
+                    self.assertEqual('--platform' in cli.call_args.args[0], api == '1.49')
+        with patch.dict(os.environ, clear=True), patch.object(runtime, 'call', side_effect=[
+                completed('linux/amd64 1.57 1.49'), completed(returncode=1)]):
             self.assertIsNone(runtime.cached_docker_workbench_platform(image))
-        with patch.dict(os.environ, DOCKER_DEFAULT_PLATFORM='linux/arm/v7'), patch.object(runtime, 'call') as cli:
+        with patch.dict(os.environ, clear=True), patch.object(runtime, 'call', return_value=completed('linux/amd64 1.42 1.49')) as cli:
             self.assertIsNone(runtime.cached_docker_workbench_platform(image))
+            cli.assert_called_once()
+        with patch.object(runtime, 'call') as cli:
             self.assertIsNone(runtime.cached_docker_workbench_platform('hinoshiba/workbench:latest'))
             cli.assert_not_called()
 

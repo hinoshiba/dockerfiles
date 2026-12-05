@@ -379,24 +379,27 @@ class Runtime:
         digest = image.partition('@')[2]
         if not re.fullmatch(r'sha256:[0-9a-f]{64}', digest) or os.environ.get('DOCKER_CONTENT_TRUST'):
             return None
-        platform = os.environ.get('DOCKER_DEFAULT_PLATFORM')
         try:
-            if not platform:
-                server = self.call(['version', '--format', '{{.Server.Os}}/{{.Server.Arch}}'],
-                                   capture=True, check=False, timeout=3)
-                if server.returncode:
-                    return None
-                platform = server.stdout.strip()
-            if platform not in ('linux/amd64', 'linux/arm64', 'linux/arm64/v8'):
+            fmt = '{{.Server.Os}}/{{.Server.Arch}} {{.Client.APIVersion}} {{.Server.APIVersion}}'
+            server = self.call(['version', '--format', fmt], capture=True, check=False, timeout=3)
+            if server.returncode:
                 return None
-            # An index can be present while only a different architecture is cached.
-            fmt = '{{.Os}}/{{.Architecture}}{{println}}{{json .RepoDigests}}'
-            result = self.call(['image', 'inspect', '--platform', platform, '--format', fmt, image],
+            native, client_api, server_api = server.stdout.split()
+            api = min(tuple(map(int, version.split('.'))) for version in (client_api, server_api))
+            platform = os.environ.get('DOCKER_DEFAULT_PLATFORM') or native
+            if api < (1, 48) or platform not in ('linux/amd64', 'linux/arm64', 'linux/arm64/v8'):
+                return None
+            # API 1.48 inspects the locally selected variant. Its config may be for
+            # a different architecture, even when RepoDigests contains the index.
+            selection = ['--platform', platform] if api >= (1, 49) else []
+            fmt = '{{.Os}}/{{.Architecture}}{{println}}{{.Variant}}{{println}}{{json .RepoDigests}}'
+            result = self.call(['image', 'inspect', *selection, '--format', fmt, image],
                                capture=True, check=False, timeout=5)
             if result.returncode:
                 return None
-            os_arch, _, refs = result.stdout.strip().partition('\n')
-            if os_arch != platform.removesuffix('/v8'):
+            os_arch, variant, refs = result.stdout.splitlines()
+            baseline = 'v1' if platform == 'linux/amd64' else 'v8'
+            if os_arch != platform.removesuffix('/v8') or variant not in ('', baseline):
                 return None
             digests = json.loads(refs)
         except (OSError, ValueError, subprocess.TimeoutExpired):
