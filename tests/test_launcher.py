@@ -1875,7 +1875,7 @@ elif argv[:1] == ["run"]:
         self.env["DF_TEST_STATE"] = json.dumps([{"Names": "workbench", "State": "running"}])
         self.invoke(action="all", cmd=command)
         executions = [call for call in self.calls() if call[0] == "exec"]
-        self.assertEqual(executions, [["exec", "--interactive", "workbench",
+        self.assertEqual(executions, [["exec", "--interactive", "--workdir", "/", "workbench",
                                       "/usr/local/bin/exec_user.sh", "/bin/bash", "-c", command]])
 
     def test_explicit_start_preserves_service_command(self):

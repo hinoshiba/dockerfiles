@@ -1166,6 +1166,9 @@ class Launcher:
         if self.o.ai and self.o.gpg_files_disabled:
             self.env(options, 'DOCKERFILES_GPG_FILES_DISABLED', '1')
         if self.o.target == 'workbench':
+            # Creating the guest user may replace /home/<user> with an alias.
+            # Enter a stable directory before the user handoff selects HOME or work_dir.
+            options.extend(['--workdir', '/'])
             if self.o.root:
                 self.env(options, 'WORKBENCH_ROOT', '1')
             if self.o.docker_backend == 'docker':

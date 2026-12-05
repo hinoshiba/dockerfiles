@@ -79,6 +79,7 @@ def exercise(engine, image, home):
             return subprocess.check_output([*make, action, *options], env=env, input=stdin, text=True,
                                            stderr=subprocess.PIPE, timeout=180)
         except subprocess.CalledProcessError as error:
+            sys.stderr.write(error.stdout)
             sys.stderr.write(error.stderr)
             raise
 
