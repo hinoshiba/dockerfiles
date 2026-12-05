@@ -29,6 +29,16 @@ jobs:
           ref: 77a137c6d1b92c859c4bf77940b371d641a48d28
           path: historical
           persist-credentials: false
+      - name: Start the stock daemon with empty Docker and containerd stores
+        run: |
+          sudo systemctl stop docker.socket docker.service
+          sudo systemctl stop containerd.service
+          for service in docker containerd; do
+            empty=$(mktemp -d "$RUNNER_TEMP/empty-$service-XXXXXX")
+            sudo mount --bind "$empty" "/var/lib/$service"
+          done
+          sudo systemctl start containerd.service docker.socket docker.service
+          docker info --format '{{.ServerVersion}} {{.Driver}}'
       - name: Measure first and repeat commands
         env:
           SOURCE: ${{ matrix.source }}
