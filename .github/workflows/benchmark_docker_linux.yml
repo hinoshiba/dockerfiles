@@ -16,41 +16,44 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        source: [historical, current]
-        trial: [1, 2, 3]
+        trial: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: Check out last master before Apple support
-        if: matrix.source == 'historical'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: 77a137c6d1b92c859c4bf77940b371d641a48d28
           path: historical
           persist-credentials: false
-      - name: Start the stock daemon with empty Docker and containerd stores
-        run: |
-          sudo systemctl stop docker.socket docker.service
-          sudo systemctl stop containerd.service
-          for service in docker containerd; do
-            empty=$(mktemp -d "$RUNNER_TEMP/empty-$service-XXXXXX")
-            sudo mount --bind "$empty" "/var/lib/$service"
-          done
-          sudo systemctl start containerd.service docker.socket docker.service
-          docker info --format '{{.ServerVersion}} {{.Driver}}'
-      - name: Measure first and repeat commands
+      - name: Measure both releases using a new daemon store and HOME per release
         env:
-          SOURCE: ${{ matrix.source }}
+          TRIAL: ${{ matrix.trial }}
         run: |
-          checkout="$GITHUB_WORKSPACE"
-          tag='202648@sha256:a840d221d88d8e6d5e33f0461b09cdc3a5347c9c3621a393244f13f96b5b2831'
-          if [ "$SOURCE" = historical ]; then
-            checkout="$GITHUB_WORKSPACE/historical"
-            tag='202643@sha256:de166e337d0de6626940ab683a935fa5a02a1f8553f15f882588c8a566fd8ac5'
-          fi
-          python3 tests/benchmark-docker-linux.py --checkout "$checkout" --tag "$tag" --output "$RUNNER_TEMP/timing.json"
+          order=(historical current)
+          if (( TRIAL % 2 == 0 )); then order=(current historical); fi
+          mkdir "$RUNNER_TEMP/timings"
+          for source in "${order[@]}"; do
+            sudo systemctl stop docker.socket docker.service
+            sudo systemctl stop containerd.service
+            for service in docker containerd; do
+              empty=$(mktemp -d "$RUNNER_TEMP/empty-$service-XXXXXX")
+              sudo mount --bind "$empty" "/var/lib/$service"
+            done
+            sudo systemctl start containerd.service docker.socket docker.service
+            checkout="$GITHUB_WORKSPACE"
+            tag='202648@sha256:a840d221d88d8e6d5e33f0461b09cdc3a5347c9c3621a393244f13f96b5b2831'
+            if [ "$source" = historical ]; then
+              checkout="$GITHUB_WORKSPACE/historical"
+              tag='202643@sha256:de166e337d0de6626940ab683a935fa5a02a1f8553f15f882588c8a566fd8ac5'
+            fi
+            python3 tests/benchmark-docker-linux.py --checkout "$checkout" --tag "$tag" --output "$RUNNER_TEMP/timings/$source.json"
+            sudo systemctl stop docker.socket docker.service
+            sudo systemctl stop containerd.service
+            sudo umount /var/lib/docker /var/lib/containerd
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: timing-${{ matrix.source }}-${{ matrix.trial }}
-          path: ${{ runner.temp }}/timing.json
+          name: timing-pair-${{ matrix.trial }}
+          path: ${{ runner.temp }}/timings

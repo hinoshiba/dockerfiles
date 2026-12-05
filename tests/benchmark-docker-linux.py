@@ -23,6 +23,7 @@ def measure(checkout, home, tag):
     env = {'PATH': os.environ['PATH'], 'HOME': str(home), 'LC_ALL': 'C',
            'USER': pwd.getpwuid(os.getuid()).pw_name}
     log = []
+
     def make(*args):
         run = subprocess.run(['make', *args], cwd=checkout, env=env, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, timeout=1200)
@@ -30,6 +31,7 @@ def measure(checkout, home, tag):
         if run.returncode:
             raise RuntimeError(run.stdout[-4000:])
 
+    wall_start = time.time()
     started = time.perf_counter()
     make('install')
     installed = time.perf_counter()
@@ -42,8 +44,18 @@ def measure(checkout, home, tag):
     marker = work / 'result'
     if not marker.exists() or marker.read_text() != proof or marker.stat().st_uid != os.getuid():
         raise RuntimeError('Expected a fresh marker owned by the host user.\n' + log[-1][-2000:])
-    return {'installSeconds': round(installed - started, 3),
-            'launchSeconds': round(ended - installed, 3), 'totalSeconds': round(ended - started, 3)}
+    timings = {'installSeconds': round(installed - started, 3),
+               'launchSeconds': round(ended - installed, 3), 'totalSeconds': round(ended - started, 3)}
+    events = output('docker', 'events', '--since', f'{wall_start:.6f}', '--until', f'{time.time():.6f}',
+                    '--format', '{{json .}}')
+    # Only this probe runs on the empty daemon. The pull event includes download and extraction.
+    for line in events.splitlines():
+        event = json.loads(line)
+        kind = (event.get('Type'), event.get('Action'))
+        phase = {('image', 'pull'): 'imageReadySeconds', ('container', 'start'): 'containerStartSeconds'}.get(kind)
+        if phase:
+            timings[phase] = round(event['timeNano'] / 1e9 - wall_start, 3)
+    return timings
 
 
 def main():
@@ -64,9 +76,11 @@ def main():
     info = json.loads(output('docker', 'info', '--format', '{{json .}}'))
     result = {'checkout': output('git', '-C', str(args.checkout), 'rev-parse', 'HEAD'),
               'image': 'hinoshiba/workbench:' + args.tag, 'architecture': info['Architecture'],
-              'server': info['ServerVersion'], 'storageDriver': info['Driver'],
+              'cpuModel': output('lscpu', '--json'), 'server': info['ServerVersion'], 'storageDriver': info['Driver'],
               'storageDriverStatus': info.get('DriverStatus'), 'cpus': info['NCPU'],
               'runnerImage': os.environ.get('ImageVersion'), 'engineMemoryBytes': info['MemTotal']}
+    cpu = json.loads(result.pop('cpuModel'))['lscpu']
+    result['cpuModel'] = next(row['data'] for row in cpu if row['field'] == 'Model name:')
     with tempfile.TemporaryDirectory(prefix='docker-workbench-bench-') as directory:
         root = Path(directory)
         for home in (root / 'first', root / 'second'):
