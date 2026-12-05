@@ -1,0 +1,1270 @@
+{
+  "measuredDate": "2026-12-05",
+  "unit": "seconds",
+  "registry": "Docker Hub",
+  "platform": "linux/amd64",
+  "compressedLayerBytes": {
+    "historical": 1083877530,
+    "current": 915033575
+  },
+  "largestCompressedLayerBytes": {
+    "historical": 646018723,
+    "current": 336955153
+  },
+  "runs": [
+    {
+      "actionsRun": 47460928453,
+      "design": "different runner per sample and release",
+      "trials": [
+        {
+          "trial": 1,
+          "source": "historical",
+          "measurement": {
+            "checkout": "77a137c6d1b92c859c4bf77940b371d641a48d28",
+            "image": "hinoshiba/workbench:202643@sha256:de166e337d0de6626940ab683a935fa5a02a1f8553f15f882588c8a566fd8ac5",
+            "architecture": "x86_64",
+            "server": "28.0.4",
+            "storageDriver": "overlay2",
+            "storageDriverStatus": [
+              [
+                "Backing Filesystem",
+                "extfs"
+              ],
+              [
+                "Supports d_type",
+                "true"
+              ],
+              [
+                "Using metacopy",
+                "false"
+              ],
+              [
+                "Native Overlay Diff",
+                "true"
+              ],
+              [
+                "userxattr",
+                "false"
+              ]
+            ],
+            "cpus": 4,
+            "runnerImage": "20261129.29.1",
+            "engineMemoryBytes": 16464269312,
+            "emptyImageEmptyHome": {
+              "installSeconds": 0.01,
+              "launchSeconds": 52.081,
+              "totalSeconds": 52.091
+            },
+            "cachedImageEmptyHome": {
+              "installSeconds": 0.007,
+              "launchSeconds": 8.994,
+              "totalSeconds": 9.001
+            },
+            "cachedImageReusedHome": {
+              "installSeconds": 0.004,
+              "launchSeconds": 8.987,
+              "totalSeconds": 8.99
+            },
+            "imageConfig": "sha256:323787b6808df9627fd6d69013928cb5d19602d3677c57f4e93dcccdedad5e67",
+            "layerCount": 18,
+            "dockerImageSizeBytes": 3606426152
+          }
+        },
+        {
+          "trial": 1,
+          "source": "current",
+          "measurement": {
+            "checkout": "d7f42f1a4e790070dd3dec19b083710f5184485e",
+            "image": "hinoshiba/workbench:202648@sha256:a840d221d88d8e6d5e33f0461b09cdc3a5347c9c3621a393244f13f96b5b2831",
+            "architecture": "x86_64",
+            "server": "28.0.4",
+            "storageDriver": "overlay2",
+            "storageDriverStatus": [
+              [
+                "Backing Filesystem",
+                "extfs"
+              ],
+              [
+                "Supports d_type",
+                "true"
+              ],
+              [
+                "Using metacopy",
+                "false"
+              ],
+              [
+                "Native Overlay Diff",
+                "false"
+              ],
+              [
+                "userxattr",
+                "false"
+              ]
+            ],
+            "cpus": 4,
+            "runnerImage": "20261129.29.1",
+            "engineMemoryBytes": 16759283712,
+            "emptyImageEmptyHome": {
+              "installSeconds": 0.079,
+              "launchSeconds": 57.213,
+              "totalSeconds": 57.292
+            },
+            "cachedImageEmptyHome": {
+              "installSeconds": 0.067,
+              "launchSeconds": 0.386,
+              "totalSeconds": 0.453
+            },
+            "cachedImageReusedHome": {
+              "installSeconds": 0.068,
+              "launchSeconds": 0.382,
+              "totalSeconds": 0.45
+            },
+            "imageConfig": "sha256:b248ea72883724c0702b98338f9c8883a06dcb559ee0d0e2f9b14d8aeee46d34",
+            "layerCount": 30,
+            "dockerImageSizeBytes": 3267611358
+          }
+        },
+        {
+          "trial": 2,
+          "source": "historical",
+          "measurement": {
+            "checkout": "77a137c6d1b92c859c4bf77940b371d641a48d28",
+            "image": "hinoshiba/workbench:202643@sha256:de166e337d0de6626940ab683a935fa5a02a1f8553f15f882588c8a566fd8ac5",
+            "architecture": "x86_64",
+            "server": "28.0.4",
+            "storageDriver": "overlay2",
+            "storageDriverStatus": [
+              [
+                "Backing Filesystem",
+                "extfs"
+              ],
+              [
+                "Supports d_type",
+                "true"
+              ],
+              [
+                "Using metacopy",
+                "false"
+              ],
+              [
+                "Native Overlay Diff",
+                "true"
+              ],
+              [
+                "userxattr",
+                "false"
+              ]
+            ],
+            "cpus": 4,
+            "runnerImage": "20261129.29.1",
+            "engineMemoryBytes": 16464273408,
+            "emptyImageEmptyHome": {
+              "installSeconds": 0.01,
+              "launchSeconds": 49.958,
+              "totalSeconds": 49.968
+            },
+            "cachedImageEmptyHome": {
+              "installSeconds": 0.007,
+              "launchSeconds": 9.021,
+              "totalSeconds": 9.028
+            },
+            "cachedImageReusedHome": {
+              "installSeconds": 0.004,
+              "launchSeconds": 9.025,
+              "totalSeconds": 9.029
+            },
+            "imageConfig": "sha256:323787b6808df9627fd6d69013928cb5d19602d3677c57f4e93dcccdedad5e67",
+            "layerCount": 18,
+            "dockerImageSizeBytes": 3606426152
+          }
+        },
+        {
+          "trial": 2,
+          "source": "current",
+          "measurement": {
+            "checkout": "d7f42f1a4e790070dd3dec19b083710f5184485e",
+            "image": "hinoshiba/workbench:202648@sha256:a840d221d88d8e6d5e33f0461b09cdc3a5347c9c3621a393244f13f96b5b2831",
+            "architecture": "x86_64",
+            "server": "28.0.4",
+            "storageDriver": "overlay2",
+            "storageDriverStatus": [
+              [
+                "Backing Filesystem",
+                "extfs"
+              ],
+              [
+                "Supports d_type",
+                "true"
+              ],
+              [
+                "Using metacopy",
+                "false"
+              ],
+              [
+                "Native Overlay Diff",
+                "true"
+              ],
+              [
+                "userxattr",
+                "false"
+              ]
+            ],
+            "cpus": 4,
+            "runnerImage": "20261129.29.1",
+            "engineMemoryBytes": 16464269312,
+            "emptyImageEmptyHome": {
+              "installSeconds": 0.098,
+              "launchSeconds": 30.911,
+              "totalSeconds": 31.009
+            },
+            "cachedImageEmptyHome": {
+              "installSeconds": 0.062,
+              "launchSeconds": 0.285,
+              "totalSeconds": 0.347
+            },
+            "cachedImageReusedHome": {
+              "installSeconds": 0.06,
+              "launchSeconds": 0.282,
+              "totalSeconds": 0.342
+            },
+            "imageConfig": "sha256:b248ea72883724c0702b98338f9c8883a06dcb559ee0d0e2f9b14d8aeee46d34",
+            "layerCount": 30,
+            "dockerImageSizeBytes": 3267640117
+          }
+        },
+        {
+          "trial": 3,
+          "source": "historical",
+          "measurement": {
+            "checkout": "77a137c6d1b92c859c4bf77940b371d641a48d28",
+            "image": "hinoshiba/workbench:202643@sha256:de166e337d0de6626940ab683a935fa5a02a1f8553f15f882588c8a566fd8ac5",
+            "architecture": "x86_64",
+            "server": "28.0.4",
+            "storageDriver": "overlay2",
+            "storageDriverStatus": [
+              [
+                "Backing Filesystem",
+                "extfs"
+              ],
+              [
+                "Supports d_type",
+                "true"
+              ],
+              [
+                "Using metacopy",
+                "false"
+              ],
+              [
+                "Native Overlay Diff",
+                "true"
+              ],
+              [
+                "userxattr",
+                "false"
+              ]
+            ],
+            "cpus": 4,
+            "runnerImage": "20261129.29.1",
+            "engineMemoryBytes": 16464277504,
+            "emptyImageEmptyHome": {
+              "installSeconds": 0.01,
+              "launchSeconds": 49.801,
+              "totalSeconds": 49.811
+            },
+            "cachedImageEmptyHome": {
+              "installSeconds": 0.007,
+              "launchSeconds": 8.995,
+              "totalSeconds": 9.002
+            },
+            "cachedImageReusedHome": {
+              "installSeconds": 0.004,
+              "launchSeconds": 9.012,
+              "totalSeconds": 9.015
+            },
+            "imageConfig": "sha256:323787b6808df9627fd6d69013928cb5d19602d3677c57f4e93dcccdedad5e67",
+            "layerCount": 18,
+            "dockerImageSizeBytes": 3606426152
+          }
+        },
+        {
+          "trial": 3,
+          "source": "current",
+          "measurement": {
+            "checkout": "d7f42f1a4e790070dd3dec19b083710f5184485e",
+            "image": "hinoshiba/workbench:202648@sha256:a840d221d88d8e6d5e33f0461b09cdc3a5347c9c3621a393244f13f96b5b2831",
+            "architecture": "x86_64",
+            "server": "28.0.4",
+            "storageDriver": "overlay2",
+            "storageDriverStatus": [
+              [
+                "Backing Filesystem",
+                "extfs"
+              ],
+              [
+                "Supports d_type",
+                "true"
+              ],
+              [
+                "Using metacopy",
+                "false"
+              ],
+              [
+                "Native Overlay Diff",
+                "false"
+              ],
+              [
+                "userxattr",
+                "false"
+              ]
+            ],
+            "cpus": 4,
+            "runnerImage": "20261129.29.1",
+            "engineMemoryBytes": 16759279616,
+            "emptyImageEmptyHome": {
+              "installSeconds": 0.128,
+              "launchSeconds": 62.19,
+              "totalSeconds": 62.318
+            },
+            "cachedImageEmptyHome": {
+              "installSeconds": 0.083,
+              "launchSeconds": 0.421,
+              "totalSeconds": 0.504
+            },
+            "cachedImageReusedHome": {
+              "installSeconds": 0.081,
+              "launchSeconds": 0.429,
+              "totalSeconds": 0.51
+            },
+            "imageConfig": "sha256:b248ea72883724c0702b98338f9c8883a06dcb559ee0d0e2f9b14d8aeee46d34",
+            "layerCount": 30,
+            "dockerImageSizeBytes": 3267611358
+          }
+        }
+      ]
+    },
+    {
+      "actionsRun": 47461265443,
+      "design": "same runner, fresh stores per release",
+      "pairs": [
+        {
+          "trial": 1,
+          "first": "historical",
+          "historical": {
+            "checkout": "77a137c6d1b92c859c4bf77940b371d641a48d28",
+            "image": "hinoshiba/workbench:202643@sha256:de166e337d0de6626940ab683a935fa5a02a1f8553f15f882588c8a566fd8ac5",
+            "architecture": "x86_64",
+            "server": "28.0.4",
+            "storageDriver": "overlay2",
+            "storageDriverStatus": [
+              [
+                "Backing Filesystem",
+                "extfs"
+              ],
+              [
+                "Supports d_type",
+                "true"
+              ],
+              [
+                "Using metacopy",
+                "false"
+              ],
+              [
+                "Native Overlay Diff",
+                "false"
+              ],
+              [
+                "userxattr",
+                "false"
+              ]
+            ],
+            "cpus": 4,
+            "runnerImage": "20261129.29.1",
+            "engineMemoryBytes": 16760315904,
+            "cpuModel": "AMD EPYC 9V74 80-Core Processor",
+            "emptyImageEmptyHome": {
+              "installSeconds": 0.026,
+              "launchSeconds": 117.819,
+              "totalSeconds": 117.845,
+              "imageReadySeconds": 59.998,
+              "containerStartSeconds": 60.188
+            },
+            "cachedImageEmptyHome": {
+              "installSeconds": 0.008,
+              "launchSeconds": 49.282,
+              "totalSeconds": 49.29,
+              "containerStartSeconds": 0.321
+            },
+            "cachedImageReusedHome": {
+              "installSeconds": 0.004,
+              "launchSeconds": 41.14,
+              "totalSeconds": 41.145,
+              "containerStartSeconds": 0.503
+            },
+            "imageConfig": "sha256:323787b6808df9627fd6d69013928cb5d19602d3677c57f4e93dcccdedad5e67",
+            "layerCount": 18,
+            "dockerImageSizeBytes": 3606394931
+          },
+          "current": {
+            "checkout": "80161388522cc1b0af63238baa6ad60268e958d0",
+            "image": "hinoshiba/workbench:202648@sha256:a840d221d88d8e6d5e33f0461b09cdc3a5347c9c3621a393244f13f96b5b2831",
+            "architecture": "x86_64",
+            "server": "28.0.4",
+            "storageDriver": "overlay2",
+            "storageDriverStatus": [
+              [
+                "Backing Filesystem",
+                "extfs"
+              ],
+              [
+                "Supports d_type",
+                "true"
+              ],
+              [
+                "Using metacopy",
+                "false"
+              ],
+              [
+                "Native Overlay Diff",
+                "false"
+              ],
+              [
+                "userxattr",
+                "false"
+              ]
+            ],
+            "cpus": 4,
+            "runnerImage": "20261129.29.1",
+            "engineMemoryBytes": 16760315904,
+            "cpuModel": "AMD EPYC 9V74 80-Core Processor",
+            "emptyImageEmptyHome": {
+              "installSeconds": 0.08,
+              "launchSeconds": 58.343,
+              "totalSeconds": 58.422,
+              "imageReadySeconds": 57.917,
+              "containerStartSeconds": 58.106
+            },
+            "cachedImageEmptyHome": {
+              "installSeconds": 0.072,
+              "launchSeconds": 0.438,
+              "totalSeconds": 0.51,
+              "containerStartSeconds": 0.262
+            },
+            "cachedImageReusedHome": {
+              "installSeconds": 0.075,
+              "launchSeconds": 0.504,
+              "totalSeconds": 0.579,
+              "containerStartSeconds": 0.341
+            },
+            "imageConfig": "sha256:b248ea72883724c0702b98338f9c8883a06dcb559ee0d0e2f9b14d8aeee46d34",
+            "layerCount": 30,
+            "dockerImageSizeBytes": 3267611358
+          }
+        },
+        {
+          "trial": 2,
+          "first": "current",
+          "historical": {
+            "checkout": "77a137c6d1b92c859c4bf77940b371d641a48d28",
+            "image": "hinoshiba/workbench:202643@sha256:de166e337d0de6626940ab683a935fa5a02a1f8553f15f882588c8a566fd8ac5",
+            "architecture": "x86_64",
+            "server": "28.0.4",
+            "storageDriver": "overlay2",
+            "storageDriverStatus": [
+              [
+                "Backing Filesystem",
+                "extfs"
+              ],
+              [
+                "Supports d_type",
+                "true"
+              ],
+              [
+                "Using metacopy",
+                "false"
+              ],
+              [
+                "Native Overlay Diff",
+                "true"
+              ],
+              [
+                "userxattr",
+                "false"
+              ]
+            ],
+            "cpus": 4,
+            "runnerImage": "20261129.29.1",
+            "engineMemoryBytes": 16464273408,
+            "cpuModel": "Intel(R) Xeon(R) 6975P-C",
+            "emptyImageEmptyHome": {
+              "installSeconds": 0.008,
+              "launchSeconds": 41.356,
+              "totalSeconds": 41.364,
+              "imageReadySeconds": 27.362,
+              "containerStartSeconds": 32.187
+            },
+            "cachedImageEmptyHome": {
+              "installSeconds": 0.007,
+              "launchSeconds": 8.928,
+              "totalSeconds": 8.935,
+              "containerStartSeconds": 0.125
+            },
+            "cachedImageReusedHome": {
+              "installSeconds": 0.003,
+              "launchSeconds": 8.933,
+              "totalSeconds": 8.936,
+              "containerStartSeconds": 0.12
+            },
+            "imageConfig": "sha256:323787b6808df9627fd6d69013928cb5d19602d3677c57f4e93dcccdedad5e67",
+            "layerCount": 18,
+            "dockerImageSizeBytes": 3606426152
+          },
+          "current": {
+            "checkout": "80161388522cc1b0af63238baa6ad60268e958d0",
+            "image": "hinoshiba/workbench:202648@sha256:a840d221d88d8e6d5e33f0461b09cdc3a5347c9c3621a393244f13f96b5b2831",
+            "architecture": "x86_64",
+            "server": "28.0.4",
+            "storageDriver": "overlay2",
+            "storageDriverStatus": [
+              [
+                "Backing Filesystem",
+                "extfs"
+              ],
+              [
+                "Supports d_type",
+                "true"
+              ],
+              [
+                "Using metacopy",
+                "false"
+              ],
+              [
+                "Native Overlay Diff",
+                "true"
+              ],
+              [
+                "userxattr",
+                "false"
+              ]
+            ],
+            "cpus": 4,
+            "runnerImage": "20261129.29.1",
+            "engineMemoryBytes": 16464273408,
+            "cpuModel": "Intel(R) Xeon(R) 6975P-C",
+            "emptyImageEmptyHome": {
+              "installSeconds": 0.114,
+              "launchSeconds": 31.856,
+              "totalSeconds": 31.971,
+              "imageReadySeconds": 25.588,
+              "containerStartSeconds": 31.82
+            },
+            "cachedImageEmptyHome": {
+              "installSeconds": 0.062,
+              "launchSeconds": 0.289,
+              "totalSeconds": 0.351,
+              "containerStartSeconds": 0.203
+            },
+            "cachedImageReusedHome": {
+              "installSeconds": 0.061,
+              "launchSeconds": 0.287,
+              "totalSeconds": 0.348,
+              "containerStartSeconds": 0.2
+            },
+            "imageConfig": "sha256:b248ea72883724c0702b98338f9c8883a06dcb559ee0d0e2f9b14d8aeee46d34",
+            "layerCount": 30,
+            "dockerImageSizeBytes": 3267640117
+          }
+        },
+        {
+          "trial": 3,
+          "first": "historical",
+          "historical": {
+            "checkout": "77a137c6d1b92c859c4bf77940b371d641a48d28",
+            "image": "hinoshiba/workbench:202643@sha256:de166e337d0de6626940ab683a935fa5a02a1f8553f15f882588c8a566fd8ac5",
+            "architecture": "x86_64",
+            "server": "28.0.4",
+            "storageDriver": "overlay2",
+            "storageDriverStatus": [
+              [
+                "Backing Filesystem",
+                "extfs"
+              ],
+              [
+                "Supports d_type",
+                "true"
+              ],
+              [
+                "Using metacopy",
+                "false"
+              ],
+              [
+                "Native Overlay Diff",
+                "false"
+              ],
+              [
+                "userxattr",
+                "false"
+              ]
+            ],
+            "cpus": 4,
+            "runnerImage": "20261129.29.1",
+            "engineMemoryBytes": 16760315904,
+            "cpuModel": "AMD EPYC 7763 64-Core Processor",
+            "emptyImageEmptyHome": {
+              "installSeconds": 0.011,
+              "launchSeconds": 93.91,
+              "totalSeconds": 93.921,
+              "imageReadySeconds": 60.254,
+              "containerStartSeconds": 60.435
+            },
+            "cachedImageEmptyHome": {
+              "installSeconds": 0.009,
+              "launchSeconds": 29.771,
+              "totalSeconds": 29.781,
+              "containerStartSeconds": 0.196
+            },
+            "cachedImageReusedHome": {
+              "installSeconds": 0.005,
+              "launchSeconds": 29.698,
+              "totalSeconds": 29.703,
+              "containerStartSeconds": 0.191
+            },
+            "imageConfig": "sha256:323787b6808df9627fd6d69013928cb5d19602d3677c57f4e93dcccdedad5e67",
+            "layerCount": 18,
+            "dockerImageSizeBytes": 3606394931
+          },
+          "current": {
+            "checkout": "80161388522cc1b0af63238baa6ad60268e958d0",
+            "image": "hinoshiba/workbench:202648@sha256:a840d221d88d8e6d5e33f0461b09cdc3a5347c9c3621a393244f13f96b5b2831",
+            "architecture": "x86_64",
+            "server": "28.0.4",
+            "storageDriver": "overlay2",
+            "storageDriverStatus": [
+              [
+                "Backing Filesystem",
+                "extfs"
+              ],
+              [
+                "Supports d_type",
+                "true"
+              ],
+              [
+                "Using metacopy",
+                "false"
+              ],
+              [
+                "Native Overlay Diff",
+                "false"
+              ],
+              [
+                "userxattr",
+                "false"
+              ]
+            ],
+            "cpus": 4,
+            "runnerImage": "20261129.29.1",
+            "engineMemoryBytes": 16760315904,
+            "cpuModel": "AMD EPYC 7763 64-Core Processor",
+            "emptyImageEmptyHome": {
+              "installSeconds": 0.095,
+              "launchSeconds": 55.742,
+              "totalSeconds": 55.837,
+              "imageReadySeconds": 55.45,
+              "containerStartSeconds": 55.572
+            },
+            "cachedImageEmptyHome": {
+              "installSeconds": 0.085,
+              "launchSeconds": 0.452,
+              "totalSeconds": 0.537,
+              "containerStartSeconds": 0.299
+            },
+            "cachedImageReusedHome": {
+              "installSeconds": 0.086,
+              "launchSeconds": 0.448,
+              "totalSeconds": 0.534,
+              "containerStartSeconds": 0.295
+            },
+            "imageConfig": "sha256:b248ea72883724c0702b98338f9c8883a06dcb559ee0d0e2f9b14d8aeee46d34",
+            "layerCount": 30,
+            "dockerImageSizeBytes": 3267611358
+          }
+        },
+        {
+          "trial": 4,
+          "first": "current",
+          "historical": {
+            "checkout": "77a137c6d1b92c859c4bf77940b371d641a48d28",
+            "image": "hinoshiba/workbench:202643@sha256:de166e337d0de6626940ab683a935fa5a02a1f8553f15f882588c8a566fd8ac5",
+            "architecture": "x86_64",
+            "server": "28.0.4",
+            "storageDriver": "overlay2",
+            "storageDriverStatus": [
+              [
+                "Backing Filesystem",
+                "extfs"
+              ],
+              [
+                "Supports d_type",
+                "true"
+              ],
+              [
+                "Using metacopy",
+                "false"
+              ],
+              [
+                "Native Overlay Diff",
+                "false"
+              ],
+              [
+                "userxattr",
+                "false"
+              ]
+            ],
+            "cpus": 4,
+            "runnerImage": "20261129.29.1",
+            "engineMemoryBytes": 16759275520,
+            "cpuModel": "INTEL(R) XEON(R) PLATINUM 8573C",
+            "emptyImageEmptyHome": {
+              "installSeconds": 0.008,
+              "launchSeconds": 100.914,
+              "totalSeconds": 100.922,
+              "imageReadySeconds": 59.945,
+              "containerStartSeconds": 60.06
+            },
+            "cachedImageEmptyHome": {
+              "installSeconds": 0.008,
+              "launchSeconds": 38.446,
+              "totalSeconds": 38.453,
+              "containerStartSeconds": 0.293
+            },
+            "cachedImageReusedHome": {
+              "installSeconds": 0.004,
+              "launchSeconds": 38.008,
+              "totalSeconds": 38.013,
+              "containerStartSeconds": 0.281
+            },
+            "imageConfig": "sha256:323787b6808df9627fd6d69013928cb5d19602d3677c57f4e93dcccdedad5e67",
+            "layerCount": 18,
+            "dockerImageSizeBytes": 3606394931
+          },
+          "current": {
+            "checkout": "80161388522cc1b0af63238baa6ad60268e958d0",
+            "image": "hinoshiba/workbench:202648@sha256:a840d221d88d8e6d5e33f0461b09cdc3a5347c9c3621a393244f13f96b5b2831",
+            "architecture": "x86_64",
+            "server": "28.0.4",
+            "storageDriver": "overlay2",
+            "storageDriverStatus": [
+              [
+                "Backing Filesystem",
+                "extfs"
+              ],
+              [
+                "Supports d_type",
+                "true"
+              ],
+              [
+                "Using metacopy",
+                "false"
+              ],
+              [
+                "Native Overlay Diff",
+                "false"
+              ],
+              [
+                "userxattr",
+                "false"
+              ]
+            ],
+            "cpus": 4,
+            "runnerImage": "20261129.29.1",
+            "engineMemoryBytes": 16759275520,
+            "cpuModel": "INTEL(R) XEON(R) PLATINUM 8573C",
+            "emptyImageEmptyHome": {
+              "installSeconds": 0.091,
+              "launchSeconds": 61.373,
+              "totalSeconds": 61.464,
+              "imageReadySeconds": 61.06,
+              "containerStartSeconds": 61.215
+            },
+            "cachedImageEmptyHome": {
+              "installSeconds": 0.077,
+              "launchSeconds": 0.427,
+              "totalSeconds": 0.504,
+              "containerStartSeconds": 0.259
+            },
+            "cachedImageReusedHome": {
+              "installSeconds": 0.076,
+              "launchSeconds": 0.435,
+              "totalSeconds": 0.511,
+              "containerStartSeconds": 0.268
+            },
+            "imageConfig": "sha256:b248ea72883724c0702b98338f9c8883a06dcb559ee0d0e2f9b14d8aeee46d34",
+            "layerCount": 30,
+            "dockerImageSizeBytes": 3267611358
+          }
+        }
+      ]
+    },
+    {
+      "actionsRun": 47461363286,
+      "design": "same runner, fresh stores per release",
+      "pairs": [
+        {
+          "trial": 1,
+          "first": "historical",
+          "historical": {
+            "checkout": "77a137c6d1b92c859c4bf77940b371d641a48d28",
+            "image": "hinoshiba/workbench:202643@sha256:de166e337d0de6626940ab683a935fa5a02a1f8553f15f882588c8a566fd8ac5",
+            "architecture": "x86_64",
+            "server": "28.0.4",
+            "storageDriver": "overlay2",
+            "storageDriverStatus": [
+              [
+                "Backing Filesystem",
+                "extfs"
+              ],
+              [
+                "Supports d_type",
+                "true"
+              ],
+              [
+                "Using metacopy",
+                "false"
+              ],
+              [
+                "Native Overlay Diff",
+                "false"
+              ],
+              [
+                "userxattr",
+                "false"
+              ]
+            ],
+            "cpus": 4,
+            "runnerImage": "20261129.29.1",
+            "engineMemoryBytes": 16760320000,
+            "cpuModel": "AMD EPYC 9V74 80-Core Processor",
+            "emptyImageEmptyHome": {
+              "installSeconds": 0.009,
+              "launchSeconds": 96.029,
+              "totalSeconds": 96.037,
+              "imageReadySeconds": 59.979,
+              "containerStartSeconds": 60.112
+            },
+            "cachedImageEmptyHome": {
+              "installSeconds": 0.008,
+              "launchSeconds": 34.371,
+              "totalSeconds": 34.38,
+              "containerStartSeconds": 0.289
+            },
+            "cachedImageReusedHome": {
+              "installSeconds": 0.004,
+              "launchSeconds": 31.527,
+              "totalSeconds": 31.53,
+              "containerStartSeconds": 0.275
+            },
+            "imageConfig": "sha256:323787b6808df9627fd6d69013928cb5d19602d3677c57f4e93dcccdedad5e67",
+            "layerCount": 18,
+            "dockerImageSizeBytes": 3606394931
+          },
+          "current": {
+            "checkout": "6aa74d44572bb8f3682b0b86b778904e32d72a09",
+            "image": "hinoshiba/workbench:202648@sha256:a840d221d88d8e6d5e33f0461b09cdc3a5347c9c3621a393244f13f96b5b2831",
+            "architecture": "x86_64",
+            "server": "28.0.4",
+            "storageDriver": "overlay2",
+            "storageDriverStatus": [
+              [
+                "Backing Filesystem",
+                "extfs"
+              ],
+              [
+                "Supports d_type",
+                "true"
+              ],
+              [
+                "Using metacopy",
+                "false"
+              ],
+              [
+                "Native Overlay Diff",
+                "false"
+              ],
+              [
+                "userxattr",
+                "false"
+              ]
+            ],
+            "cpus": 4,
+            "runnerImage": "20261129.29.1",
+            "engineMemoryBytes": 16760320000,
+            "cpuModel": "AMD EPYC 9V74 80-Core Processor",
+            "emptyImageEmptyHome": {
+              "installSeconds": 0.079,
+              "launchSeconds": 53.861,
+              "totalSeconds": 53.941,
+              "imageReadySeconds": 53.617,
+              "containerStartSeconds": 53.72
+            },
+            "cachedImageEmptyHome": {
+              "installSeconds": 0.077,
+              "launchSeconds": 0.424,
+              "totalSeconds": 0.501,
+              "containerStartSeconds": 0.29
+            },
+            "cachedImageReusedHome": {
+              "installSeconds": 0.071,
+              "launchSeconds": 0.39,
+              "totalSeconds": 0.462,
+              "containerStartSeconds": 0.25
+            },
+            "imageConfig": "sha256:b248ea72883724c0702b98338f9c8883a06dcb559ee0d0e2f9b14d8aeee46d34",
+            "layerCount": 30,
+            "dockerImageSizeBytes": 3267611358
+          }
+        },
+        {
+          "trial": 2,
+          "first": "current",
+          "historical": {
+            "checkout": "77a137c6d1b92c859c4bf77940b371d641a48d28",
+            "image": "hinoshiba/workbench:202643@sha256:de166e337d0de6626940ab683a935fa5a02a1f8553f15f882588c8a566fd8ac5",
+            "architecture": "x86_64",
+            "server": "28.0.4",
+            "storageDriver": "overlay2",
+            "storageDriverStatus": [
+              [
+                "Backing Filesystem",
+                "extfs"
+              ],
+              [
+                "Supports d_type",
+                "true"
+              ],
+              [
+                "Using metacopy",
+                "false"
+              ],
+              [
+                "Native Overlay Diff",
+                "false"
+              ],
+              [
+                "userxattr",
+                "false"
+              ]
+            ],
+            "cpus": 4,
+            "runnerImage": "20261129.29.1",
+            "engineMemoryBytes": 16760320000,
+            "cpuModel": "AMD EPYC 9V74 80-Core Processor",
+            "emptyImageEmptyHome": {
+              "installSeconds": 0.008,
+              "launchSeconds": 92.678,
+              "totalSeconds": 92.686,
+              "imageReadySeconds": 53.008,
+              "containerStartSeconds": 53.113
+            },
+            "cachedImageEmptyHome": {
+              "installSeconds": 0.009,
+              "launchSeconds": 35.53,
+              "totalSeconds": 35.539,
+              "containerStartSeconds": 0.27
+            },
+            "cachedImageReusedHome": {
+              "installSeconds": 0.004,
+              "launchSeconds": 34.053,
+              "totalSeconds": 34.057,
+              "containerStartSeconds": 0.259
+            },
+            "imageConfig": "sha256:323787b6808df9627fd6d69013928cb5d19602d3677c57f4e93dcccdedad5e67",
+            "layerCount": 18,
+            "dockerImageSizeBytes": 3606394931
+          },
+          "current": {
+            "checkout": "6aa74d44572bb8f3682b0b86b778904e32d72a09",
+            "image": "hinoshiba/workbench:202648@sha256:a840d221d88d8e6d5e33f0461b09cdc3a5347c9c3621a393244f13f96b5b2831",
+            "architecture": "x86_64",
+            "server": "28.0.4",
+            "storageDriver": "overlay2",
+            "storageDriverStatus": [
+              [
+                "Backing Filesystem",
+                "extfs"
+              ],
+              [
+                "Supports d_type",
+                "true"
+              ],
+              [
+                "Using metacopy",
+                "false"
+              ],
+              [
+                "Native Overlay Diff",
+                "false"
+              ],
+              [
+                "userxattr",
+                "false"
+              ]
+            ],
+            "cpus": 4,
+            "runnerImage": "20261129.29.1",
+            "engineMemoryBytes": 16760320000,
+            "cpuModel": "AMD EPYC 9V74 80-Core Processor",
+            "emptyImageEmptyHome": {
+              "installSeconds": 0.115,
+              "launchSeconds": 57.35,
+              "totalSeconds": 57.464,
+              "imageReadySeconds": 57.108,
+              "containerStartSeconds": 57.252
+            },
+            "cachedImageEmptyHome": {
+              "installSeconds": 0.072,
+              "launchSeconds": 0.383,
+              "totalSeconds": 0.455,
+              "containerStartSeconds": 0.245
+            },
+            "cachedImageReusedHome": {
+              "installSeconds": 0.07,
+              "launchSeconds": 0.435,
+              "totalSeconds": 0.505,
+              "containerStartSeconds": 0.295
+            },
+            "imageConfig": "sha256:b248ea72883724c0702b98338f9c8883a06dcb559ee0d0e2f9b14d8aeee46d34",
+            "layerCount": 30,
+            "dockerImageSizeBytes": 3267611358
+          }
+        },
+        {
+          "trial": 3,
+          "first": "historical",
+          "historical": {
+            "checkout": "77a137c6d1b92c859c4bf77940b371d641a48d28",
+            "image": "hinoshiba/workbench:202643@sha256:de166e337d0de6626940ab683a935fa5a02a1f8553f15f882588c8a566fd8ac5",
+            "architecture": "x86_64",
+            "server": "28.0.4",
+            "storageDriver": "overlay2",
+            "storageDriverStatus": [
+              [
+                "Backing Filesystem",
+                "extfs"
+              ],
+              [
+                "Supports d_type",
+                "true"
+              ],
+              [
+                "Using metacopy",
+                "false"
+              ],
+              [
+                "Native Overlay Diff",
+                "true"
+              ],
+              [
+                "userxattr",
+                "false"
+              ]
+            ],
+            "cpus": 4,
+            "runnerImage": "20261129.29.1",
+            "engineMemoryBytes": 16464277504,
+            "cpuModel": "Intel(R) Xeon(R) 6975P-C",
+            "emptyImageEmptyHome": {
+              "installSeconds": 0.04,
+              "launchSeconds": 44.582,
+              "totalSeconds": 44.622,
+              "imageReadySeconds": 29.954,
+              "containerStartSeconds": 35.979
+            },
+            "cachedImageEmptyHome": {
+              "installSeconds": 0.007,
+              "launchSeconds": 8.966,
+              "totalSeconds": 8.973,
+              "containerStartSeconds": 0.128
+            },
+            "cachedImageReusedHome": {
+              "installSeconds": 0.003,
+              "launchSeconds": 8.951,
+              "totalSeconds": 8.954,
+              "containerStartSeconds": 0.119
+            },
+            "imageConfig": "sha256:323787b6808df9627fd6d69013928cb5d19602d3677c57f4e93dcccdedad5e67",
+            "layerCount": 18,
+            "dockerImageSizeBytes": 3606426152
+          },
+          "current": {
+            "checkout": "6aa74d44572bb8f3682b0b86b778904e32d72a09",
+            "image": "hinoshiba/workbench:202648@sha256:a840d221d88d8e6d5e33f0461b09cdc3a5347c9c3621a393244f13f96b5b2831",
+            "architecture": "x86_64",
+            "server": "28.0.4",
+            "storageDriver": "overlay2",
+            "storageDriverStatus": [
+              [
+                "Backing Filesystem",
+                "extfs"
+              ],
+              [
+                "Supports d_type",
+                "true"
+              ],
+              [
+                "Using metacopy",
+                "false"
+              ],
+              [
+                "Native Overlay Diff",
+                "true"
+              ],
+              [
+                "userxattr",
+                "false"
+              ]
+            ],
+            "cpus": 4,
+            "runnerImage": "20261129.29.1",
+            "engineMemoryBytes": 16464277504,
+            "cpuModel": "Intel(R) Xeon(R) 6975P-C",
+            "emptyImageEmptyHome": {
+              "installSeconds": 0.066,
+              "launchSeconds": 30.168,
+              "totalSeconds": 30.234,
+              "imageReadySeconds": 27.125,
+              "containerStartSeconds": 30.091
+            },
+            "cachedImageEmptyHome": {
+              "installSeconds": 0.058,
+              "launchSeconds": 0.261,
+              "totalSeconds": 0.319,
+              "containerStartSeconds": 0.185
+            },
+            "cachedImageReusedHome": {
+              "installSeconds": 0.058,
+              "launchSeconds": 0.267,
+              "totalSeconds": 0.325,
+              "containerStartSeconds": 0.185
+            },
+            "imageConfig": "sha256:b248ea72883724c0702b98338f9c8883a06dcb559ee0d0e2f9b14d8aeee46d34",
+            "layerCount": 30,
+            "dockerImageSizeBytes": 3267640117
+          }
+        },
+        {
+          "trial": 4,
+          "first": "current",
+          "historical": {
+            "checkout": "77a137c6d1b92c859c4bf77940b371d641a48d28",
+            "image": "hinoshiba/workbench:202643@sha256:de166e337d0de6626940ab683a935fa5a02a1f8553f15f882588c8a566fd8ac5",
+            "architecture": "x86_64",
+            "server": "28.0.4",
+            "storageDriver": "overlay2",
+            "storageDriverStatus": [
+              [
+                "Backing Filesystem",
+                "extfs"
+              ],
+              [
+                "Supports d_type",
+                "true"
+              ],
+              [
+                "Using metacopy",
+                "false"
+              ],
+              [
+                "Native Overlay Diff",
+                "false"
+              ],
+              [
+                "userxattr",
+                "false"
+              ]
+            ],
+            "cpus": 4,
+            "runnerImage": "20261129.29.1",
+            "engineMemoryBytes": 16760320000,
+            "cpuModel": "AMD EPYC 7763 64-Core Processor",
+            "emptyImageEmptyHome": {
+              "installSeconds": 0.01,
+              "launchSeconds": 85.407,
+              "totalSeconds": 85.416,
+              "imageReadySeconds": 53.03,
+              "containerStartSeconds": 53.166
+            },
+            "cachedImageEmptyHome": {
+              "installSeconds": 0.009,
+              "launchSeconds": 29.225,
+              "totalSeconds": 29.234,
+              "containerStartSeconds": 0.204
+            },
+            "cachedImageReusedHome": {
+              "installSeconds": 0.005,
+              "launchSeconds": 28.941,
+              "totalSeconds": 28.946,
+              "containerStartSeconds": 0.198
+            },
+            "imageConfig": "sha256:323787b6808df9627fd6d69013928cb5d19602d3677c57f4e93dcccdedad5e67",
+            "layerCount": 18,
+            "dockerImageSizeBytes": 3606394931
+          },
+          "current": {
+            "checkout": "6aa74d44572bb8f3682b0b86b778904e32d72a09",
+            "image": "hinoshiba/workbench:202648@sha256:a840d221d88d8e6d5e33f0461b09cdc3a5347c9c3621a393244f13f96b5b2831",
+            "architecture": "x86_64",
+            "server": "28.0.4",
+            "storageDriver": "overlay2",
+            "storageDriverStatus": [
+              [
+                "Backing Filesystem",
+                "extfs"
+              ],
+              [
+                "Supports d_type",
+                "true"
+              ],
+              [
+                "Using metacopy",
+                "false"
+              ],
+              [
+                "Native Overlay Diff",
+                "false"
+              ],
+              [
+                "userxattr",
+                "false"
+              ]
+            ],
+            "cpus": 4,
+            "runnerImage": "20261129.29.1",
+            "engineMemoryBytes": 16760320000,
+            "cpuModel": "AMD EPYC 7763 64-Core Processor",
+            "emptyImageEmptyHome": {
+              "installSeconds": 0.115,
+              "launchSeconds": 57.216,
+              "totalSeconds": 57.331,
+              "imageReadySeconds": 56.505,
+              "containerStartSeconds": 57.076
+            },
+            "cachedImageEmptyHome": {
+              "installSeconds": 0.084,
+              "launchSeconds": 0.452,
+              "totalSeconds": 0.535,
+              "containerStartSeconds": 0.296
+            },
+            "cachedImageReusedHome": {
+              "installSeconds": 0.088,
+              "launchSeconds": 0.458,
+              "totalSeconds": 0.546,
+              "containerStartSeconds": 0.299
+            },
+            "imageConfig": "sha256:b248ea72883724c0702b98338f9c8883a06dcb559ee0d0e2f9b14d8aeee46d34",
+            "layerCount": 30,
+            "dockerImageSizeBytes": 3267611358
+          }
+        }
+      ]
+    }
+  ]
+}
