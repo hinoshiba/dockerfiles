@@ -15,6 +15,11 @@ from docker_benchmark import local_endpoint, output, snapshot
 
 
 PRE_APPLE = '77a137c6d1b92c859c4bf77940b371d641a48d28'
+# These two measured guests preserve the host Docker socket's owner and mode.
+# Their immutable references are passed through Make on every invocation.
+MULTIARCH_DIGEST = 'sha256:9056787be00dbd6700b36086fa0587d0fc74b8ea93393637f8fe8edad4ca9b44'
+MAC_MEASUREMENT_DIGEST = 'sha256:f3dc9bb915f0225b040574a818a0fa5dc81bb28fb196f551b7bc4b15ccf014c2'
+DEFAULT_IMAGE = 'hinoshiba/workbench:202648@' + MULTIARCH_DIGEST
 PROBE = '''set -eu
 test "$(id -u)" = "$1"
 test -S /var/run/docker.sock
@@ -49,13 +54,19 @@ def measure(checkout, base, action, probe, env):
     return round(elapsed, 6)
 
 
+def verified_guest_tag(image):
+    match = re.fullmatch(r'hinoshiba/workbench:([\w][\w.-]{0,127}@(sha256:[0-9a-f]{64}))', image, re.ASCII)
+    if not match or match[2] not in (MULTIARCH_DIGEST, MAC_MEASUREMENT_DIGEST):
+        raise ValueError('The host-socket benchmark requires a verified immutable Workbench image. '
+                         'Use the default image or benchmark a historical guest with benchmark-docker-first-usable.py.')
+    return match[1]
+
+
 def benchmark(args, scratch):
+    tag = verified_guest_tag(args.image)
     endpoint = local_endpoint()
     if os.getuid() == 0:
         raise ValueError('Run the Workbench benchmark as a nonroot account')
-    if not re.fullmatch(r'[a-z0-9][a-z0-9_.:/-]*/workbench:[\w][\w.-]{0,127}(?:@sha256:[0-9a-f]{64})?', args.image, re.ASCII):
-        raise ValueError('Use a tagged Workbench such as hinoshiba/workbench:latest')
-    creator, tag = args.image.rsplit('/workbench:', 1)
     sources = {'historical': args.baseline, 'candidate': args.candidate}
     if args.previous:
         sources['previous'] = args.previous
@@ -67,7 +78,7 @@ def benchmark(args, scratch):
     probe = work / 'benchmark-probe.sh'
     probe.write_text(PROBE)
     env = {'HOME': str(home), 'PATH': os.environ['PATH'], 'DOCKER_HOST': endpoint, 'LC_ALL': 'C'}
-    base = ['target=workbench', 'engine=docker', 'creater=' + creator, 'tag=' + tag, 'cname=' + name]
+    base = ['target=workbench', 'engine=docker', 'creater=hinoshiba', 'tag=' + tag, 'cname=' + name]
     docker = ['docker', '--host', endpoint]
     rows = []
     try:
@@ -86,7 +97,7 @@ def benchmark(args, scratch):
                         rows.append(dict(pair=index, source=label, action=action or 'make', seconds=seconds))
                         print(f'{label} {action or "make"} {seconds:.3f}s', flush=True)
         if output([*docker, 'image', 'inspect', '--format', '{{.Id}}', args.image]) != image:
-            raise RuntimeError('Image tag moved during comparison')
+            raise RuntimeError('The retained guest did not use the verified image')
         return dict(revisions=revisions, image=args.image, imageId=image, engineVersion=output(
             [*docker, 'version', '--format', '{{.Server.Version}}']), samples=rows, medians={
                 label: {action: statistics.median(r['seconds'] for r in rows
@@ -107,7 +118,7 @@ def main():
     parser.add_argument('--baseline', default=PRE_APPLE)
     parser.add_argument('--candidate', default='HEAD')
     parser.add_argument('--previous', help='optional third revision for the incremental change')
-    parser.add_argument('--image', default='hinoshiba/workbench:latest')
+    parser.add_argument('--image', default=DEFAULT_IMAGE, help='verified immutable Workbench image')
     parser.add_argument('--pairs', type=int, default=7)
     parser.add_argument('--output', required=True, type=Path)
     args = parser.parse_args()

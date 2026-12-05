@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -50,3 +51,21 @@ class DockerFirstUsableTests(unittest.TestCase):
                 self.assertEqual(measure.call_args.args[3:5], (tag, digest))
                 self.assertFalse(data['complete'])
                 self.assertEqual(data['samples'], [{'imageStore': 'empty', 'seconds': 1.0}])
+
+
+class DockerRetainedGuestTests(unittest.TestCase):
+    def test_unverified_images_fail_before_contacting_the_daemon(self):
+        benchmark = importlib.import_module('benchmark-docker-reattach')
+        older = 'sha256:ad14403d69a2526913c0527db794b6e6c620bb74541c669f8ae84ae6fc3f3452'
+        for image in ('hinoshiba/workbench:latest', 'hinoshiba/workbench:202648@' + older,
+                      'other/workbench:latest@' + benchmark.MULTIARCH_DIGEST):
+            with self.subTest(image=image), patch.object(benchmark, 'local_endpoint') as endpoint:
+                with self.assertRaisesRegex(ValueError, 'verified immutable'):
+                    benchmark.benchmark(SimpleNamespace(image=image), None)
+                endpoint.assert_not_called()
+
+    def test_measured_guests_retain_the_digest_in_the_make_tag(self):
+        benchmark = importlib.import_module('benchmark-docker-reattach')
+        mac_image = 'hinoshiba/workbench:latest@' + benchmark.MAC_MEASUREMENT_DIGEST
+        self.assertEqual(benchmark.verified_guest_tag(benchmark.DEFAULT_IMAGE), '202648@' + benchmark.MULTIARCH_DIGEST)
+        self.assertEqual(benchmark.verified_guest_tag(mac_image), 'latest@' + benchmark.MAC_MEASUREMENT_DIGEST)

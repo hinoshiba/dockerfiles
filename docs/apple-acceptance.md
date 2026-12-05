@@ -260,7 +260,7 @@ HOME="$fixture/home" make test engine=apple target=workbench apple_rootfs=n \
 
 ## Docker と Apple の Workbench に同じテストを実行する
 
-通常の Make ランチャーで非 root の Workbench を起動し、そこから実際の Docker デーモンに子を作ります。ホストと親が参照するデーモン ID、スペース入りのパス、子の書き込みの内容と所有者、読み取り専用マウント、Compose と内側の Make、ソケット無効化時の終了コードを照合します。ホスト側と Docker デーモン側に使い捨て SSH エージェントを用意し、親と子が別々に署名したチャレンジをホストで検証します。
+通常の Make ランチャーで非 root の Workbench を起動し、そこから実際の Docker デーモンに子を作ります。ホストと親が参照するデーモン ID、スペース入りのパス、子の書き込みの内容と所有者、読み取り専用マウント、Compose と内側の Make、ソケット無効化を確認したゲストで意図的にエラーを返し、Make が非ゼロで終了することを照合します。ホスト側と Docker デーモン側に使い捨て SSH エージェントを用意し、親と子が別々に署名したチャレンジをホストで検証します。
 
 Docker デーモンと選択した親エンジンの両方に、テストする Workbench イメージを用意します。Linux または Docker Desktop では、ローカル Unix ソケットに接続できる一般ユーザーで実行します。2つのストアでタグが違う場合はそれぞれのタグを指定できます。
 
