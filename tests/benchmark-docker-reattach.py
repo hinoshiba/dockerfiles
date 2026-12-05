@@ -11,8 +11,9 @@ import subprocess
 import tempfile
 import time
 
+from docker_benchmark import local_endpoint, output, snapshot
 
-REPO = Path(__file__).resolve().parents[1]
+
 PRE_APPLE = '77a137c6d1b92c859c4bf77940b371d641a48d28'
 PROBE = '''set -eu
 test "$(id -u)" = "$1"
@@ -21,20 +22,6 @@ test -w "$HOME/.vim"
 cargo --version >/dev/null
 printf 'DF_DOCKER_%s\\n' READY
 '''
-
-
-def output(command, **kwargs):
-    return subprocess.check_output(command, text=True, **kwargs).strip()
-
-
-def snapshot(revision, destination):
-    sha = output(['git', '-C', str(REPO), 'rev-parse', '--verify', revision + '^{commit}'])
-    destination.mkdir()
-    with tempfile.TemporaryFile() as archive:
-        subprocess.run(['git', '-C', str(REPO), 'archive', sha], stdout=archive, check=True)
-        archive.seek(0)
-        subprocess.run(['tar', '-xf', '-', '-C', str(destination)], stdin=archive, check=True)
-    return sha
 
 
 def measure(checkout, base, action, probe, env):
@@ -63,13 +50,9 @@ def measure(checkout, base, action, probe, env):
 
 
 def benchmark(args, scratch):
-    context = os.environ.get('DOCKER_CONTEXT')
-    endpoint = os.environ.get('DOCKER_HOST') if not context else None
-    if not endpoint:
-        endpoint = output(['docker', 'context', 'inspect', *([context] if context else []),
-                           '--format', '{{.Endpoints.docker.Host}}'])
-    if not endpoint.startswith('unix://') or os.getuid() == 0:
-        raise ValueError('Run as a nonroot user on a local Docker daemon with host bind mounts')
+    endpoint = local_endpoint()
+    if os.getuid() == 0:
+        raise ValueError('Run the Workbench benchmark as a nonroot account')
     if not re.fullmatch(r'[a-z0-9][a-z0-9_.:/-]*/workbench:[\w][\w.-]{0,127}(?:@sha256:[0-9a-f]{64})?', args.image, re.ASCII):
         raise ValueError('Use a tagged Workbench such as hinoshiba/workbench:latest')
     creator, tag = args.image.rsplit('/workbench:', 1)
@@ -84,8 +67,7 @@ def benchmark(args, scratch):
     probe = work / 'benchmark-probe.sh'
     probe.write_text(PROBE)
     env = {'HOME': str(home), 'PATH': os.environ['PATH'], 'DOCKER_HOST': endpoint, 'LC_ALL': 'C'}
-    base = ['target=workbench', 'engine=docker', 'creater=' + creator, 'tag=' + tag, 'cname=' + name,
-            'work_dir=' + str(work)]
+    base = ['target=workbench', 'engine=docker', 'creater=' + creator, 'tag=' + tag, 'cname=' + name]
     docker = ['docker', '--host', endpoint]
     rows = []
     try:
