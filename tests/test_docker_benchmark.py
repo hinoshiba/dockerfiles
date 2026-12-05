@@ -1,4 +1,9 @@
+from contextlib import nullcontext
+import importlib
+import json
 import os
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -18,3 +23,30 @@ class DockerBenchmarkEndpointTests(unittest.TestCase):
              patch('docker_benchmark.output') as inspect:
             self.assertEqual(local_endpoint(), 'unix:///tmp/private.sock')
         inspect.assert_not_called()
+
+
+class DockerFirstUsableTests(unittest.TestCase):
+    def test_completed_sample_survives_a_later_digest_change(self):
+        benchmark = importlib.import_module('benchmark-docker-first-usable')
+        digest = 'sha256:' + 'a' * 64
+        for pin in (False, True):
+            with self.subTest(pin=pin), tempfile.TemporaryDirectory() as directory:
+                report = Path(directory) / 'times.json'
+                argv = ['benchmark', '--revision', 'HEAD', '--tag', '202648', '--digest', digest,
+                        '--output', str(report), '--warm-runs', '1']
+                if pin:
+                    argv.append('--pin')
+                with patch('sys.argv', argv), patch.object(benchmark.os, 'getuid', return_value=501), \
+                     patch.object(benchmark, 'local_endpoint', return_value='unix:///tmp/bench'), \
+                     patch.object(benchmark, 'snapshot', return_value='source'), \
+                     patch.object(benchmark, 'daemon', return_value=nullcontext({})), \
+                     patch.object(benchmark, 'output', return_value='linux/arm64'), \
+                     patch.object(benchmark, 'measure', side_effect=[1.0, RuntimeError('tag moved')]) as measure:
+                    with self.assertRaisesRegex(RuntimeError, 'tag moved'):
+                        benchmark.main()
+                data = json.loads(report.read_text())
+                tag = '202648@' + digest if pin else '202648'
+                self.assertEqual(data['image'], 'hinoshiba/workbench:' + tag)
+                self.assertEqual(measure.call_args.args[3:5], (tag, digest))
+                self.assertFalse(data['complete'])
+                self.assertEqual(data['samples'], [{'imageStore': 'empty', 'seconds': 1.0}])

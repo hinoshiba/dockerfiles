@@ -278,6 +278,8 @@ Apple container 1.0.0 の対話接続では、Mac の端末がゲストの LF �
 
 ## 回帰確認の一覧
 
+Docker 版については [移行前後の起動時間と再現手順](benchmarks/docker-workbench-2026-12-05.md) を参照してください。
+
 コマンド別の合格条件、実機での `make check-apple`、1Password の対話確認、性能比較の再現手順は [Mac の受け入れテスト](apple-acceptance.md) にまとめています。
 
 以下は移行時・実行環境更新時の確認項目です。自動テストの成功だけで、1Password の

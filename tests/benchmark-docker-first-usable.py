@@ -48,11 +48,11 @@ def daemon(directory, workspace, endpoint):
         subprocess.run([*outer, 'rm', '--force', '--volumes', cid], check=True, stdout=subprocess.DEVNULL)
 
 
-def measure(repo, workspace, script, args, env):
+def measure(repo, workspace, script, tag, digest, env):
     with tempfile.TemporaryDirectory(dir=workspace) as fresh:
         home = Path(fresh)
         env = dict(env, HOME=str(home))
-        base = ['make', '-s', '-C', str(repo), 'target=workbench', 'engine=docker', 'tag=' + args.tag,
+        base = ['make', '-s', '-C', str(repo), 'target=workbench', 'engine=docker', 'tag=' + tag,
                 'cname=df-first-' + secrets.token_hex(8), 'mount=' + str(script.parent),
                 'work_dir=' + str(home / 'work')]
         master, slave = os.openpty()
@@ -69,10 +69,10 @@ def measure(repo, workspace, script, args, env):
         lines = result.stdout.decode(errors='replace').splitlines()
         if result.returncode or 'DF_FIRST_READY' not in lines:
             raise RuntimeError(f'First command failed: {lines[-8:]}')
-        ref = 'hinoshiba/workbench:' + args.tag
+        ref = 'hinoshiba/workbench:' + tag
         stored = json.loads(output(['docker', 'image', 'inspect', '--format', '{{json .RepoDigests}}', ref], env=env))
-        if not stored or not any(s.partition('@')[2] == args.digest for s in stored):
-            raise RuntimeError('The public tag changed; discard this comparison')
+        if not stored or not any(s.partition('@')[2] == digest for s in stored):
+            raise RuntimeError(f'Expected {digest} for {ref}, found {stored}; discard this sample')
         return round(elapsed, 6)
 
 
@@ -81,12 +81,14 @@ def main():
     parser.add_argument('--revision', required=True, help='trusted launcher Git commit')
     parser.add_argument('--tag', required=True, help='public Workbench tag used by Make')
     parser.add_argument('--digest', required=True, help='expected immutable index digest for the tag')
+    parser.add_argument('--pin', action='store_true', help='pass tag@digest to Make even after the release tag moves')
     parser.add_argument('--warm-runs', type=int, default=3)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     if (not re.fullmatch(r'[\w][\w.-]{0,127}', args.tag, re.ASCII)
             or not re.fullmatch(r'sha256:[0-9a-f]{64}', args.digest) or args.warm_runs < 0 or os.getuid() == 0):
         parser.error('Use a valid Docker tag and index digest, nonnegative warm runs and a nonroot account')
+    tag = f'{args.tag}@{args.digest}' if args.pin else args.tag
     endpoint = local_endpoint()
     tmp = '/private/tmp' if Path('/private/tmp').is_dir() else '/tmp'
     with tempfile.TemporaryDirectory(prefix='df-first-docker-', dir=tmp) as temporary:
@@ -101,15 +103,17 @@ def main():
         repo = directory / 'checkout'
         sha = snapshot(args.revision, repo)
         with daemon(directory, workspace, endpoint) as env:
-            rows = []
+            platform = output(['docker', 'version', '--format', '{{.Server.Os}}/{{.Server.Arch}}'], env=env)
+            report = dict(launcher=sha, image='hinoshiba/workbench:' + tag, indexDigest=args.digest,
+                          dockerImage=DIND_IMAGE, platform=platform, complete=False, samples=[])
+            args.output.write_text(json.dumps(report, indent=2) + '\n')
             for index in range(args.warm_runs + 1):
-                sample = dict(imageStore='warm' if index else 'empty', seconds=measure(repo, workspace, script, args, env))
-                rows.append(sample)
+                seconds = measure(repo, workspace, script, tag, args.digest, env)
+                sample = dict(imageStore='warm' if index else 'empty', seconds=seconds)
+                report['samples'].append(sample)
+                report['complete'] = index == args.warm_runs
+                args.output.write_text(json.dumps(report, indent=2) + '\n')
                 print(sample, flush=True)
-            report = dict(launcher=sha, image='hinoshiba/workbench:' + args.tag, indexDigest=args.digest,
-                          dockerImage=DIND_IMAGE, platform=output(['docker', 'version', '--format',
-                          '{{.Server.Os}}/{{.Server.Arch}}'], env=env), samples=rows)
-    args.output.write_text(json.dumps(report, indent=2) + '\n')
 
 
 if __name__ == '__main__':
