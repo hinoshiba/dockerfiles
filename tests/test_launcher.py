@@ -94,7 +94,7 @@ elif argv[:1] == ["info"]:
     print("{}")
 elif argv[:1] == ["ps"]:
     for item in json.loads(os.environ.get("DF_TEST_STATE") or "[]"):
-        print(json.dumps(item))
+        print(item["Names"] + "\t" + item["State"])
 elif argv[:2] == ["container", "inspect"]:
     env = json.loads(os.environ.get("DF_TEST_CONTAINER_ENV", "[]"))
     mounts = json.loads(os.environ.get("DF_TEST_CONTAINER_MOUNTS", "[]"))
@@ -215,6 +215,16 @@ elif argv[:1] == ["run"]:
         if not self.calls_path.exists():
             return []
         return [json.loads(line) for line in self.calls_path.read_text().splitlines()]
+
+    def test_named_docker_workbench_uses_lookup_as_readiness_check(self):
+        self.env["DF_TEST_STATE"] = json.dumps([{"Names": "workbench", "State": "running"}])
+        for action in ("start", "all", "attach"):
+            with self.subTest(action=action):
+                self.calls_path.unlink(missing_ok=True)
+                self.invoke(action)
+                commands = [args[0] for args in self.calls()]
+                self.assertEqual(commands.count("ps"), 1)
+                self.assertNotIn("version", commands)
 
     def test_native_ai_pins_the_pulled_manifest_and_cleans_only_owned_aliases(self):
         from apple_rootfs import INDEX, MANIFEST, NativeAI

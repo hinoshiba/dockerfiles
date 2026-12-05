@@ -1156,6 +1156,10 @@ class Launcher:
         self.runtime.exec(options, [checked_container, *self.command(attach=True)])
 
     def ensure_runtime(self, action):
+        if self.runtime.engine == 'docker' and self.o.target == 'workbench' and action in ('all', 'start', 'attach'):
+            # Named lookup checks connectivity before starting or attaching to the guest.
+            self.runtime.ensure(probe_docker=False)
+            return
         compact_kernel = (self.runtime.engine == 'apple' and action in ('install', 'all', 'start', 'test', 'check_health', 'native-workbench')
                           and self.o.apple_rootfs in ('y', 'auto') and not self.o.localimg
                           and self.o.image_target in ('workbench', 'claude-codex')
