@@ -27,10 +27,11 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends uidmap slirp4netns
           if ! command -v dockerd-rootless.sh; then
-            # Hosted runners do not enable Docker's apt repository.
+            # Match the Docker 28 daemon shipped by the Ubuntu 24.04 runner.
+            # Newer helpers expect daemon support for a detached network namespace.
             package="$RUNNER_TEMP/docker-ce-rootless-extras.deb"
-            curl -fsSL --retry 2 'https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/docker-ce-rootless-extras_29.10.1-1~ubuntu.24.04~noble_amd64.deb' -o "$package"
-            echo "c8b0a629f2736c9503eb1ec5b1455b51988836056a07db9ca5e8ce1f9e90bdb1  $package" | sha256sum -c -
+            curl -fsSL --retry 2 'https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/docker-ce-rootless-extras_28.0.4-1~ubuntu.24.04~noble_amd64.deb' -o "$package"
+            echo "2abb177d60561ac77b50a42b60500ab194b70f40f4b225d837c1fdccaaab7a28  $package" | sha256sum -c -
             sudo apt-get install -y --no-install-recommends "$package"
           fi
           sudo useradd --create-home --shell /bin/bash wbrootless
@@ -42,6 +43,9 @@ jobs:
             PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
             ROOTLESS_WORKBENCH_IMAGE="$ROOTLESS_WORKBENCH_IMAGE" bash <<'RUN'
           set -euo pipefail
+          for tool in docker dockerd dockerd-rootless.sh rootlesskit slirp4netns newuidmap newgidmap nsenter sysctl iptables; do
+            command -v "$tool" >/dev/null || { echo "Missing rootless prerequisite: $tool" >&2; exit 1; }
+          done
           export XDG_RUNTIME_DIR="$HOME/.run"
           mkdir -m 700 "$XDG_RUNTIME_DIR"
           export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/docker.sock"
