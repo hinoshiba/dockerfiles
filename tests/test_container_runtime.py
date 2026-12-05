@@ -596,15 +596,28 @@ class RuntimeTests(unittest.TestCase):
                 runtime.inspect_image_entrypoint("image")
 
     def test_exact_container_names_not_substring(self):
-        docker_rows = '\n'.join(json.dumps(row) for row in [
-            {"Names": "workbench-copy", "State": "running"},
-            {"Names": "workbench", "State": "exited"},
-        ])
         runtime = Runtime("docker")
-        with patch.object(runtime, "call", return_value=completed(docker_rows)):
+        rows = "workbench-copy\trunning\nworkbench\texited\n"
+        with patch.object(runtime, "call", return_value=completed(rows)) as call:
             self.assertEqual(runtime.container_state("workbench"), "stopped")
             self.assertEqual(runtime.container_state("workbench-copy"), "running")
             self.assertIsNone(runtime.container_state("work"))
+            self.assertIsNone(runtime.container_state("work.bench"))
+        self.assertEqual(call.call_args.args[0],
+                         ["ps", "--all", "--filter", r"name=^/work\.bench$", "--format", "{{.Names}}\t{{.State}}"])
+
+    def test_docker_lookup_failure_is_not_an_absent_container(self):
+        runtime = Runtime("docker")
+        for failure in (subprocess.CalledProcessError(1, "docker"), subprocess.TimeoutExpired("docker", 10)):
+            with self.subTest(error=type(failure)), patch.object(runtime, "call", side_effect=failure):
+                with self.assertRaisesRegex(RuntimeError, "Cannot query Docker"):
+                    runtime.lookup_container("workbench")
+
+    def test_invalid_docker_lookup_row_is_not_an_absent_container(self):
+        runtime = Runtime("docker")
+        with patch.object(runtime, "call", return_value=completed("workbench")):
+            with self.assertRaisesRegex(RuntimeError, "Unexpected Docker container metadata"):
+                runtime.lookup_container("workbench")
 
     def test_apple_named_lookup_requests_only_the_target_and_propagates_service_errors(self):
         runtime = self.apple()

@@ -291,7 +291,7 @@ class Runtime:
             termios.tcsetattr(1, termios.TCSANOW, guest)
             return self.call(args)
 
-    def ensure(self, compact_kernel=False, *, on_new_store=None):
+    def ensure(self, compact_kernel=False, *, on_new_store=None, probe_docker=True):
         if shutil.which(self.binary) is None:
             if self.engine != "apple":
                 raise RuntimeError("docker is not installed; install Docker Engine/Docker Desktop, or select engine=apple on a supported Mac")
@@ -329,7 +329,7 @@ class Runtime:
                     self.call(probe, capture=True, timeout=10)
                 except subprocess.TimeoutExpired as error:
                     raise RuntimeError("Apple container services did not become responsive; check container system status/logs") from error
-        else:
+        elif probe_docker:
             try:
                 available = self.call(DOCKER_SERVER_VERSION, capture=True, check=False, timeout=10).returncode == 0
             except subprocess.TimeoutExpired:
@@ -467,12 +467,6 @@ class Runtime:
             raise RuntimeError("Invalid image entrypoint for " + image)
         return entrypoint
 
-    def _containers(self):
-        if self.engine == "apple":
-            return json.loads(self.call(["list", "--all", "--format", "json"], capture=True).stdout)
-        result = self.call(["ps", "--all", "--format", "{{json .}}"], capture=True)
-        return [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
-
     def lookup_container(self, name: str) -> tuple[Optional[str], Optional[dict]]:
         """Return the named container's state and, on Apple, its mount configuration."""
         if self.engine == "apple":
@@ -486,9 +480,19 @@ class Runtime:
             record = records[0]
             state = "running" if record["status"]["state"] == "running" else "stopped"
             return state, record
-        for container in self._containers():
-            if container.get("Names") == name:
-                return ("running" if container.get("State") == "running" else "stopped"), None
+        # This is also the daemon readiness check for named Workbench starts/attaches.
+        # Match Docker's slash-prefixed API name without listing unrelated containers.
+        try:
+            result = self.call(["ps", "--all", "--filter", "name=^/" + re.escape(name) + "$",
+                                "--format", "{{.Names}}\t{{.State}}"], capture=True, timeout=10)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            raise RuntimeError("Cannot query Docker containers; check docker context/DOCKER_HOST and daemon availability") from error
+        for line in result.stdout.splitlines():
+            actual, separator, state = line.partition("\t")
+            if not separator or not actual or not state:
+                raise RuntimeError("Unexpected Docker container metadata")
+            if actual == name:
+                return ("running" if state == "running" else "stopped"), None
         return None, None
 
     def container_state(self, name: str) -> Optional[str]:
@@ -635,7 +639,8 @@ class Runtime:
     def prune_containers(self):
         if self.engine == "docker":
             return self.call(["container", "prune", "--force"])
-        names = [row["id"] for row in self._containers() if row.get("status", {}).get("state") == "stopped"]
+        rows = json.loads(self.call(["list", "--all", "--format", "json"], capture=True).stdout)
+        names = [row["id"] for row in rows if row.get("status", {}).get("state") == "stopped"]
         if names:
             return self.call(["delete", *names])
         return None

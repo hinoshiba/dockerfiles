@@ -1,0 +1,593 @@
+{
+  "host": {
+    "date": "2026-12-05",
+    "machine": "Apple M1 Pro",
+    "macOS": "26.5.2",
+    "architecture": "arm64",
+    "dockerDesktop": "4.101.0",
+    "dockerDesktopEngine": "29.10.1",
+    "privateDockerEngine": "29.5.3"
+  },
+  "fresh": {
+    "source": "Public Docker Hub, default pull settings; one new private Engine per treatment; every guest has a fresh home",
+    "includes": "make install + make start daemon=n + nonroot Docker, Cargo, rustfmt and Vim checks",
+    "firstPair": {
+      "historical": {
+        "launcher": "77a137c6d1b92c859c4bf77940b371d641a48d28",
+        "tag": "202643",
+        "indexDigest": "sha256:ad14403d69a2526913c0527db794b6e6c620bb74541c669f8ae84ae6fc3f3452",
+        "arm64Manifest": "sha256:4320f7dadea9ccc6fe56f8f30b244498b0bcda28293bc3ca5df2671351bffaa8",
+        "compressedLayerBytes": 1025474499,
+        "emptySeconds": 79.541448,
+        "warmImageFreshHomeSeconds": [
+          17.148453,
+          16.637118,
+          13.306095
+        ]
+      },
+      "prePR": {
+        "launcher": "d04a2cbd1372ea8b2ad2f91fc0372020806bf2af",
+        "tag": "202648",
+        "indexDigest": "sha256:9056787be00dbd6700b36086fa0587d0fc74b8ea93393637f8fe8edad4ca9b44",
+        "arm64Manifest": "sha256:b2f32f136ba61f3a652ee218a603d34e1931cdaf61d3483e5e6418a2022428c2",
+        "imageRevision": "bab9a09640d90e4c25638a86123236be9b661440",
+        "compressedLayerBytes": 859153251,
+        "emptySeconds": 49.59766,
+        "warmImageFreshHomeSeconds": [
+          4.627444,
+          4.521624,
+          4.922097
+        ]
+      }
+    },
+    "reverseAttempt": {
+      "launcher": "d04a2cbd1372ea8b2ad2f91fc0372020806bf2af",
+      "tag": "202648",
+      "indexDigest": "sha256:9056787be00dbd6700b36086fa0587d0fc74b8ea93393637f8fe8edad4ca9b44",
+      "emptySeconds": 229.632257,
+      "warmImageFreshHomeSeconds": null,
+      "historical": null,
+      "hostLoadAverageDuringRepeat": [
+        232.29,
+        252.2,
+        164.31
+      ],
+      "registryDigestAfterTrial": "sha256:46727219b71254f4b5afe8cde33d020a87b5a4d7d79e8593795953026d47c53a",
+      "status": "Empty trial passed guest checks and digest verification. Next fresh HOME / cached-image trial passed guest checks but its image digest changed. Rejected that trial and stopped before repeating historical launcher."
+    }
+  },
+  "retained": {
+    "mutableLatest9Pairs": {
+      "revisions": {
+        "historical": "77a137c6d1b92c859c4bf77940b371d641a48d28",
+        "candidate": "1a3d05f071b04759b5817df1439fca0d24ace255",
+        "previous": "d04a2cbd1372ea8b2ad2f91fc0372020806bf2af"
+      },
+      "image": "hinoshiba/workbench:latest",
+      "imageId": "sha256:9056787be00dbd6700b36086fa0587d0fc74b8ea93393637f8fe8edad4ca9b44",
+      "engineVersion": "29.10.1",
+      "medians": {
+        "historical": {
+          "make": 2.784672,
+          "attach": 0.270639
+        },
+        "candidate": {
+          "make": 0.318802,
+          "attach": 0.280234
+        },
+        "previous": {
+          "make": 0.371988,
+          "attach": 0.351069
+        }
+      },
+      "secondsByPair": {
+        "candidate": {
+          "make": [
+            0.318802,
+            0.320407,
+            0.346806,
+            0.294466,
+            0.255823,
+            0.278192,
+            0.336702,
+            0.354971,
+            0.253037
+          ],
+          "attach": [
+            0.378471,
+            0.29605,
+            0.343418,
+            0.261021,
+            0.280234,
+            0.256027,
+            0.435277,
+            0.252999,
+            0.263764
+          ]
+        },
+        "previous": {
+          "make": [
+            0.400195,
+            0.56129,
+            0.444336,
+            0.371988,
+            0.259191,
+            0.449909,
+            0.314923,
+            0.339053,
+            0.354665
+          ],
+          "attach": [
+            0.492984,
+            0.679749,
+            0.391401,
+            0.331855,
+            0.275918,
+            0.433069,
+            0.324322,
+            0.351069,
+            0.331795
+          ]
+        },
+        "historical": {
+          "make": [
+            3.79725,
+            3.134364,
+            2.638745,
+            2.837752,
+            2.427574,
+            2.784672,
+            2.546628,
+            2.552562,
+            2.874328
+          ],
+          "attach": [
+            0.422254,
+            0.246965,
+            0.351388,
+            0.270639,
+            0.215995,
+            0.215723,
+            0.291348,
+            0.234796,
+            0.331119
+          ]
+        }
+      }
+    },
+    "mutableLatest12Pairs": {
+      "revisions": {
+        "historical": "77a137c6d1b92c859c4bf77940b371d641a48d28",
+        "candidate": "1a3d05f071b04759b5817df1439fca0d24ace255",
+        "previous": "d04a2cbd1372ea8b2ad2f91fc0372020806bf2af"
+      },
+      "image": "hinoshiba/workbench:latest",
+      "imageId": "sha256:9056787be00dbd6700b36086fa0587d0fc74b8ea93393637f8fe8edad4ca9b44",
+      "engineVersion": "29.10.1",
+      "medians": {
+        "historical": {
+          "make": 2.3345405,
+          "attach": 0.175447
+        },
+        "candidate": {
+          "make": 0.20405,
+          "attach": 0.20160450000000002
+        },
+        "previous": {
+          "make": 0.244006,
+          "attach": 0.24205
+        }
+      },
+      "secondsByPair": {
+        "candidate": {
+          "make": [
+            0.183114,
+            0.261634,
+            0.242667,
+            0.189563,
+            0.230375,
+            0.185684,
+            0.206357,
+            0.201743,
+            0.236449,
+            0.199249,
+            0.18628,
+            0.215188
+          ],
+          "attach": [
+            0.21024,
+            0.213524,
+            0.184738,
+            0.187004,
+            0.192969,
+            0.187142,
+            0.237892,
+            0.21742,
+            0.230567,
+            0.189347,
+            0.191925,
+            0.220109
+          ]
+        },
+        "previous": {
+          "make": [
+            0.247142,
+            0.255869,
+            0.242939,
+            0.23836,
+            0.245073,
+            0.240861,
+            0.24171,
+            0.241851,
+            0.299392,
+            0.222876,
+            0.254891,
+            0.250521
+          ],
+          "attach": [
+            0.23563,
+            0.231639,
+            0.247326,
+            0.236774,
+            0.273106,
+            0.230901,
+            0.273318,
+            0.228247,
+            0.250182,
+            0.254091,
+            0.236516,
+            0.255847
+          ]
+        },
+        "historical": {
+          "make": [
+            2.341695,
+            2.331691,
+            2.311872,
+            2.280216,
+            2.30851,
+            2.154813,
+            2.33739,
+            2.28455,
+            2.35407,
+            2.550142,
+            2.548875,
+            2.5417
+          ],
+          "attach": [
+            0.214792,
+            0.173305,
+            0.217063,
+            0.179156,
+            0.166424,
+            0.178881,
+            0.1714,
+            0.162469,
+            0.205611,
+            0.177589,
+            0.159515,
+            0.166009
+          ]
+        }
+      }
+    },
+    "pinnedWhileAppleAcceptance12Pairs": {
+      "revisions": {
+        "historical": "77a137c6d1b92c859c4bf77940b371d641a48d28",
+        "candidate": "1ac8719feab5097389a6f8f5fe0bb59ae7a3af2f",
+        "previous": "d04a2cbd1372ea8b2ad2f91fc0372020806bf2af"
+      },
+      "image": "hinoshiba/workbench:latest@sha256:f3dc9bb915f0225b040574a818a0fa5dc81bb28fb196f551b7bc4b15ccf014c2",
+      "imageId": "sha256:f3dc9bb915f0225b040574a818a0fa5dc81bb28fb196f551b7bc4b15ccf014c2",
+      "engineVersion": "29.10.1",
+      "medians": {
+        "historical": {
+          "make": 3.394167,
+          "attach": 0.441631
+        },
+        "candidate": {
+          "make": 0.3997935,
+          "attach": 0.3939045
+        },
+        "previous": {
+          "make": 0.5761525000000001,
+          "attach": 0.6242315
+        }
+      },
+      "secondsByPair": {
+        "candidate": {
+          "make": [
+            0.448263,
+            0.589645,
+            0.458391,
+            0.511128,
+            0.511416,
+            0.40735,
+            0.371962,
+            0.328717,
+            0.364447,
+            0.346136,
+            0.392237,
+            0.298335
+          ],
+          "attach": [
+            0.311607,
+            0.543082,
+            0.6319,
+            0.577632,
+            0.426955,
+            0.346555,
+            0.530951,
+            0.428872,
+            0.316699,
+            0.336529,
+            0.360854,
+            0.343037
+          ]
+        },
+        "previous": {
+          "make": [
+            0.544145,
+            0.641833,
+            0.875476,
+            0.60816,
+            0.720506,
+            0.51362,
+            0.766522,
+            0.614908,
+            0.490763,
+            0.353071,
+            0.408866,
+            0.351799
+          ],
+          "attach": [
+            0.723012,
+            0.639722,
+            0.757153,
+            0.639191,
+            0.72428,
+            0.720695,
+            0.518935,
+            0.575415,
+            0.609272,
+            0.501898,
+            0.460448,
+            0.383276
+          ]
+        },
+        "historical": {
+          "make": [
+            3.6897,
+            3.718273,
+            3.599565,
+            3.387234,
+            3.930958,
+            3.4011,
+            3.070201,
+            3.779675,
+            2.926406,
+            2.637438,
+            2.480528,
+            2.493021
+          ],
+          "attach": [
+            0.54516,
+            0.495072,
+            0.507435,
+            0.378558,
+            0.432519,
+            0.538976,
+            0.43577,
+            0.399518,
+            0.467721,
+            0.447492,
+            0.340024,
+            0.296459
+          ]
+        }
+      }
+    },
+    "pinnedDefaultDirectory12Pairs": {
+      "revisions": {
+        "historical": "77a137c6d1b92c859c4bf77940b371d641a48d28",
+        "candidate": "81d75269e193affe25ecab770d284a818fcca00e",
+        "previous": "d04a2cbd1372ea8b2ad2f91fc0372020806bf2af"
+      },
+      "image": "hinoshiba/workbench:latest@sha256:f3dc9bb915f0225b040574a818a0fa5dc81bb28fb196f551b7bc4b15ccf014c2",
+      "imageId": "sha256:f3dc9bb915f0225b040574a818a0fa5dc81bb28fb196f551b7bc4b15ccf014c2",
+      "engineVersion": "29.10.1",
+      "medians": {
+        "historical": {
+          "make": 2.826474,
+          "attach": 0.396963
+        },
+        "candidate": {
+          "make": 0.308658,
+          "attach": 0.3615645
+        },
+        "previous": {
+          "make": 0.462629,
+          "attach": 0.5007725000000001
+        }
+      },
+      "secondsByPair": {
+        "candidate": {
+          "make": [
+            0.285631,
+            0.366501,
+            0.359872,
+            0.444493,
+            0.293706,
+            0.298624,
+            0.245043,
+            0.367625,
+            0.299742,
+            0.317574,
+            0.588043,
+            0.226364
+          ],
+          "attach": [
+            0.302615,
+            0.518579,
+            0.340867,
+            0.399713,
+            0.358483,
+            0.36269,
+            0.279133,
+            0.429967,
+            0.360439,
+            0.490947,
+            0.703165,
+            0.299059
+          ]
+        },
+        "previous": {
+          "make": [
+            0.727489,
+            0.590289,
+            0.578016,
+            0.48563,
+            0.506562,
+            0.439628,
+            0.428541,
+            0.390873,
+            0.423524,
+            0.407208,
+            0.614383,
+            0.34163
+          ],
+          "attach": [
+            0.625111,
+            0.674862,
+            0.477144,
+            0.548353,
+            0.649201,
+            0.391768,
+            0.331234,
+            0.677985,
+            0.423881,
+            0.403614,
+            0.524401,
+            0.449109
+          ]
+        },
+        "historical": {
+          "make": [
+            2.777949,
+            2.860289,
+            3.117764,
+            2.972906,
+            2.792659,
+            3.352709,
+            2.567656,
+            3.301192,
+            2.592042,
+            2.74591,
+            2.885837,
+            2.728653
+          ],
+          "attach": [
+            0.332196,
+            0.375943,
+            0.487027,
+            0.517244,
+            0.451039,
+            0.306079,
+            0.535223,
+            0.299748,
+            0.351389,
+            0.313244,
+            0.536371,
+            0.417983
+          ]
+        }
+      }
+    },
+    "pinnedDefaultDirectoryDeferredImports12Pairs": {
+      "revisions": {
+        "historical": "1a3d05f071b04759b5817df1439fca0d24ace255",
+        "candidate": "fbd73995eaae22bdf5b263161b023f1b615aeb2b"
+      },
+      "image": "hinoshiba/workbench:latest@sha256:f3dc9bb915f0225b040574a818a0fa5dc81bb28fb196f551b7bc4b15ccf014c2",
+      "imageId": "sha256:f3dc9bb915f0225b040574a818a0fa5dc81bb28fb196f551b7bc4b15ccf014c2",
+      "engineVersion": "29.10.1",
+      "medians": {
+        "historical": {
+          "make": 0.333619,
+          "attach": 0.32345250000000003
+        },
+        "candidate": {
+          "make": 0.3127975,
+          "attach": 0.31556300000000004
+        }
+      },
+      "secondsByPair": {
+        "candidate": {
+          "make": [
+            0.356485,
+            0.338854,
+            0.343451,
+            0.245113,
+            0.23179,
+            0.32288,
+            0.267669,
+            0.253213,
+            0.405611,
+            0.293374,
+            0.302715,
+            0.327032
+          ],
+          "attach": [
+            0.365508,
+            0.405543,
+            0.295813,
+            0.278996,
+            0.250869,
+            0.27431,
+            0.230956,
+            0.291877,
+            0.378938,
+            0.401372,
+            0.335313,
+            0.365855
+          ]
+        },
+        "historical": {
+          "make": [
+            0.378671,
+            0.270303,
+            0.375599,
+            0.272813,
+            0.287785,
+            0.320687,
+            0.268764,
+            0.372646,
+            0.346551,
+            0.391419,
+            0.28518,
+            0.392045
+          ],
+          "attach": [
+            0.343269,
+            0.258364,
+            0.3224,
+            0.379218,
+            0.340635,
+            0.317594,
+            0.293482,
+            0.347312,
+            0.466349,
+            0.309425,
+            0.256142,
+            0.324505
+          ]
+        }
+      }
+    }
+  },
+  "hostOnlyDeferredImports": {
+    "method": "Paired make attach against a no-op CLI returning no named guest; 34 samples per treatment",
+    "previousMedianMs": 161.340396,
+    "candidateMedianMs": 147.31025
+  }
+}
