@@ -54,4 +54,4 @@ python3 tests/benchmark-docker-reattach.py --baseline 77a137c --previous d04a2cb
   --candidate HEAD --pairs 12 --output /tmp/docker-reattach.json
 ```
 
-Docker エンジンの選択以外は通常の Workbench 設定を使う。公開の `latest` は更新されるため、同じ配布物で反復する場合は `--image hinoshiba/workbench:latest@sha256:<index digest>` で固定できる。計測のために割り当てた名前のコンテナは終了時に削除する。
+再接続試験はホストの Docker ソケットを共有するため、計測済みの公開イメージ2件だけを受け付ける。既定は `202648` の amd64 / arm64 共通 index (`sha256:9056787be00dbd6700b36086fa0587d0fc74b8ea93393637f8fe8edad4ca9b44`)。最終の Mac の12組を再現するには `--image hinoshiba/workbench:latest@sha256:f3dc9bb915f0225b040574a818a0fa5dc81bb28fb196f551b7bc4b15ccf014c2` を指定する。各 Make 呼び出しに digest を渡し、終了時に計測用コンテナを削除する。旧 `202643` のゲストを比較するには、上記の専用デーモンによる初回計測を使う。各ランチャーの Makefile はホストで実行されるため、`--baseline`、`--previous`、`--candidate` には信頼できるリビジョンを指定する。
