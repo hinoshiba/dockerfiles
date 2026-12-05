@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Make's portable launcher; deliberately not a Docker CLI emulation layer."""
 import contextlib
-import datetime
 import grp
 import glob
 import hashlib
@@ -14,16 +13,13 @@ import re
 import shlex
 import shutil
 import signal
-import socket
 import stat
 import subprocess
 import sys
-import tempfile
 import time
 
 from container_runtime import (DOCKER_SERVER_VERSION, GPG_MOUNT_LABEL, GPG_POLICY_MOUNT, GPG_POLICY_PREFIX,
                                Runtime, apple_run_platform, image_repository)
-from image_build import build_args as image_build_args, build_layout
 
 
 AI_PACKAGE_MOUNT = Path('/run/dockerfiles-ai-packages')
@@ -94,6 +90,8 @@ def is_socket(path):
 def ssh_agent_listens(path):
     if not path or not is_socket(path):
         return False
+    import socket
+
     # An agent that exited can leave a socket inode. Connect without issuing
     # any agent protocol request, so no identities or signatures are requested.
     try:
@@ -537,6 +535,9 @@ class Launcher:
         return self.runtime.engine + '.' + self.o.image_target + '.' + self.o.creater.replace('/', '_')
 
     def build(self):
+        import datetime
+        from image_build import build_args as image_build_args, build_layout
+
         context, dockerfile, target = build_layout(self.o.repo, self.o.image_target)
         lines = dockerfile.read_text().splitlines()
         build_args = image_build_args(self.o.repo, self.o.image_target)
@@ -752,6 +753,8 @@ class Launcher:
 
     @contextlib.contextmanager
     def automatic_socket(self, detached):
+        import socket
+
         binary = shutil.which(self.runtime.binary)
         if not binary:
             yield None
@@ -990,6 +993,8 @@ class Launcher:
             return pinned, (packages_path, plugins_path, direct)
 
     def launch_guest(self, testing, native_socket, prepared, command_on_attach, *, resources):
+        import tempfile
+
         image = prepared.image if prepared else self.o.image
         seeds = None
         if not testing and not prepared:
