@@ -488,7 +488,9 @@ class Runtime:
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
             raise RuntimeError("Cannot query Docker containers; check docker context/DOCKER_HOST and daemon availability") from error
         for line in result.stdout.splitlines():
-            actual, _, state = line.partition("\t")
+            actual, separator, state = line.partition("\t")
+            if not separator or not actual or not state:
+                raise RuntimeError("Unexpected Docker container metadata")
             if actual == name:
                 return ("running" if state == "running" else "stopped"), None
         return None, None

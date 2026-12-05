@@ -613,6 +613,12 @@ class RuntimeTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "Cannot query Docker"):
                     runtime.lookup_container("workbench")
 
+    def test_invalid_docker_lookup_row_is_not_an_absent_container(self):
+        runtime = Runtime("docker")
+        with patch.object(runtime, "call", return_value=completed("workbench")):
+            with self.assertRaisesRegex(RuntimeError, "Unexpected Docker container metadata"):
+                runtime.lookup_container("workbench")
+
     def test_apple_named_lookup_requests_only_the_target_and_propagates_service_errors(self):
         runtime = self.apple()
         name = "workbench"
