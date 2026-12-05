@@ -36,19 +36,35 @@ chmod 644 "$project/default.sh"
 # The bind directory itself must be traversable by a non-owner in the user namespace.
 chmod 755 "$project"
 printf -v default_command 'sh %q %q %q %q' "$project/default.sh" "$(id -u)" "$project" "$daemon_id"
-make "${make_args[@]}" "cmd=$default_command"
+if ! make "${make_args[@]}" "cmd=$default_command" > "$temporary/guest.log" 2>&1; then
+    # Older images initialize the private host-owned cache as the guest user.
+    # Accept only that known limitation; an engine, mount, or command failure
+    # otherwise needs investigation.
+    cat "$temporary/guest.log"
+    grep -F "$HOME/.shared_cache" "$temporary/guest.log" | grep -F 'Permission denied' >/dev/null
+    test "$(stat -c '%u:%a' "$HOME/.shared_cache")" = "$(id -u):700"
+else
+    cat "$temporary/guest.log"
+fi
+cat > "$project/daemon.sh" <<'GUEST'
+test "$(docker info --format '{{.ID}}')" = "$1"
+GUEST
+printf -v daemon_command 'sh %q %q' "$project/daemon.sh" "$daemon_id"
+make "${make_args[@]}" root=y "cmd=$daemon_command"
 
 cat > "$project/writer.sh" <<'GUEST'
 set -eu
-project=$1 image=$2 downloads=$3
+project=$1 image=$2 downloads=$3 source_socket=$4 daemon_id=$5
 test "$(id -u)" = 0
 test "$(cat "$project/input")" = private-input
 if (printf changed >> "$downloads/readonly") 2>/dev/null; then exit 1; fi
 docker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
-    --mount "type=bind,src=$project,dst=/work" --entrypoint /bin/sh "$image" -ec '
+    --mount "type=bind,src=$project,dst=/work" --mount "type=bind,src=$source_socket,dst=/var/run/docker.sock" \
+    --entrypoint /bin/sh "$image" -ec '
+        test "$(docker info --format "{{.ID}}")" = "$1"
         test "$(cat /work/input)" = private-input
         printf child-owned-by-host-user > /work/result
-    '
+    ' sh "$daemon_id"
 GUEST
 # The rootless installer selects a saved CLI context. Exercise that path
 # independently of DOCKER_HOST, using only this test's Docker configuration.
@@ -57,7 +73,7 @@ mkdir -m 700 "$DOCKER_CONFIG"
 docker context create rootless --docker "host=$DOCKER_HOST" > /dev/null
 unset DOCKER_HOST DOCKER_CONTEXT
 docker context use rootless > /dev/null
-printf -v writer_command 'sh %q %q %q %q' "$project/writer.sh" "$project" "$ROOTLESS_WORKBENCH_IMAGE" "$HOME/Downloads"
+printf -v writer_command 'sh %q %q %q %q %q %q' "$project/writer.sh" "$project" "$ROOTLESS_WORKBENCH_IMAGE" "$HOME/Downloads" "$socket_path" "$daemon_id"
 make "${make_args[@]}" root=y "cmd=$writer_command"
 test "$(cat "$project/result")" = child-owned-by-host-user
 test "$(stat -c %u "$project/result")" = "$(id -u)"

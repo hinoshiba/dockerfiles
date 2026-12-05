@@ -39,7 +39,8 @@ jobs:
       - name: Run Make against the user's rootless daemon
         run: |
           sudo -H -u wbrootless env -i HOME=/home/wbrootless USER=wbrootless LOGNAME=wbrootless \
-            PATH=/usr/local/bin:/usr/bin:/bin ROOTLESS_WORKBENCH_IMAGE="$ROOTLESS_WORKBENCH_IMAGE" bash <<'RUN'
+            PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+            ROOTLESS_WORKBENCH_IMAGE="$ROOTLESS_WORKBENCH_IMAGE" bash <<'RUN'
           set -euo pipefail
           export XDG_RUNTIME_DIR="$HOME/.run"
           mkdir -m 700 "$XDG_RUNTIME_DIR"
