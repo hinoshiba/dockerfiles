@@ -257,3 +257,16 @@ HOME="$fixture/home" make test engine=apple target=workbench apple_rootfs=n \
 この制御試験の実 PTY を、署名を確認した iTerm2 3.7.9 の Metal と従来レンダラーの両方で描画しました。116×38 端末の左上 Vim ペイン内部 872×520 ピクセルで、連続照会中と照会停止 7 秒後では両レンダラーとも 453,440 ピクセルが変わりました。受動観察では両レンダラーとも変化は 0 でした。これは起動中の連続照会に対する出力で、日本語ファイルや NERDTree の再描画は上の独立したグリッド試験・実画面試験で検証します。[端末出力 SHA-256、比較範囲、ピクセル数](benchmarks/public-screen-query-iterm.json)
 
 修正後の監視で 16 対 64 起動がすべて成功しました。標準レイアウトの 32 起動すべてで、操作前の Vim の新しいタイトルと初期バッファ、3 窓の名前と順序を確認しました。比較用のランチャーは `7f96549` と同一の実装です。1 対は公開タグと digest を直接渡し、15 対は同じ公開 index を指す専用サービス内のローカルタグを使いました。`make` の実装に #488 を含む `da2db4e` からも、公開タグと digest を直接指定した標準・独自の新規・保持済み 4 起動を別途確認しました。[64 起動と別枠 4 起動の成績、ランチャーと試験コードの SHA](benchmarks/public-screen-passive-boots.json)
+
+## Docker と Apple の Workbench に同じテストを実行する
+
+通常の Make ランチャーで非 root の Workbench を起動し、そこから実際の Docker デーモンに子を作ります。ホストと親が参照するデーモン ID、スペース入りのパス、子の書き込みの内容と所有者、読み取り専用マウント、Compose と内側の Make、ソケット無効化時の終了コードを照合します。ホスト側と Docker デーモン側に使い捨て SSH エージェントを用意し、親と子が別々に署名したチャレンジをホストで検証します。
+
+Docker デーモンと選択した親エンジンの両方に、テストする Workbench イメージを用意します。Linux または Docker Desktop では、ローカル Unix ソケットに接続できる一般ユーザーで実行します。2つのストアでタグが違う場合はそれぞれのタグを指定できます。
+
+```sh
+make check-workbench-docker DOCKER_WORKBENCH_IMAGE=hinoshiba/workbench:latest
+make check-workbench-apple APPLE_WORKBENCH_IMAGE=hinoshiba/workbench:latest DOCKER_WORKBENCH_IMAGE=hinoshiba/workbench:latest
+```
+
+ランチャーを変更する PR は Linux/amd64 の公開 Workbench でこのテストを実行します。Workbench イメージをビルドする PR では、ビルド直後のイメージも対象です。

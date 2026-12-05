@@ -185,7 +185,7 @@ def docker_argv(argv):
         if source not in sockets:
             return workbench_bind_source(source, home_alias)
         if os.environ.get('DOCKERFILES_DOCKER_SSH_EXPLICIT') != '1':
-            raise ValueError('the Apple guest SSH socket is local to its VM; start workbench with '
+            raise ValueError('the guest SSH socket has no confirmed bind source on this Docker daemon; start workbench with '
                              'docker_ssh_agent=<agent path on the Docker daemon> to forward it to a Docker child')
         return daemon
 
