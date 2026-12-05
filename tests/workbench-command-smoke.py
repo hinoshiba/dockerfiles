@@ -112,6 +112,11 @@ def exercise(engine, image, home):
         check(invoke('attach', 'workdir=' + str(project), 'root=y', 'cmd=' + record), project, 0)
         check(invoke('attach', 'work_dir=' + str(project), stdin=record + '\n'), project, os.getuid())
         check(invoke('attach', 'cmd=' + record), home, os.getuid())
+        invoke('stop')
+        invoke('start', 'root=y', 'work_dir=' + str(project), 'cmd=exec sleep 120', 'autorm=n')
+        check(invoke('attach', 'cmd=' + record), project, 0)
+        check(invoke('attach', 'root=y', 'cmd=' + record), project, 0)
+        check(invoke('attach', 'work_dir=' + str(webroot), 'cmd=' + record), webroot, 0)
     finally:
         invoke('stop')
 
@@ -123,4 +128,4 @@ if __name__ == '__main__':
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='workbench-command-') as scratch:
         exercise(args.engine, args.image, Path(scratch).resolve() / 'home')
-    print(f'{args.engine}: loopback port, explicit cwd, root attach, piped shell, default user and HOME passed')
+    print(f'{args.engine}: loopback port, explicit cwd, root attach, retained root cwd, piped shell, default user and HOME passed')

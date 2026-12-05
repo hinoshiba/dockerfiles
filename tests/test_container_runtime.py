@@ -619,6 +619,21 @@ class RuntimeTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Unexpected Docker container metadata"):
                 runtime.lookup_container("workbench")
 
+    def test_docker_workbench_attach_inspects_an_exact_name_and_propagates_errors(self):
+        runtime = Runtime("docker")
+        record = {"Name": "/retained", "State": {"Status": "running"}}
+        with patch.object(runtime, "call", return_value=completed(json.dumps([record]))) as call:
+            self.assertEqual(runtime.lookup_docker_workbench("retained"), ("running", record))
+            call.assert_called_once_with(["container", "inspect", "--", "retained"], capture=True, check=False, timeout=10)
+            self.assertEqual(runtime.lookup_docker_workbench("deadbeef"), (None, None))
+        for message in ("Error: No such container: retained", "Error response from daemon: No such container: retained"):
+            with self.subTest(message=message), patch.object(runtime, "call", return_value=subprocess.CompletedProcess(
+                    [], 1, "[]", message)):
+                self.assertEqual(runtime.lookup_docker_workbench("retained"), (None, None))
+        with patch.object(runtime, "call", return_value=subprocess.CompletedProcess([], 1, "", "permission denied")):
+            with self.assertRaisesRegex(RuntimeError, "daemon availability"):
+                runtime.lookup_docker_workbench("retained")
+
     def test_apple_named_lookup_requests_only_the_target_and_propagates_service_errors(self):
         runtime = self.apple()
         name = "workbench"

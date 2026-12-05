@@ -505,6 +505,22 @@ class Runtime:
         platform_name = self.call(['version', '--format', '{{.Server.Platform.Name}}'], capture=True).stdout.strip()
         return platform_name == 'Docker Desktop' or platform_name.startswith('Docker Desktop ')
 
+    def lookup_docker_workbench(self, name: str):
+        # Workbench needs the persisted user mode on attach. Fetch it with state
+        # in one Docker round trip, and reject matches by ID prefix.
+        try:
+            result = self.call(['container', 'inspect', '--', name], capture=True, check=False, timeout=10)
+            missing = f'No such container: {name}'
+            if result.returncode and result.stderr.strip() in ('Error: ' + missing, 'Error response from daemon: ' + missing):
+                return None, None
+            result.check_returncode()
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            raise RuntimeError("Cannot query Docker containers; check docker context/DOCKER_HOST and daemon availability") from error
+        [record] = json.loads(result.stdout)
+        if record['Name'] != '/' + name:
+            return None, None
+        return ('running' if record['State']['Status'] == 'running' else 'stopped'), record
+
     def inspect_container(self, name: str):
         command = ['inspect', '--', name] if self.engine == 'apple' else ['container', 'inspect', '--', name]
         return json.loads(self.call(command, capture=True).stdout)[0]

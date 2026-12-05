@@ -108,6 +108,7 @@ class Launcher:
         self.o = options or Options()
         self.runtime = runtime or Runtime(self.o.engine, self.o.auto_install)
         self.mount_sources = {}
+        self.workbench_starts_as_root = False
         self.initial_image_lookup = None
         self.native_ai = None
 
@@ -710,7 +711,7 @@ class Launcher:
             check_socket = uses_docker and bool(self.o.docker_socket) and not docker_disabled
             check_binds = self.o.mount or agent or check_socket or work_dir
             if not (disabled or check_binds or check_gpg_children):
-                return self.o.name
+                return record['Id'] if record and self.o.target == 'workbench' else self.o.name
             if record is None:
                 record = self.runtime.inspect_container(self.o.name)
             if check_binds:
@@ -817,9 +818,22 @@ class Launcher:
                         process.kill()
                         process.wait()
 
+    def lookup_session(self, *, attaching):
+        if not attaching or self.o.target != 'workbench' or self.o.explicit_work_dir:
+            return self.runtime.lookup_container(self.o.name)
+        if self.runtime.engine == 'docker':
+            state, record = self.runtime.lookup_docker_workbench(self.o.name)
+            env = ((record or {}).get('Config') or {}).get('Env')
+        else:
+            state, record = self.runtime.lookup_container(self.o.name)
+            config = (record or {}).get('configuration') or {}
+            env = (config.get('initProcess') or {}).get('environment')
+        self.workbench_starts_as_root = 'WORKBENCH_ROOT=1' in (env or [])
+        return state, record
+
     def start(self, testing=False, native_socket=None, *, command_on_attach=False):
         if not testing and not self.o.ai:
-            state, record = self.runtime.lookup_container(self.o.name)
+            state, record = self.lookup_session(attaching=command_on_attach)
             if state:
                 if native_socket:
                     raise RuntimeError('This name already exists; attach to it or choose a fresh cname for the native session')
@@ -1163,7 +1177,7 @@ class Launcher:
 
     def attach(self, *, checked_container=None):
         if checked_container is None:
-            state, record = self.runtime.lookup_container(self.o.name)
+            state, record = self.lookup_session(attaching=True)
             if state != 'running':
                 return
             checked_container = self.check_reuse(record)
@@ -1171,9 +1185,10 @@ class Launcher:
         if self.o.ai and self.o.gpg_files_disabled:
             self.env(options, 'DOCKERFILES_GPG_FILES_DISABLED', '1')
         if self.o.target == 'workbench':
-            # Creating the guest user may replace /home/<user> with an alias.
-            # Enter a stable directory before the user handoff selects HOME or work_dir.
-            options.extend(['--workdir', '/'])
+            # User setup can replace /home/<user>, including the engine's stored cwd.
+            # Root-created guests skip that setup and keep their original cwd on attach.
+            if self.o.explicit_work_dir or not self.workbench_starts_as_root:
+                options.extend(['--workdir', '/'])
             if self.o.root:
                 self.env(options, 'WORKBENCH_ROOT', '1')
             if self.o.docker_backend == 'docker':

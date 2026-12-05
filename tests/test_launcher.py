@@ -99,7 +99,12 @@ elif argv[:2] == ["container", "inspect"]:
     env = json.loads(os.environ.get("DF_TEST_CONTAINER_ENV", "[]"))
     mounts = json.loads(os.environ.get("DF_TEST_CONTAINER_MOUNTS", "[]"))
     config = {"Env": env, "WorkingDir": os.environ.get("DF_TEST_CONTAINER_CWD", "")}
-    print(json.dumps([{"Id": "0123456789abcdef" * 4, "Config": config, "Mounts": mounts}]))
+    states = {c["Names"]: c["State"] for c in json.loads(os.environ.get("DF_TEST_STATE") or "[]")}
+    if argv[-1] not in states:
+        print("Error: No such container: " + argv[-1], file=sys.stderr)
+        sys.exit(1)
+    print(json.dumps([{"Id": "0123456789abcdef" * 4, "Name": "/" + argv[-1], "State": {"Status": states[argv[-1]]},
+                       "Config": config, "Mounts": mounts}]))
 elif argv[:2] == ["image", "inspect"]:
     if "--format" not in argv and os.environ.get("DF_TEST_IMAGE_EXISTS", "1") == "0":
         sys.exit(1)
@@ -223,9 +228,11 @@ elif argv[:1] == ["run"]:
             with self.subTest(action=action):
                 self.calls_path.unlink(missing_ok=True)
                 self.invoke(action)
-                commands = [args[0] for args in self.calls()]
-                self.assertEqual(commands.count("ps"), 1)
-                self.assertNotIn("version", commands)
+                calls = self.calls()
+                queries = [args for args in calls if args[0] == "ps" or args[:2] == ["container", "inspect"]]
+                self.assertEqual(len(queries), 1)
+                self.assertEqual(queries[0][0], "ps" if action == "start" else "container")
+                self.assertFalse(any(args[0] == "version" for args in calls))
 
     def test_native_ai_pins_the_pulled_manifest_and_cleans_only_owned_aliases(self):
         from apple_rootfs import INDEX, MANIFEST, NativeAI
@@ -1328,6 +1335,17 @@ elif argv[:1] == ["run"]:
         self.assertEqual(self.envs(root).get("WORKBENCH_ROOT"), "1")
         self.assertNotIn("WORKBENCH_ROOT", self.envs(normal))
 
+    def test_retained_root_workbench_inherits_creation_cwd_until_overridden(self):
+        self.env["DF_TEST_STATE"] = json.dumps([{"Names": "workbench", "State": "running"}])
+        self.env["DF_TEST_CONTAINER_ENV"] = json.dumps(["WORKBENCH_ROOT=1"])
+        self.invoke("attach")
+        self.invoke("attach", root="y")
+        self.invoke("attach", work_dir=str(self.work))
+        normal, root, explicit = [call for call in self.calls() if call[0] == "exec"]
+        self.assertNotIn("--workdir", normal)
+        self.assertNotIn("--workdir", root)
+        self.assertIn(str(self.work), explicit)
+
     def test_workbench_keeps_shell_command_operators(self):
         command = "printf '%s\\n' 'hello world' && pwd"
         self.invoke(daemon="n", cmd=command)
@@ -1474,7 +1492,9 @@ elif argv[:1] == ["run"]:
         self.assertIn('docker_ssh_agent', result.stderr)
         self.calls_path.unlink()
         self.invoke('attach')
-        self.assertFalse(any(call[:2] == ['container', 'inspect'] for call in self.calls()))
+        calls = self.calls()
+        self.assertEqual(sum(call[:2] == ['container', 'inspect'] for call in calls), 1)
+        self.assertFalse(any(call[0] == 'ps' for call in calls))
 
     def test_generic_docker_reuse_checks_explicit_mount_and_agent_before_execution(self):
         project = str(self.work)
@@ -1610,7 +1630,7 @@ elif argv[:1] == ["run"]:
         self.invoke("attach")
         calls = [call for call in self.calls() if call[:1] == ["exec"]]
         self.assertEqual(len(calls), 1)
-        self.assertIn("workbench", calls[0])
+        self.assertIn("0123456789abcdef" * 4, calls[0])
         self.assertIn("/usr/local/bin/exec_user.sh", calls[0])
 
     def test_stop_removes_only_requested_name(self):
@@ -1885,7 +1905,7 @@ elif argv[:1] == ["run"]:
         self.env["DF_TEST_STATE"] = json.dumps([{"Names": "workbench", "State": "running"}])
         self.invoke(action="all", cmd=command)
         executions = [call for call in self.calls() if call[0] == "exec"]
-        self.assertEqual(executions, [["exec", "--interactive", "--workdir", "/", "workbench",
+        self.assertEqual(executions, [["exec", "--interactive", "--workdir", "/", "0123456789abcdef" * 4,
                                       "/usr/local/bin/exec_user.sh", "/bin/bash", "-c", command]])
 
     def test_explicit_start_preserves_service_command(self):
