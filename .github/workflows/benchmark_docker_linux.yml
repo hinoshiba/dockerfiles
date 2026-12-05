@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/benchmark_docker_linux.yml'
       - 'tests/benchmark-docker-linux.py'
+      - 'tests/report-docker-linux.py'
 
 permissions:
   contents: read
@@ -57,3 +58,17 @@ jobs:
         with:
           name: timing-pair-${{ matrix.trial }}
           path: ${{ runner.temp }}/timings
+
+  summarize:
+    needs: measure
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: timing-pair-*
+          path: ${{ runner.temp }}/paired-results
+      - name: Compare each runner against its own baseline
+        run: python3 tests/report-docker-linux.py "$RUNNER_TEMP/paired-results" >> "$GITHUB_STEP_SUMMARY"
