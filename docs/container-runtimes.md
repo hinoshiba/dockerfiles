@@ -29,7 +29,9 @@ macOS の `pkgutil --check-signature` で署名の信頼性と、署名者が Ap
 
 Workbench 内の `docker run` は転送済みのソケットを使います。さらに子にもソケットを渡す場合、bind 元はデーモン側のパスです。例えばホストのソケットが `/run/user/1000/docker.sock` の場合、子 Workbench を起動する Make に `docker_socket=/run/user/1000/docker.sock` を指定します。
 
-rootless Engine ではホストの自分の UID がコンテナ内の UID 0 に対応します。通常の非 root Workbench は、ホスト所有で `0600` のファイルに書き込めません。そのファイルを編集する実行に限り `root=y` を指定すると、ゲストの名前空間の root がホスト上では自分の UID で書き込みます。rootless Engine でも読み取り専用マウントには書き込めません。[Docker の UID/GID 対応](https://docs.docker.com/engine/security/rootless/uid-gid-mapping/)
+rootless Engine ではホストの自分の UID がコンテナ内の UID 0 に対応します。通常の非 root Workbench はホスト所有の `0700` ディレクトリや `0600` ファイルにアクセスできません。公開イメージ `202648` では、初回に作成する `~/.shared_cache` が `0700` のため、標準起動はシェルに入る前に `Permission denied` で終了します。
+
+この場合は rootless Engine を選択した状態で `make target=workbench root=y` を使えます。シェルはゲストの名前空間内で root として動作し、子 Docker が共有先に作成したファイルもホスト上では自分の UID が所有します。Downloads の読み取り専用マウントは引き続き書き込みを拒否します。[Docker の UID/GID 対応](https://docs.docker.com/engine/security/rootless/uid-gid-mapping/)
 
 ## Apple で起動時に取得するプラットフォーム
 

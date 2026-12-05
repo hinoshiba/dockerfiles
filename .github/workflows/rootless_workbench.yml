@@ -79,10 +79,11 @@ jobs:
           ARG BASE
           FROM ${BASE}
           COPY shared/guest-init.sh /usr/local/lib/dockerfiles/guest-init.sh
-          COPY --chmod=0440 shared/docker-socket-policy /etc/sudoers.d/dockerfiles-docker-socket
-          COPY --chmod=755 workbench/exec_user.sh /usr/local/bin/exec_user.sh
-          COPY --chmod=755 workbench/scripts/docker /usr/local/bin/docker
+          COPY shared/docker-socket-policy /etc/sudoers.d/dockerfiles-docker-socket
+          COPY workbench/exec_user.sh /usr/local/bin/exec_user.sh
+          COPY workbench/scripts/docker /usr/local/bin/docker
           COPY workbench/scripts/native-docker.py /usr/local/lib/dockerfiles/native-docker.py
+          RUN chmod 0440 /etc/sudoers.d/dockerfiles-docker-socket && chmod 0755 /usr/local/bin/exec_user.sh /usr/local/bin/docker
           IMAGE
           ROOTLESS_WORKBENCH_IMAGE="$candidate" bash tests/check-rootless-docker.sh
           RUN
