@@ -3,6 +3,11 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - 'Makefile'
+      - 'scripts/container_runtime.py'
+      - 'dockerfiles/workbench/**'
+      - 'dockerfiles/shared/guest-init.sh'
+      - 'dockerfiles/shared/docker-socket-policy'
       - 'scripts/rootless_docker.py'
       - 'scripts/launch.py'
       - 'tests/test_rootless_docker.py'
@@ -35,6 +40,8 @@ jobs:
             sudo apt-get install -y --no-install-recommends "$package"
           fi
           sudo useradd --create-home --shell /bin/bash wbrootless
+          sudo loginctl enable-linger wbrootless
+          sudo systemctl start "user@$(id -u wbrootless).service"
           sudo -H -u wbrootless mkdir /home/wbrootless/checkout
           git archive HEAD | sudo -H -u wbrootless tar -x -C /home/wbrootless/checkout
       - name: Run Make against the user's rootless daemon
@@ -46,15 +53,16 @@ jobs:
           for tool in docker dockerd dockerd-rootless.sh rootlesskit slirp4netns newuidmap newgidmap nsenter sysctl iptables; do
             command -v "$tool" >/dev/null || { echo "Missing rootless prerequisite: $tool" >&2; exit 1; }
           done
-          export XDG_RUNTIME_DIR="$HOME/.run"
-          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
           export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/docker.sock"
-          dockerd-rootless.sh > "$XDG_RUNTIME_DIR/engine.log" 2>&1 &
-          pid=$!
-          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+          systemd-run --user --unit=workbench-rootless --property=Delegate=yes \
+            --property="StandardOutput=append:$XDG_RUNTIME_DIR/engine.log" --property=StandardError=inherit \
+            --setenv="PATH=$PATH" --service-type=exec /usr/bin/dockerd-rootless.sh
+          trap 'systemctl --user stop workbench-rootless.service' EXIT
           for _ in {1..45}; do
             if docker info > /dev/null 2>&1; then break; fi
-            if ! kill -0 "$pid" 2>/dev/null; then break; fi
+            if ! systemctl --user is-active --quiet workbench-rootless.service; then break; fi
             sleep 1
           done
           if ! docker info > /dev/null 2>&1; then
@@ -64,4 +72,16 @@ jobs:
           docker pull "$ROOTLESS_WORKBENCH_IMAGE"
           cd "$HOME/checkout"
           bash tests/check-rootless-docker.sh
+          # Reuse the toolchain layers while testing the checkout's guest handoff.
+          candidate=localhost/rootless-ci/workbench:checkout
+          docker build -q -t "$candidate" --build-arg BASE="$ROOTLESS_WORKBENCH_IMAGE" -f - dockerfiles <<'IMAGE'
+          ARG BASE
+          FROM ${BASE}
+          COPY shared/guest-init.sh /usr/local/lib/dockerfiles/guest-init.sh
+          COPY --chmod=0440 shared/docker-socket-policy /etc/sudoers.d/dockerfiles-docker-socket
+          COPY --chmod=755 workbench/exec_user.sh /usr/local/bin/exec_user.sh
+          COPY --chmod=755 workbench/scripts/docker /usr/local/bin/docker
+          COPY workbench/scripts/native-docker.py /usr/local/lib/dockerfiles/native-docker.py
+          IMAGE
+          ROOTLESS_WORKBENCH_IMAGE="$candidate" bash tests/check-rootless-docker.sh
           RUN
