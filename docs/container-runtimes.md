@@ -27,7 +27,7 @@ macOS の `pkgutil --check-signature` で署名の信頼性と、署名者が Ap
 
 標準の rootless context や `DOCKER_HOST` でローカルの rootless Docker Engine を選ぶと、Make は接続先の Unix ソケットをゲストの `/var/run/docker.sock` に渡します。自動判定には現在のユーザーが起動した `dockerd` との直接接続と Linux の UID マッピングを使います。ソケットプロキシ、リモート context、標準外のランタイムディレクトリ、または `/proc` の制限がある環境では、デーモンから見えるパスを `docker_socket=<path>` で指定できます。[Docker の rootless ソケット](https://docs.docker.com/engine/security/rootless/tips/)
 
-Workbench 内の `docker run` は転送済みのソケットを使います。さらに子にもソケットを渡す場合、bind 元はデーモン側のパスです。例えばホストのソケットが `/run/user/1000/docker.sock` の場合、子 Workbench を起動する Make に `docker_socket=/run/user/1000/docker.sock` を指定します。
+Workbench 内の `docker run` は転送済みのソケットを使います。さらに Make で子 Workbench を起動すると、同じ rootless デーモンを選んでいる間は元のソケットを引き継ぎます。子への転送は `docker_socket=n` で外せます。`root=y` のシェルは通常 `HOME=/root` なので、内側の Make ではデーモンにも見えている共有ホームを使います。例えば共有したリポジトリから `HOME="$LOCAL_HOME" make test target=workbench root=y cmd=pwd` を実行できます。素の `docker run --mount` でソケットを渡す場合や、別のデーモンを選んで `docker_socket=<path>` を指定する場合は、そのデーモン側の bind 元パスを使います。
 
 rootless Engine ではホストの自分の UID がコンテナ内の UID 0 に対応します。通常の非 root Workbench はホスト所有の `0700` ディレクトリや `0600` ファイルにアクセスできません。公開イメージ `202648` では、初回に作成する `~/.shared_cache` が `0700` のため、標準起動はシェルに入る前に `Permission denied` で終了します。
 

@@ -17,6 +17,8 @@ trap 'rm -rf -- "$temporary"' EXIT
 mkdir -p "$temporary/home/Downloads" "$temporary/shared"
 export HOME="$temporary/home"
 project="$temporary/shared"
+mkdir -p "$HOME/git/fixture"
+cp -R Makefile scripts "$HOME/git/fixture/"
 printf 'private-input' > "$project/input"
 chmod 600 "$project/input"
 printf 'read-only' > "$HOME/Downloads/readonly"
@@ -51,6 +53,23 @@ test "$(docker info --format '{{.ID}}')" = "$1"
 GUEST
 printf -v daemon_command 'sh %q %q' "$project/daemon.sh" "$daemon_id"
 make "${make_args[@]}" root=y "cmd=$daemon_command"
+
+cat > "$project/nested.sh" <<'GUEST'
+set -eu
+project=$1 owner=$2 tag=$3 daemon_id=$4
+# In a namespace-root shell HOME normally points to /root. For Make use
+# the existing shared home so its bind sources also exist on the daemon.
+export HOME="$LOCAL_HOME"
+nested=(make -C "$HOME/git/fixture" test target=workbench root=y auto_install=n
+        "creater=$owner" "tag=$tag" "mount=$project" "work_dir=$project" ssh_files=n ssh_agent=n gpg_files=n)
+"${nested[@]}" "cmd=sh '$project/daemon.sh' '$daemon_id' && printf child-make > '$project/make-result'"
+"${nested[@]}" docker_socket=n 'cmd=test ! -S /var/run/docker.sock && test -z "${DOCKERFILES_ROOTLESS_DOCKER_SOCKET:-}"'
+GUEST
+printf -v nested_command 'bash %q %q %q %q %q' "$project/nested.sh" "$project" "$owner" "$tag" "$daemon_id"
+make "${make_args[@]}" root=y "cmd=$nested_command"
+test "$(cat "$project/make-result")" = child-make
+test "$(stat -c %u "$project/make-result")" = "$(id -u)"
+printf 'nested Make reused the rootless daemon and honored docker_socket=n\n'
 
 cat > "$project/writer.sh" <<'GUEST'
 set -eu

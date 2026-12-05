@@ -338,6 +338,9 @@ class Launcher:
         else:
             selected = hashlib.sha256(os.fsencode(source)).hexdigest()
             args.extend(['--label', DOCKER_SOCKET_LABEL + '=' + selected])
+            if self.rootless_socket and self.o.target == 'workbench':
+                from rootless_docker import PARENT_SOCKET
+                self.env(args, PARENT_SOCKET, self.rootless_socket)
         self.mount(args, source, DOCKER_SOCKET_PATH)
 
     def user_environment(self, args):
