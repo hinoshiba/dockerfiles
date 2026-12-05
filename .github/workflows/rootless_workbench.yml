@@ -1,0 +1,56 @@
+name: Rootless Linux Workbench
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/rootless_docker.py'
+      - 'scripts/launch.py'
+      - 'tests/test_rootless_docker.py'
+      - 'tests/check-rootless-docker.sh'
+      - '.github/workflows/rootless_workbench.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  rootless:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ROOTLESS_WORKBENCH_IMAGE: hinoshiba/workbench:202648@sha256:a840d221d88d8e6d5e33f0461b09cdc3a5347c9c3621a393244f13f96b5b2831
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Prepare an unprivileged user on the disposable runner
+        run: |
+          if ! command -v dockerd-rootless.sh || ! command -v newuidmap || ! command -v slirp4netns; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends uidmap docker-ce-rootless-extras slirp4netns
+          fi
+          sudo useradd --create-home --shell /bin/bash wbrootless
+          sudo -H -u wbrootless mkdir /home/wbrootless/checkout
+          git archive HEAD | sudo -H -u wbrootless tar -x -C /home/wbrootless/checkout
+      - name: Run Make against the user's rootless daemon
+        run: |
+          sudo -H -u wbrootless env ROOTLESS_WORKBENCH_IMAGE="$ROOTLESS_WORKBENCH_IMAGE" bash <<'RUN'
+          set -euo pipefail
+          export XDG_RUNTIME_DIR="$HOME/.run"
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/docker.sock"
+          dockerd-rootless.sh > "$XDG_RUNTIME_DIR/engine.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+          for _ in {1..45}; do
+            if docker info > /dev/null 2>&1; then break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          if ! docker info > /dev/null 2>&1; then
+            tail -80 "$XDG_RUNTIME_DIR/engine.log"
+            exit 1
+          fi
+          docker pull "$ROOTLESS_WORKBENCH_IMAGE"
+          cd "$HOME/checkout"
+          bash tests/check-rootless-docker.sh
+          RUN

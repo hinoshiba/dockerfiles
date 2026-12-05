@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+set -euo pipefail
+: "${ROOTLESS_WORKBENCH_IMAGE:?set the pinned Workbench image}"
+: "${DOCKER_HOST:?select a local rootless Docker daemon}"
+security=$(docker info --format '{{json .SecurityOptions}}')
+python3 -c 'import json,sys; sys.exit("name=rootless" not in json.loads(sys.argv[1]))' "$security"
+daemon_id=$(docker info --format '{{.ID}}')
+socket_path=${DOCKER_HOST#unix://}
+[[ -S $socket_path && -O $socket_path ]]
+[[ $ROOTLESS_WORKBENCH_IMAGE == */workbench:* ]]
+owner=${ROOTLESS_WORKBENCH_IMAGE%/workbench:*}
+tag=${ROOTLESS_WORKBENCH_IMAGE#*/workbench:}
+docker image inspect "$ROOTLESS_WORKBENCH_IMAGE" >/dev/null
+
+temporary=$(mktemp -d)
+trap 'rm -rf -- "$temporary"' EXIT
+mkdir -p "$temporary/home/Downloads" "$temporary/shared"
+export HOME="$temporary/home"
+project="$temporary/shared"
+printf 'private-input' > "$project/input"
+chmod 600 "$project/input"
+printf 'read-only' > "$HOME/Downloads/readonly"
+make_args=(test target=workbench auto_install=n "creater=$owner" "tag=$tag"
+           "mount=$project" "work_dir=$project" ssh_agent=n ssh_files=n gpg_files=n)
+
+# /proc/UID mappings make a host-owned 0600 file root-owned in the guest.
+cat > "$project/default.sh" <<'GUEST'
+set -eu
+test "$(id -u)" = "$1"
+test "$(stat -c %u "$2/input")" = 0
+test ! -w "$2/input"
+test "$(docker info --format '{{.ID}}')" = "$3"
+printf 'non-root Workbench and nested daemon passed\n'
+GUEST
+chmod 644 "$project/default.sh"
+# The bind directory itself must be traversable by a non-owner in the user namespace.
+chmod 755 "$project"
+printf -v default_command 'sh %q %q %q %q' "$project/default.sh" "$(id -u)" "$project" "$daemon_id"
+make "${make_args[@]}" "cmd=$default_command"
+
+cat > "$project/writer.sh" <<'GUEST'
+set -eu
+project=$1 image=$2 downloads=$3
+test "$(id -u)" = 0
+test "$(cat "$project/input")" = private-input
+if (printf changed >> "$downloads/readonly") 2>/dev/null; then exit 1; fi
+docker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+    --mount "type=bind,src=$project,dst=/work" --entrypoint /bin/sh "$image" -ec '
+        test "$(cat /work/input)" = private-input
+        printf child-owned-by-host-user > /work/result
+    '
+GUEST
+# The rootless installer selects a saved CLI context. Exercise that path
+# independently of DOCKER_HOST, using only this test's Docker configuration.
+export DOCKER_CONFIG="$temporary/client"
+mkdir -m 700 "$DOCKER_CONFIG"
+docker context create rootless --docker "host=$DOCKER_HOST" > /dev/null
+unset DOCKER_HOST DOCKER_CONTEXT
+docker context use rootless > /dev/null
+printf -v writer_command 'sh %q %q %q %q' "$project/writer.sh" "$project" "$ROOTLESS_WORKBENCH_IMAGE" "$HOME/Downloads"
+make "${make_args[@]}" root=y "cmd=$writer_command"
+test "$(cat "$project/result")" = child-owned-by-host-user
+test "$(stat -c %u "$project/result")" = "$(id -u)"
+test "$(cat "$HOME/Downloads/readonly")" = read-only
+printf 'namespace-root writer, host UID ownership and read-only mount passed\n'

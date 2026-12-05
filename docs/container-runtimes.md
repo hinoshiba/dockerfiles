@@ -23,6 +23,12 @@ macOS の `pkgutil --check-signature` で署名の信頼性と、署名者が Ap
 この変更の entrypoint を含むイメージを使用してください。公開イメージの更新前や
 ソース変更の検証時は `make target=workbench localimg=y nocache=n` で手元からビルドできます。
 
+## Linux の rootless Docker
+
+標準の rootless context や `DOCKER_HOST` でローカルの rootless Docker Engine を選ぶと、Make は接続先の Unix ソケットをゲストの `/var/run/docker.sock` に渡します。自動判定には現在のユーザーが起動した `dockerd` との直接接続と Linux の UID マッピングを使います。ソケットプロキシ、リモート context、標準外のランタイムディレクトリ、または `/proc` の制限がある環境では、デーモンから見えるパスを `docker_socket=<path>` で指定できます。[Docker の rootless ソケット](https://docs.docker.com/engine/security/rootless/tips/)
+
+rootless Engine ではホストの自分の UID がコンテナ内の UID 0 に対応します。通常の非 root Workbench は、ホスト所有で `0600` のファイルに書き込めません。そのファイルを編集する実行に限り `root=y` を指定すると、ゲストの名前空間の root がホスト上では自分の UID で書き込みます。rootless Engine でも読み取り専用マウントには書き込めません。[Docker の UID/GID 対応](https://docs.docker.com/engine/security/rootless/uid-gid-mapping/)
+
 ## Apple で起動時に取得するプラットフォーム
 
 `make start target=workbench engine=apple` と通常の `make target=workbench` は、新しいコンテナを作成する前に、実行用の Linux arm64 イメージを取得します。名前付きコンテナを再利用するときは再取得しません。`CONTAINER_DEFAULT_PLATFORM` を指定すると、起動前の取得と実行の両方に同じ指定が適用されます。amd64 専用イメージは Mac の Rosetta を利用できる環境で `CONTAINER_DEFAULT_PLATFORM=linux/amd64 make start target=<image> engine=apple` として起動してください。レジストリの取得に失敗した場合は、指定プラットフォームのキャッシュがある場合に限り続行します。[Apple 1.0.0 の pull・run の選択順](https://github.com/apple/container/blob/1.0.0/Sources/Services/ContainerAPIService/Client/DefaultPlatform.swift)・[実行時のイメージ取得](https://github.com/apple/container/blob/1.0.0/Sources/Services/ContainerAPIService/Client/Utility.swift)
