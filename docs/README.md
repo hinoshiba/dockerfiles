@@ -9,6 +9,7 @@ Apple silicon / macOS 26 以降では Apple container を優先します。
 ホストに Python 3 が必要です。[実行環境と互換性確認](./container-runtimes.md) も参照してください。
 
 Apple workbench、子コンテナ、SSH Agent、共有ファイルの検証手順は [Mac の受け入れテスト](./apple-acceptance.md) を参照してください。
+Docker 版の初回起動と再利用時の所要時間、標準エンジンでの再測定手順は [Linux Workbench の計測結果](./docker-workbench-linux.md) にあります。
 
 Apple workbench 内の `docker` は、両エンジンで同じ arm64 イメージを確認できた短いオフラインコマンドを Apple container に振り分けます。Compose や通常のネットワークを使うコマンドは Docker を使います。Mac から `make target=workbench docker_backend=docker` で起動すると、そのセッションの `docker` を Docker に固定できます。開いているシェルでは `WORKBENCH_DOCKER_BACKEND=docker docker run …` で 1 回だけ切り替えられます。[対象コマンドと実行条件](container-runtimes.md#通常の-workbench-で-docker-コマンドの実行先を選ぶ)
 
