@@ -8,6 +8,7 @@ on:
       - 'tests/apple_runtime_smoke.py'
       - 'tests/workbench_engine_parity.py'
       - 'tests/workbench-engine-parity.sh'
+      - 'tests/workbench-command-smoke.py'
       - '.github/workflows/workbench_parity.yml'
 
 permissions:
@@ -25,5 +26,5 @@ jobs:
           persist-credentials: false
       - name: Load the published amd64 Workbench
         run: docker pull "$DOCKER_WORKBENCH_IMAGE"
-      - name: Exercise Make across parent and child containers
+      - name: Exercise named Workbench commands, port publication and nested containers
         run: make check-workbench-docker

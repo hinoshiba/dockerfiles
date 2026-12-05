@@ -202,8 +202,9 @@ elif argv[:1] == ["run"]:
         args = [
             self.make, "--no-print-directory", "-C", str(self.repo), action,
             "engine=docker", "auto_install=n", f"target={target}",
-            f"work_dir={self.work}",
         ]
+        if target != "workbench":
+            args.append(f"work_dir={self.work}")
         args.extend(f"{key}={value}" for key, value in options.items())
         result = subprocess.run(args, env=self.env, text=True, capture_output=True,
                                 stdin=subprocess.DEVNULL, timeout=30)
@@ -465,7 +466,7 @@ elif argv[:1] == ["run"]:
         return result
 
     def test_workbench_keeps_shared_paths_and_identity_with_spaces(self):
-        self.invoke(daemon="n")
+        self.invoke(daemon="n", work_dir=str(self.work))
         call = self.run_call()
         mounts = self.mounts(call)
         for name in ("work", "git", ".shared_cache"):
@@ -702,7 +703,7 @@ elif argv[:1] == ["run"]:
             "digest": digest, "mediaType": "application/vnd.oci.image.index.v1+json"}},
             "variants": [{"platform": native, "config": native, "digest": "sha256:" + "b" * 64}]}
         env = dict(self.env, DF_ENGINE="apple", DF_TARGET="workbench", DF_TAG="202648@" + digest,
-                   DF_WORK_DIR=str(self.work), DF_CMD="exit 23", DF_SSH_AGENT="n", DF_SSH_FILES="n",
+                   DF_CMD="exit 23", DF_SSH_AGENT="n", DF_SSH_FILES="n",
                    DF_DOCKER_SOCKET="n", CONTAINER_DEFAULT_PLATFORM="linux/arm64")
         with mock.patch.dict(os.environ, env, clear=True), mock.patch("container_runtime.apple_supported", return_value=True):
             runtime = Runtime("apple")
@@ -1295,6 +1296,28 @@ elif argv[:1] == ["run"]:
         self.assertEqual(self.mounts(call)[destination], (str(alias), False))
         self.assertEqual(self.envs(call)["SSH_AGENT_ALIAS"], destination)
 
+    def test_explicit_workbench_command_enters_the_requested_directory_as_data(self):
+        directory = self.work / "project $(literal)'s"
+        directory.mkdir()
+        self.invoke("test", workdir=str(directory), cmd='pwd && exit 23')
+        call = self.run_call()
+        command = call[call.index("hinoshiba/workbench:latest") + 1:]
+        result = subprocess.run(command, cwd=self.home, capture_output=True, text=True)
+        self.assertEqual(result.stdout.strip(), str(directory))
+        self.assertEqual(result.returncode, 23)
+        directory.rmdir()
+        failed = subprocess.run(command, cwd=self.home, capture_output=True, text=True)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertEqual(failed.stdout, "")
+
+    def test_root_on_workbench_attach_is_limited_to_that_exec(self):
+        self.env["DF_TEST_STATE"] = json.dumps([{"Names": "workbench", "State": "running"}])
+        self.invoke("attach", root="y")
+        self.invoke("attach")
+        root, normal = [call for call in self.calls() if call[0] == "exec"]
+        self.assertEqual(self.envs(root).get("WORKBENCH_ROOT"), "1")
+        self.assertNotIn("WORKBENCH_ROOT", self.envs(normal))
+
     def test_workbench_keeps_shell_command_operators(self):
         command = "printf '%s\\n' 'hello world' && pwd"
         self.invoke(daemon="n", cmd=command)
@@ -1852,7 +1875,7 @@ elif argv[:1] == ["run"]:
         self.env["DF_TEST_STATE"] = json.dumps([{"Names": "workbench", "State": "running"}])
         self.invoke(action="all", cmd=command)
         executions = [call for call in self.calls() if call[0] == "exec"]
-        self.assertEqual(executions, [["exec", "--interactive", "workbench",
+        self.assertEqual(executions, [["exec", "--interactive", "--workdir", "/", "workbench",
                                       "/usr/local/bin/exec_user.sh", "/bin/bash", "-c", command]])
 
     def test_explicit_start_preserves_service_command(self):
