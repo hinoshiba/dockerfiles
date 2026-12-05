@@ -58,7 +58,8 @@ jobs:
           export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/docker.sock"
           systemd-run --user --unit=workbench-rootless --property=Delegate=yes \
             --property="StandardOutput=append:$XDG_RUNTIME_DIR/engine.log" --property=StandardError=inherit \
-            --setenv="PATH=$PATH" --service-type=exec /usr/bin/dockerd-rootless.sh
+            --service-type=exec /usr/bin/env -i HOME="$HOME" USER="$USER" LOGNAME="$LOGNAME" PATH="$PATH" \
+            XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" /usr/bin/dockerd-rootless.sh
           trap 'systemctl --user stop workbench-rootless.service' EXIT
           for _ in {1..45}; do
             if docker info > /dev/null 2>&1; then break; fi
