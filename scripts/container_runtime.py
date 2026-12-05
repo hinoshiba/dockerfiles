@@ -375,6 +375,40 @@ class Runtime:
             return False
         return help_text.returncode == 0 and "--max-concurrent-downloads" in help_text.stdout.split()
 
+    def cached_docker_workbench_platform(self, image: str) -> Optional[str]:
+        digest = image.partition('@')[2]
+        if not re.fullmatch(r'sha256:[0-9a-f]{64}', digest) or os.environ.get('DOCKER_CONTENT_TRUST'):
+            return None
+        try:
+            fmt = '{{.Server.Os}}/{{.Server.Arch}} {{.Client.APIVersion}} {{.Server.APIVersion}}'
+            server = self.call(['version', '--format', fmt], capture=True, check=False, timeout=3)
+            if server.returncode:
+                return None
+            native, client_api, server_api = server.stdout.split()
+            api = min(tuple(map(int, version.split('.'))) for version in (client_api, server_api))
+            platform = os.environ.get('DOCKER_DEFAULT_PLATFORM') or native
+            if api < (1, 48) or platform not in ('linux/amd64', 'linux/arm64', 'linux/arm64/v8'):
+                return None
+            # API 1.48 inspects the locally selected variant. Its config may be for
+            # a different architecture, even when RepoDigests contains the index.
+            selection = ['--platform', platform] if api >= (1, 49) else []
+            fmt = '{{.Os}}/{{.Architecture}}{{println}}{{.Variant}}{{println}}{{json .RepoDigests}}'
+            result = self.call(['image', 'inspect', *selection, '--format', fmt, image],
+                               capture=True, check=False, timeout=5)
+            if result.returncode:
+                return None
+            os_arch, variant, refs = result.stdout.splitlines()
+            baseline = 'v1' if platform == 'linux/amd64' else 'v8'
+            if os_arch != platform.removesuffix('/v8') or variant not in ('', baseline):
+                return None
+            digests = json.loads(refs)
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            return None
+        if isinstance(digests, list) and any(isinstance(ref, str) and ref.endswith('@' + digest)
+                                             and image_repository(ref) == image_repository(image) for ref in digests):
+            return platform
+        return None
+
     def pull(self, image: str, *, for_run: bool = False):
         if self.engine == "docker":
             return self.call(["pull", image])

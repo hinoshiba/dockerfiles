@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import shutil
 import socket
 import subprocess
 import sys
@@ -54,6 +55,31 @@ def check_loopback(engine, env, name, port, marker):
             client.close()
 
 
+def record_cache_policy(env, scratch):
+    cli = shutil.which('docker', path=env['PATH'])
+    directory = scratch / 'docker-cli'
+    directory.mkdir()
+    events = directory / 'policy.log'
+    shim = directory / 'docker'
+    if cli is None:
+        raise RuntimeError('Docker CLI not found')
+    shim.write_text("""#!/bin/sh
+case "$1" in
+    pull) echo pull >> "$WORKBENCH_POLICY_LOG" ;;
+    run)
+        for arg in "$@"; do
+            if [ "$arg" = --pull=missing ]; then
+                echo cached >> "$WORKBENCH_POLICY_LOG"
+                break
+            fi
+        done ;;
+esac
+""" + 'exec ' + shlex.quote(cli) + ' "$@"\n')
+    shim.chmod(0o700)
+    env.update(PATH=str(directory) + os.pathsep + env['PATH'], WORKBENCH_POLICY_LOG=str(events))
+    return events
+
+
 def exercise(engine, image, home):
     creator, target, tag = split_image(image)
     if target != 'workbench':
@@ -69,6 +95,9 @@ def exercise(engine, image, home):
             ['docker', 'context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'], text=True).strip()
         env.pop('DOCKER_CONTEXT', None)
         env['DOCKER_HOST'] = endpoint
+    events = None
+    if engine == 'docker' and env.get('DOCKER_TEST_EXPECT_PIN_REUSE') == '1':
+        events = record_cache_policy(env, home.parent)
     name = 'workbench-command-' + uuid.uuid4().hex
     make = ['make', '--no-print-directory', '-C', str(REPO), 'target=workbench', 'engine=' + engine,
             'creater=' + creator, 'tag=' + tag, 'cname=' + name, 'auto_install=n',
@@ -117,6 +146,10 @@ def exercise(engine, image, home):
         check(invoke('attach', 'cmd=' + record), project, 0)
         check(invoke('attach', 'root=y', 'cmd=' + record), project, 0)
         check(invoke('attach', 'work_dir=' + str(webroot), 'cmd=' + record), webroot, 0)
+        if events is not None:
+            entries = events.read_text().splitlines() if events.exists() else []
+            if entries.count('cached') < 2 or 'pull' in entries:
+                raise RuntimeError(f'Expected cached pinned Docker runs, observed {entries!r}')
     finally:
         invoke('stop')
 

@@ -410,6 +410,40 @@ class RuntimeTests(unittest.TestCase):
             docker.pull("repo:tag", for_run=True)
             call.assert_called_once_with(["pull", "repo:tag"])
 
+    def test_docker_workbench_pin_requires_the_requested_repo_digest_and_platform(self):
+        runtime = Runtime('docker')
+        pin = 'sha256:' + 'a' * 64
+        image = 'docker.io/hinoshiba/workbench:release@' + pin
+        ref = 'hinoshiba/workbench@' + pin
+        cases = [
+            ({}, '1.49', 'linux/arm64', '', [ref], 'linux/arm64'),
+            ({}, '1.48', 'linux/arm64', 'v8', [ref], 'linux/arm64'),
+            ({'DOCKER_DEFAULT_PLATFORM': 'linux/amd64'}, '1.49', 'linux/amd64', '', [ref], 'linux/amd64'),
+            ({}, '1.48', 'linux/amd64', '', [ref], None),
+            ({}, '1.48', 'linux/arm64', 'v9', [ref], None),
+            ({}, '1.49', 'linux/amd64', '', [ref], None),
+            ({}, '1.49', 'linux/arm64', '', ['other/workbench@' + pin], None),
+            ({}, '1.49', 'linux/arm64', '', [ref[:-1] + 'b'], None),
+            ({}, '1.49', 'linux/arm64', '', None, None),
+        ]
+        for env, api, os_arch, variant, refs, match in cases:
+            with self.subTest(env=env, api=api, os_arch=os_arch, variant=variant, refs=refs), patch.dict(
+                    os.environ, env, clear=True):
+                replies = [completed('linux/arm64 1.57 ' + api), completed('\n'.join([os_arch, variant, json.dumps(refs)]))]
+                with patch.object(runtime, 'call', side_effect=replies) as cli:
+                    self.assertEqual(runtime.cached_docker_workbench_platform(image), match)
+                    self.assertEqual(cli.call_args.args[0][-1], image)
+                    self.assertEqual('--platform' in cli.call_args.args[0], api == '1.49')
+        with patch.dict(os.environ, clear=True), patch.object(runtime, 'call', side_effect=[
+                completed('linux/amd64 1.57 1.49'), completed(returncode=1)]):
+            self.assertIsNone(runtime.cached_docker_workbench_platform(image))
+        with patch.dict(os.environ, clear=True), patch.object(runtime, 'call', return_value=completed('linux/amd64 1.42 1.49')) as cli:
+            self.assertIsNone(runtime.cached_docker_workbench_platform(image))
+            cli.assert_called_once()
+        with patch.object(runtime, 'call') as cli:
+            self.assertIsNone(runtime.cached_docker_workbench_platform('hinoshiba/workbench:latest'))
+            cli.assert_not_called()
+
     def test_execution_reuses_only_the_exact_installed_native_workbench_index(self):
         runtime = self.apple()
         digest = "sha256:" + "a" * 64
