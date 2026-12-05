@@ -1,0 +1,89 @@
+name: Rootless Linux Workbench
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'Makefile'
+      - 'scripts/container_runtime.py'
+      - 'dockerfiles/workbench/**'
+      - 'dockerfiles/shared/guest-init.sh'
+      - 'dockerfiles/shared/docker-socket-policy'
+      - 'scripts/rootless_docker.py'
+      - 'scripts/launch.py'
+      - 'tests/test_rootless_docker.py'
+      - 'tests/check-rootless-docker.sh'
+      - '.github/workflows/rootless_workbench.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  rootless:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ROOTLESS_WORKBENCH_IMAGE: hinoshiba/workbench:202648@sha256:a840d221d88d8e6d5e33f0461b09cdc3a5347c9c3621a393244f13f96b5b2831
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Prepare an unprivileged user on the disposable runner
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends uidmap slirp4netns
+          if ! command -v dockerd-rootless.sh; then
+            # Match the Docker 28 daemon shipped by the Ubuntu 24.04 runner.
+            # Newer helpers expect daemon support for a detached network namespace.
+            package="$RUNNER_TEMP/docker-ce-rootless-extras.deb"
+            curl -fsSL --retry 2 'https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/docker-ce-rootless-extras_28.0.4-1~ubuntu.24.04~noble_amd64.deb' -o "$package"
+            echo "2abb177d60561ac77b50a42b60500ab194b70f40f4b225d837c1fdccaaab7a28  $package" | sha256sum -c -
+            sudo apt-get install -y --no-install-recommends "$package"
+          fi
+          sudo useradd --create-home --shell /bin/bash wbrootless
+          sudo loginctl enable-linger wbrootless
+          sudo systemctl start "user@$(id -u wbrootless).service"
+          sudo -H -u wbrootless mkdir /home/wbrootless/checkout
+          git archive HEAD | sudo -H -u wbrootless tar -x -C /home/wbrootless/checkout
+      - name: Run Make against the user's rootless daemon
+        run: |
+          sudo -H -u wbrootless env -i HOME=/home/wbrootless USER=wbrootless LOGNAME=wbrootless \
+            PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+            ROOTLESS_WORKBENCH_IMAGE="$ROOTLESS_WORKBENCH_IMAGE" bash <<'RUN'
+          set -euo pipefail
+          for tool in docker dockerd dockerd-rootless.sh rootlesskit slirp4netns newuidmap newgidmap nsenter sysctl iptables; do
+            command -v "$tool" >/dev/null || { echo "Missing rootless prerequisite: $tool" >&2; exit 1; }
+          done
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/docker.sock"
+          systemd-run --user --unit=workbench-rootless --property=Delegate=yes \
+            --property="StandardOutput=append:$XDG_RUNTIME_DIR/engine.log" --property=StandardError=inherit \
+            --service-type=exec /usr/bin/env -i HOME="$HOME" USER="$USER" LOGNAME="$LOGNAME" PATH="$PATH" \
+            XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" /usr/bin/dockerd-rootless.sh
+          trap 'systemctl --user stop workbench-rootless.service' EXIT
+          for _ in {1..45}; do
+            if docker info > /dev/null 2>&1; then break; fi
+            if ! systemctl --user is-active --quiet workbench-rootless.service; then break; fi
+            sleep 1
+          done
+          if ! docker info > /dev/null 2>&1; then
+            tail -80 "$XDG_RUNTIME_DIR/engine.log"
+            exit 1
+          fi
+          docker pull "$ROOTLESS_WORKBENCH_IMAGE"
+          cd "$HOME/checkout"
+          bash tests/check-rootless-docker.sh
+          # Reuse the toolchain layers while testing the checkout's guest handoff.
+          candidate=localhost/rootless-ci/workbench:checkout
+          docker build -q -t "$candidate" --build-arg BASE="$ROOTLESS_WORKBENCH_IMAGE" -f - dockerfiles <<'IMAGE'
+          ARG BASE
+          FROM ${BASE}
+          COPY shared/guest-init.sh /usr/local/lib/dockerfiles/guest-init.sh
+          COPY shared/docker-socket-policy /etc/sudoers.d/dockerfiles-docker-socket
+          COPY workbench/exec_user.sh /usr/local/bin/exec_user.sh
+          COPY workbench/scripts/docker /usr/local/bin/docker
+          COPY workbench/scripts/native-docker.py /usr/local/lib/dockerfiles/native-docker.py
+          RUN chmod 0440 /etc/sudoers.d/dockerfiles-docker-socket && chmod 0755 /usr/local/bin/exec_user.sh /usr/local/bin/docker
+          IMAGE
+          ROOTLESS_WORKBENCH_IMAGE="$candidate" bash tests/check-rootless-docker.sh
+          RUN

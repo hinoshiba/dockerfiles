@@ -111,6 +111,7 @@ class Launcher:
         self.workbench_starts_as_root = False
         self.initial_image_lookup = None
         self.native_ai = None
+        self.rootless_socket = ''
 
     def check_target(self):
         if not self.o.target:
@@ -256,7 +257,7 @@ class Launcher:
                 # A raw nested Docker bind resolves on the daemon. Record which
                 # parent-only paths alias the agent already mounted from it.
                 self.env(args, 'DOCKERFILES_GUEST_SSH_SOCK', guest_socket)
-                if self.o.docker_socket in ('', DOCKER_SOCKET_PATH) or self.o.docker_ssh_agent:
+                if self.o.docker_socket in ('', DOCKER_SOCKET_PATH, self.rootless_socket) or self.o.docker_ssh_agent:
                     self.env(args, 'DOCKERFILES_DOCKER_SSH_EXPLICIT', '1')
         if not self.o.ssh_files_disabled and configured and os.path.isabs(configured):
             destination = configured
@@ -1250,6 +1251,12 @@ class Launcher:
         if action not in ('allclean', 'allrm', 'allrmi', 'allrmo', 'check_health'):
             self.check_target()
         self.ensure_runtime(action)
+        if (action in ('all', 'start', 'attach', 'test') and self.runtime.engine == 'docker'
+                and (self.o.target == 'workbench' or self.o.ai) and not self.o.docker_socket
+                and platform.system() == 'Linux'):
+            from rootless_docker import daemon_socket
+            self.rootless_socket = daemon_socket(self.runtime.binary)
+            self.o.docker_socket = self.rootless_socket
         if action == 'native-workbench' and self.o.docker_backend == 'docker':
             if self.o.docker_socket in ('', 'n'):
                 raise ValueError('Docker-only native-workbench requires docker_socket=<path>; '
