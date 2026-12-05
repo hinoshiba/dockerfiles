@@ -252,6 +252,13 @@ class Launcher:
             self.mount(args, source, guest_socket)
             self.env(args, 'SSH_AUTH_SOCK', guest_socket)
             self.env(args, 'DOCKERFILES_DOCKER_SSH_SOCK', source)
+            if (self.o.target == 'workbench' and self.o.docker_socket != 'n'
+                    and (guest_socket != source or (configured and self.o.docker_ssh_agent))):
+                # A raw nested Docker bind resolves on the daemon. Record which
+                # parent-only paths alias the agent already mounted from it.
+                self.env(args, 'DOCKERFILES_GUEST_SSH_SOCK', guest_socket)
+                if self.o.docker_socket in ('', DOCKER_SOCKET_PATH) or self.o.docker_ssh_agent:
+                    self.env(args, 'DOCKERFILES_DOCKER_SSH_EXPLICIT', '1')
         if not self.o.ssh_files_disabled and configured and os.path.isabs(configured):
             destination = configured
             if self.o.ai and destination.startswith(str(self.o.home) + '/'):
@@ -263,8 +270,7 @@ class Launcher:
             if self.runtime.engine == 'apple' or destination != source:
                 self.mount(args, source, destination)
             self.env(args, 'SSH_AGENT_ALIAS', destination)
-            if (self.runtime.engine == 'apple' and self.o.target == 'workbench'
-                    and self.o.docker_socket != 'n' and self.o.docker_ssh_agent):
+            if self.o.target == 'workbench' and self.o.docker_socket != 'n' and self.o.docker_ssh_agent:
                 self.env(args, 'DOCKERFILES_DOCKER_SSH_ALIAS_SOURCE', daemon_source)
 
     def docker_socket(self, args):
@@ -386,6 +392,9 @@ class Launcher:
     def workbench_options(self, args):
         self.install()
         self.user_environment(args)
+        guest_home = Path('/home') / self.o.user
+        if self.runtime.engine == 'docker' and self.o.home != guest_home:
+            self.env(args, 'DOCKERFILES_WORKBENCH_HOME_ALIAS', guest_home)
         if self.o.root:
             self.env(args, 'WORKBENCH_ROOT', '1')
         for name in ('work', 'git', '.shared_cache', '.shared_ai_cache'):

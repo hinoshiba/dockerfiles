@@ -255,6 +255,37 @@ class NestedAgentTests(unittest.TestCase):
         self.assertIn('DOCKERFILES_DOCKER_SSH_SOCK=/run/host-services/ssh-auth.sock', args)
         self.assertNotIn('DOCKERFILES_DOCKER_SSH_EXPLICIT=1', args)
 
+    def test_docker_workbench_raw_agent_binds_use_the_confirmed_daemon_path(self):
+        guest = '/run/dockerfiles-ssh-agent.sock'
+        source = '/fixture/agent.sock'
+        self.options.ssh_files_disabled = True
+        for socket, explicit_agent, can_translate in [
+                ('', '', True), ('/var/run/docker.sock', '', True),
+                ('/secondary.sock', '', False), ('/secondary.sock', source, True)]:
+            self.options.docker_socket = socket
+            self.options.docker_ssh_agent = explicit_agent
+            with self.subTest(socket=socket, explicit_agent=explicit_agent), \
+                    patch.object(self.launcher, 'host_ssh_agent', return_value=(source, '')), \
+                    patch('launch.platform.system', return_value='Linux'), patch('launch.is_socket', return_value=True):
+                args = []
+                self.launcher.ssh(args)
+                self.assertIn('DOCKERFILES_GUEST_SSH_SOCK=' + guest, args)
+                self.assertIn('DOCKERFILES_DOCKER_SSH_SOCK=' + source, args)
+                self.assertEqual('DOCKERFILES_DOCKER_SSH_EXPLICIT=1' in args, can_translate)
+
+    def test_docker_provider_alias_only_uses_explicit_daemon_agent_for_raw_children(self):
+        alias = '/Users/example/.1password/agent.sock'
+        daemon = '/run/fixture-agent.sock'
+        for explicit in ('', daemon):
+            self.options.docker_ssh_agent = explicit
+            with self.subTest(explicit=explicit), \
+                    patch.object(self.launcher, 'host_ssh_agent', return_value=(alias, alias)), \
+                    patch('launch.platform.system', return_value='Darwin'):
+                args = []
+                self.launcher.ssh(args)
+                self.assertEqual('DOCKERFILES_DOCKER_SSH_ALIAS_SOURCE=' + daemon in args, bool(explicit))
+                self.assertEqual('DOCKERFILES_DOCKER_SSH_EXPLICIT=1' in args, bool(explicit))
+
     def test_apple_project_provider_hint_needs_shared_ssh_files_and_explicit_daemon_source(self):
         self.runtime.engine = 'apple'
         configured = '/Users/example/.1password/agent.sock'
