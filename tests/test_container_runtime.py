@@ -410,6 +410,32 @@ class RuntimeTests(unittest.TestCase):
             docker.pull("repo:tag", for_run=True)
             call.assert_called_once_with(["pull", "repo:tag"])
 
+    def test_docker_workbench_pin_requires_the_requested_repo_digest_and_platform(self):
+        runtime = Runtime('docker')
+        pin = 'sha256:' + 'a' * 64
+        image = 'docker.io/hinoshiba/workbench:release@' + pin
+        ref = 'hinoshiba/workbench@' + pin
+        for env, reported, refs, match in (
+                ({}, 'linux/arm64', [ref], 'linux/arm64'),
+                ({'DOCKER_DEFAULT_PLATFORM': 'linux/amd64'}, 'linux/amd64', [ref], 'linux/amd64'),
+                ({}, 'linux/amd64', [ref], None),
+                ({}, 'linux/arm64', ['other/workbench@' + pin], None),
+                ({}, 'linux/arm64', [ref[:-1] + 'b'], None),
+                ({}, 'linux/arm64', None, None)):
+            with self.subTest(env=env, reported=reported, refs=refs), patch.dict(os.environ, env, clear=True):
+                replies = [] if env else [completed('linux/arm64')]
+                replies.append(completed(reported + '\n' + json.dumps(refs)))
+                with patch.object(runtime, 'call', side_effect=replies) as cli:
+                    self.assertEqual(runtime.cached_docker_workbench_platform(image), match)
+                    self.assertEqual(cli.call_args.args[0][-1], image)
+        with patch.dict(os.environ, DOCKER_DEFAULT_PLATFORM='linux/amd64'), patch.object(
+                runtime, 'call', return_value=completed(returncode=1)):
+            self.assertIsNone(runtime.cached_docker_workbench_platform(image))
+        with patch.dict(os.environ, DOCKER_DEFAULT_PLATFORM='linux/arm/v7'), patch.object(runtime, 'call') as cli:
+            self.assertIsNone(runtime.cached_docker_workbench_platform(image))
+            self.assertIsNone(runtime.cached_docker_workbench_platform('hinoshiba/workbench:latest'))
+            cli.assert_not_called()
+
     def test_execution_reuses_only_the_exact_installed_native_workbench_index(self):
         runtime = self.apple()
         digest = "sha256:" + "a" * 64

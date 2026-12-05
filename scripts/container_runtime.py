@@ -375,6 +375,37 @@ class Runtime:
             return False
         return help_text.returncode == 0 and "--max-concurrent-downloads" in help_text.stdout.split()
 
+    def cached_docker_workbench_platform(self, image: str) -> Optional[str]:
+        digest = image.partition('@')[2]
+        if not re.fullmatch(r'sha256:[0-9a-f]{64}', digest) or os.environ.get('DOCKER_CONTENT_TRUST'):
+            return None
+        platform = os.environ.get('DOCKER_DEFAULT_PLATFORM')
+        try:
+            if not platform:
+                server = self.call(['version', '--format', '{{.Server.Os}}/{{.Server.Arch}}'],
+                                   capture=True, check=False, timeout=3)
+                if server.returncode:
+                    return None
+                platform = server.stdout.strip()
+            if platform not in ('linux/amd64', 'linux/arm64', 'linux/arm64/v8'):
+                return None
+            # An index can be present while only a different architecture is cached.
+            fmt = '{{.Os}}/{{.Architecture}}{{println}}{{json .RepoDigests}}'
+            result = self.call(['image', 'inspect', '--platform', platform, '--format', fmt, image],
+                               capture=True, check=False, timeout=5)
+            if result.returncode:
+                return None
+            os_arch, _, refs = result.stdout.strip().partition('\n')
+            if os_arch != platform.removesuffix('/v8'):
+                return None
+            digests = json.loads(refs)
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            return None
+        if isinstance(digests, list) and any(isinstance(ref, str) and ref.endswith('@' + digest)
+                                             and image_repository(ref) == image_repository(image) for ref in digests):
+            return platform
+        return None
+
     def pull(self, image: str, *, for_run: bool = False):
         if self.engine == "docker":
             return self.call(["pull", image])

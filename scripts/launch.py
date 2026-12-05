@@ -1026,16 +1026,24 @@ class Launcher:
 
         image = prepared.image if prepared else self.o.image
         seeds = None
+        args = ['--volume', prepared.volume + ':/'] if prepared else []
         if not testing and not prepared:
             if self.native_ai is not None:
                 image, seeds = self.native_ai_pull(resources)
             elif self.o.localimg:
                 self.build()
             elif not native_socket or not self.runtime.image_exists(self.o.image):
-                self.pull(for_run=True)
+                platform = None
+                if self.o.target == 'workbench' and self.runtime.engine == 'docker':
+                    platform = self.runtime.cached_docker_workbench_platform(image)
+                if platform:
+                    # Docker's create/pull-if-missing resolves the exact pin and
+                    # requested platform if the cache changes after inspection.
+                    args.extend(['--pull=missing', '--platform', platform])
+                else:
+                    self.pull(for_run=True)
         if prepared and self.o.ai:
             seeds = (prepared.ai_packages, prepared.ai_plugins, prepared.ai_packages and prepared.delivery.supports_direct_ai_seeds)
-        args = ['--volume', prepared.volume + ':/'] if prepared else []
         self.mount_sources.clear()
         if self.o.gpg_files_disabled:
             self.env(args, 'DOCKERFILES_GPG_FILES_DISABLED', '1')

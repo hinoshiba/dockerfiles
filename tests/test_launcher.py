@@ -105,6 +105,9 @@ elif argv[:2] == ["container", "inspect"]:
         sys.exit(1)
     print(json.dumps([{"Id": "0123456789abcdef" * 4, "Name": "/" + argv[-1], "State": {"Status": states[argv[-1]]},
                        "Config": config, "Mounts": mounts}]))
+elif argv[:3] == ["image", "inspect", "--platform"]:
+    print(os.environ.get("DF_TEST_PIN_PLATFORM", ""))
+    print(os.environ.get("DF_TEST_PIN_DIGESTS", "[]"))
 elif argv[:2] == ["image", "inspect"]:
     if "--format" not in argv and os.environ.get("DF_TEST_IMAGE_EXISTS", "1") == "0":
         sys.exit(1)
@@ -233,6 +236,25 @@ elif argv[:1] == ["run"]:
                 self.assertEqual(len(queries), 1)
                 self.assertEqual(queries[0][0], "ps" if action == "start" else "container")
                 self.assertFalse(any(args[0] == "version" for args in calls))
+
+    def test_docker_pinned_workbench_delegates_only_a_matching_cache_to_run(self):
+        digest = "sha256:" + "a" * 64
+        tag = "release@" + digest
+        image = "hinoshiba/workbench:" + tag
+        self.env.update(DOCKER_DEFAULT_PLATFORM="linux/arm64", DF_TEST_PIN_PLATFORM="linux/arm64",
+                        DF_TEST_PIN_DIGESTS=json.dumps(["hinoshiba/workbench@" + digest]))
+        self.invoke("start", tag=tag)
+        call = self.run_call()
+        self.assertIn("--pull=missing", call)
+        self.assertEqual(call[call.index("--platform") + 1], "linux/arm64")
+        self.assertNotIn(["pull", image], self.calls())
+        self.invoke("pull", tag=tag)
+        self.assertIn(["pull", image], self.calls())
+        self.calls_path.unlink()
+        self.env["DF_TEST_PIN_PLATFORM"] = "linux/amd64"
+        self.invoke("start", tag=tag)
+        self.assertIn(["pull", image], self.calls())
+        self.assertNotIn("--platform", self.run_call())
 
     def test_native_ai_pins_the_pulled_manifest_and_cleans_only_owned_aliases(self):
         from apple_rootfs import INDEX, MANIFEST, NativeAI

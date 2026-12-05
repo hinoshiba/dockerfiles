@@ -27,4 +27,6 @@ jobs:
       - name: Load the published amd64 Workbench
         run: docker pull "$DOCKER_WORKBENCH_IMAGE"
       - name: Exercise named Workbench commands, port publication and nested containers
+        env:
+          DOCKER_TEST_EXPECT_PIN_REUSE: '1'
         run: make check-workbench-docker
