@@ -47,6 +47,8 @@ class RootlessSocketTests(unittest.TestCase):
                 self.assertEqual(rootless_docker.daemon_socket('docker'), '')
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'XDG_RUNTIME_DIR': directory}, clear=True):
             self.assertEqual(rootless_docker.daemon_socket('docker'), '')
+            with patch.dict(os.environ, DOCKER_CONTEXT='default'):
+                self.assertEqual(rootless_docker.daemon_socket('docker'), '')
         self.socket.assert_not_called()
         self.run.assert_not_called()
 

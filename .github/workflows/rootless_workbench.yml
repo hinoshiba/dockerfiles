@@ -24,9 +24,14 @@ jobs:
           persist-credentials: false
       - name: Prepare an unprivileged user on the disposable runner
         run: |
-          if ! command -v dockerd-rootless.sh || ! command -v newuidmap || ! command -v slirp4netns; then
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends uidmap docker-ce-rootless-extras slirp4netns
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends uidmap slirp4netns
+          if ! command -v dockerd-rootless.sh; then
+            # Hosted runners do not enable Docker's apt repository.
+            package="$RUNNER_TEMP/docker-ce-rootless-extras.deb"
+            curl -fsSL --retry 2 'https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/docker-ce-rootless-extras_29.10.1-1~ubuntu.24.04~noble_amd64.deb' -o "$package"
+            echo "c8b0a629f2736c9503eb1ec5b1455b51988836056a07db9ca5e8ce1f9e90bdb1  $package" | sha256sum -c -
+            sudo apt-get install -y --no-install-recommends "$package"
           fi
           sudo useradd --create-home --shell /bin/bash wbrootless
           sudo -H -u wbrootless mkdir /home/wbrootless/checkout

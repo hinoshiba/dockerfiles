@@ -15,7 +15,7 @@ def daemon_socket(docker):
     if not endpoint:
         directory = Path(os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}')
         try:
-            if not context and not (directory / 'docker.sock').is_socket():
+            if context in (None, '', 'default') and not (directory / 'docker.sock').is_socket():
                 return ''
         except OSError:
             return ''
